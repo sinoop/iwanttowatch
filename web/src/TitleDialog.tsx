@@ -1,6 +1,6 @@
 import type { ChildProfile, Me, Reaction, TitleDetail } from '@iwanttowatch/api-client'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ClashPlayground } from './ClashPlayground'
 import {
   api,
@@ -1428,6 +1428,89 @@ export function DownloadIcon({ className = 'size-4' }: { className?: string }) {
   )
 }
 
+const ASSIGN_MENU_EDGE_MARGIN = 8
+const ASSIGN_MENU_GAP = 6
+const ASSIGN_MENU_MIN_HEIGHT = 96
+
+type AssignMenuPosition = {
+  top: number
+  left: number
+  maxHeight: number
+}
+
+function isTriggerOffscreen(rect: DOMRect, vw: number, vh: number): boolean {
+  if (rect.width === 0 && rect.height === 0) return false
+  return rect.bottom < 0 || rect.top > vh || rect.right < 0 || rect.left > vw
+}
+
+/** Position the child-assignment menu inside the viewport and any enclosing dialog. */
+function computeAssignMenuPosition(
+  trigger: HTMLElement,
+  popup: HTMLElement,
+): AssignMenuPosition | null {
+  const triggerRect = trigger.getBoundingClientRect()
+  const vw = document.documentElement.clientWidth || window.innerWidth
+  const vh = document.documentElement.clientHeight || window.innerHeight
+  if (isTriggerOffscreen(triggerRect, vw, vh)) return null
+
+  const popupWidth = popup.offsetWidth
+  // Include border thickness so natural height stays exact even while maxHeight clamps offsetHeight.
+  const popupHeight = popup.scrollHeight + (popup.offsetHeight - popup.clientHeight)
+
+  const dialogRect = trigger.closest('dialog')?.getBoundingClientRect()
+  const boundsLeft = Math.max(
+    ASSIGN_MENU_EDGE_MARGIN,
+    dialogRect ? dialogRect.left + ASSIGN_MENU_EDGE_MARGIN : ASSIGN_MENU_EDGE_MARGIN,
+  )
+  const boundsRight = Math.min(
+    vw - ASSIGN_MENU_EDGE_MARGIN,
+    dialogRect ? dialogRect.right - ASSIGN_MENU_EDGE_MARGIN : vw - ASSIGN_MENU_EDGE_MARGIN,
+  )
+  const boundsTop = Math.max(
+    ASSIGN_MENU_EDGE_MARGIN,
+    dialogRect ? dialogRect.top + ASSIGN_MENU_EDGE_MARGIN : ASSIGN_MENU_EDGE_MARGIN,
+  )
+  const boundsBottom = Math.min(
+    vh - ASSIGN_MENU_EDGE_MARGIN,
+    dialogRect ? dialogRect.bottom - ASSIGN_MENU_EDGE_MARGIN : vh - ASSIGN_MENU_EDGE_MARGIN,
+  )
+
+  let left = triggerRect.left
+  if (left + popupWidth > boundsRight) {
+    const rightAligned = triggerRect.right - popupWidth
+    if (rightAligned >= boundsLeft || boundsRight - triggerRect.right < triggerRect.left - boundsLeft) {
+      left = rightAligned
+    }
+  }
+  left = Math.max(boundsLeft, Math.min(left, Math.max(boundsLeft, boundsRight - popupWidth)))
+
+  const spaceBelowBounds = boundsBottom - triggerRect.bottom - ASSIGN_MENU_GAP
+  const spaceAboveBounds = triggerRect.top - boundsTop - ASSIGN_MENU_GAP
+  const spaceBelowViewport = vh - triggerRect.bottom - ASSIGN_MENU_GAP - ASSIGN_MENU_EDGE_MARGIN
+  const spaceAboveViewport = triggerRect.top - ASSIGN_MENU_GAP - ASSIGN_MENU_EDGE_MARGIN
+
+  const openAbove =
+    spaceBelowBounds < popupHeight &&
+    spaceAboveBounds > spaceBelowBounds &&
+    spaceAboveViewport >= Math.min(popupHeight, spaceBelowViewport)
+
+  const maxHeight = Math.max(
+    ASSIGN_MENU_MIN_HEIGHT,
+    openAbove ? spaceAboveViewport : spaceBelowViewport,
+  )
+  const renderedHeight = Math.min(popupHeight, maxHeight)
+
+  const rawTop = openAbove
+    ? triggerRect.top - ASSIGN_MENU_GAP - renderedHeight
+    : triggerRect.bottom + ASSIGN_MENU_GAP
+  const top = Math.max(
+    ASSIGN_MENU_EDGE_MARGIN,
+    Math.min(rawTop, Math.max(ASSIGN_MENU_EDGE_MARGIN, vh - renderedHeight - ASSIGN_MENU_EDGE_MARGIN)),
+  )
+
+  return { top, left, maxHeight }
+}
+
 /** Dropdown button to assign or unassign a film to household child accounts. */
 export function AssignToChildButton({
   tmdbId,
@@ -1443,16 +1526,32 @@ export function AssignToChildButton({
   compact?: boolean
 }) {
   const [open, setOpen] = useState(false)
+  const [menuPos, setMenuPos] = useState<AssignMenuPosition | null>(null)
   const menuRef = useRef<HTMLDivElement>(null)
+  const popupRef = useRef<HTMLDivElement>(null)
   const assign = useAssignToChild()
+
+  const close = useCallback(() => {
+    setOpen(false)
+    setMenuPos(null)
+  }, [])
+
+  const toggle = () => {
+    if (open) {
+      close()
+    } else {
+      setMenuPos(null)
+      setOpen(true)
+    }
+  }
 
   useEffect(() => {
     if (!open) return
     const onPointerDown = (e: PointerEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setOpen(false)
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) close()
     }
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false)
+      if (e.key === 'Escape') close()
     }
     window.addEventListener('pointerdown', onPointerDown)
     window.addEventListener('keydown', onKeyDown)
@@ -1460,7 +1559,34 @@ export function AssignToChildButton({
       window.removeEventListener('pointerdown', onPointerDown)
       window.removeEventListener('keydown', onKeyDown)
     }
-  }, [open])
+  }, [open, close])
+
+  useLayoutEffect(() => {
+    if (!open) return
+    const updatePosition = () => {
+      const trigger = menuRef.current
+      const popup = popupRef.current
+      if (!trigger || !popup) return
+      const next = computeAssignMenuPosition(trigger, popup)
+      if (!next) {
+        close()
+        return
+      }
+      setMenuPos((prev) =>
+        prev && prev.top === next.top && prev.left === next.left && prev.maxHeight === next.maxHeight
+          ? prev
+          : next,
+      )
+    }
+
+    updatePosition()
+    window.addEventListener('resize', updatePosition)
+    window.addEventListener('scroll', updatePosition, { capture: true, passive: true })
+    return () => {
+      window.removeEventListener('resize', updatePosition)
+      window.removeEventListener('scroll', updatePosition, true)
+    }
+  }, [open, childProfiles.length, close])
 
   if (childProfiles.length === 0) return null
   const assignedChildren = childProfiles.filter((c) => assigned.includes(c.id))
@@ -1478,7 +1604,7 @@ export function AssignToChildButton({
           aria-label={label}
           aria-haspopup="menu"
           aria-expanded={open}
-          onClick={() => setOpen((v) => !v)}
+          onClick={toggle}
           className={`flex h-8 min-w-8 items-center justify-center gap-1 rounded-full px-1.5 transition-colors focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none ${
             hasAssigned ? 'bg-accent/15 text-accent-strong' : 'text-white/45 hover:bg-white/10 hover:text-white'
           }`}
@@ -1511,7 +1637,7 @@ export function AssignToChildButton({
           variant="ghost"
           aria-haspopup="menu"
           aria-expanded={open}
-          onClick={() => setOpen((v) => !v)}
+          onClick={toggle}
           className={hasAssigned ? 'text-accent-strong!' : undefined}
         >
           <svg viewBox="0 0 24 24" className="mr-1.5 inline size-4 align-[-3px]" aria-hidden="true">
@@ -1529,9 +1655,15 @@ export function AssignToChildButton({
       )}
       {open && (
         <div
+          ref={popupRef}
           role="menu"
           aria-label={`Assign ${title} to child profile`}
-          className="absolute bottom-full left-0 z-20 mb-1.5 w-48 rounded-xl border border-white/10 bg-[#151922] p-1.5 shadow-2xl shadow-black/70"
+          style={
+            menuPos
+              ? { top: menuPos.top, left: menuPos.left, maxHeight: menuPos.maxHeight }
+              : { top: 0, left: 0, visibility: 'hidden' }
+          }
+          className="fixed z-50 w-48 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-xl border border-white/10 bg-[#151922] p-1.5 shadow-2xl shadow-black/70"
         >
           <p className="px-2 py-1 text-[11px] font-medium tracking-wide text-white/40 uppercase">Child shortlist</p>
           {childProfiles.map((child) => {
