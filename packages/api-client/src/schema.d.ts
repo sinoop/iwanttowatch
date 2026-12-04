@@ -3872,6 +3872,8 @@ export interface components {
             id: number;
             /** Name */
             name: string;
+            /** Profile Path */
+            profile_path?: string | null;
         };
         /** PersonaOut */
         PersonaOut: {

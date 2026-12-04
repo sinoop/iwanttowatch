@@ -16,7 +16,7 @@ from iwanttowatch.children import UNRATED, certificate_rank
 from iwanttowatch.db import utcnow
 from iwanttowatch.llm import LlmError, LlmProvider
 from iwanttowatch.models import Title
-from iwanttowatch.tmdb import TmdbClient, TmdbNotFound
+from iwanttowatch.tmdb import TmdbClient, TmdbError, TmdbNotFound
 
 TITLE_REFRESH_AFTER = timedelta(days=30)
 LOOKUP_CACHE = timedelta(days=30)
@@ -164,8 +164,44 @@ def _certifications(results: list[dict[str, Any]]) -> dict[str, str]:
 def _people(credits: list[dict[str, Any]], limit: int | None = None) -> list[dict[str, Any]]:
     seen: dict[int, dict[str, Any]] = {}
     for person in credits:
-        seen.setdefault(person["id"], {"id": person["id"], "name": person["name"]})
+        seen.setdefault(
+            person["id"],
+            {
+                "id": person["id"],
+                "name": person["name"],
+                "profile_path": person.get("profile_path") or None,
+            },
+        )
     return list(seen.values())[:limit]
+
+
+def backfill_person_profiles(session: Session, tmdb: TmdbClient, title: Title) -> None:
+    """Populate missing profile_path keys on cached director/cast/writer entries once from TMDb."""
+    people_lists = (title.directors, title.cast[:8])
+    if not any("profile_path" not in p for lst in people_lists for p in lst if isinstance(p, dict)):
+        return
+    try:
+        details = _details(tmdb, title.tmdb_id)
+    except TmdbError:
+        return
+    credits = details.get("credits") or {}
+    by_id: dict[int, str | None] = {}
+    for entry in (*(credits.get("crew") or []), *(credits.get("cast") or [])):
+        if isinstance(entry, dict) and entry.get("id") is not None:
+            by_id.setdefault(int(entry["id"]), entry.get("profile_path") or None)
+
+    def with_profiles(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        return [
+            {**p, "profile_path": by_id.get(int(p["id"]), p.get("profile_path"))}
+            if isinstance(p, dict) and p.get("id") is not None
+            else p
+            for p in entries
+        ]
+
+    title.directors = with_profiles(title.directors)
+    title.cast = with_profiles(title.cast)
+    title.writers = with_profiles(title.writers)
+    session.commit()
 
 
 def _parse_date(value: str | None) -> date | None:

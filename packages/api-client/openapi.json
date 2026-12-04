@@ -10965,6 +10965,17 @@
           "name": {
             "type": "string",
             "title": "Name"
+          },
+          "profile_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Path"
           }
         },
         "type": "object",

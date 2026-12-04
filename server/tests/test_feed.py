@@ -97,7 +97,8 @@ def test_feed_suggests_unseen_films_the_user_can_play(
     detail = client.get("/api/v1/titles/302").json()
     assert detail["match"] == by_id[302]["match"]
     assert (
-        detail["directors"] == [{"id": 9, "name": "A Director"}] and detail["jellyfin_url"] is None
+        detail["directors"] == [{"id": 9, "name": "A Director", "profile_path": None}]
+        and detail["jellyfin_url"] is None
     )
 
 
@@ -745,6 +746,69 @@ def test_explain_match_also_populates_family_watchability_without_leaking_sectio
     assert detail["explanation"] == fit
     assert detail["family_watchability"]["score"] == 7
     assert detail["family_watchability"]["sex_nudity"]["level"] == "none"
+
+
+def test_person_images_and_backfill_on_title_detail(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def details_with_photos(tmdb_id: int) -> dict[str, Any]:
+        d = base_details(tmdb_id)
+        d["credits"] = {
+            "cast": [
+                {"id": 101, "name": "Fahadh Faasil", "profile_path": "/fahadh.jpg"},
+                {"id": 102, "name": "Shane Nigam", "profile_path": None},
+            ],
+            "crew": [
+                {
+                    "id": 201,
+                    "name": "Madhu C. Narayanan",
+                    "job": "Director",
+                    "profile_path": "/madhu.jpg",
+                }
+            ],
+        }
+        return d
+
+    monkeypatch.setattr(test_imports, "_details", details_with_photos)
+    client.put("/api/v1/settings/tmdb", json={"api_key": KEY})
+
+    # Newly fetched film includes profile_path on directors and cast.
+    fresh = client.get("/api/v1/titles/201")
+    assert fresh.status_code == 200, fresh.text
+    body = fresh.json()
+    assert body["directors"] == [
+        {"id": 201, "name": "Madhu C. Narayanan", "profile_path": "/madhu.jpg"}
+    ]
+    assert body["cast"] == [
+        {"id": 101, "name": "Fahadh Faasil", "profile_path": "/fahadh.jpg"},
+        {"id": 102, "name": "Shane Nigam", "profile_path": None},
+    ]
+
+    # Legacy cached film lacking profile_path keys is backfilled once from TMDb.
+    with Session(client.app.state.engine) as session:  # type: ignore[attr-defined]
+        title = session.get(Title, 201)
+        assert title is not None
+        title.directors = [{"id": 201, "name": "Madhu C. Narayanan"}]
+        title.cast = [{"id": 101, "name": "Fahadh Faasil"}]
+        session.commit()
+
+    backfilled = client.get("/api/v1/titles/201").json()
+    assert backfilled["directors"] == [
+        {"id": 201, "name": "Madhu C. Narayanan", "profile_path": "/madhu.jpg"}
+    ]
+    assert backfilled["cast"] == [
+        {"id": 101, "name": "Fahadh Faasil", "profile_path": "/fahadh.jpg"}
+    ]
+
+    # Subsequent read uses the backfilled DB keys without requiring TMDb again.
+    monkeypatch.setattr(
+        test_imports,
+        "_details",
+        lambda _: (_ for _ in ()).throw(AssertionError("unexpected fetch")),
+    )
+    cached = client.get("/api/v1/titles/201").json()
+    assert cached["directors"] == backfilled["directors"]
+    assert cached["cast"] == backfilled["cast"]
 
 
 def test_feed_excludes_documentaries(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:

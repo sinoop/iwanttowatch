@@ -6,7 +6,7 @@ import type {
   Reaction,
   TitleDetail,
 } from '@iwanttowatch/api-client'
-import { useMutation, useQuery, useQueryClient, type UseMutationResult } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ClashPlayground } from './ClashPlayground'
 import {
@@ -443,29 +443,39 @@ function Details({
     enabled: false,
     initialData: null,
   })
-  const askWhy = useMutation({
-    mutationFn: async (force: boolean) => {
-      const { data, error } = await api.POST('/api/v1/titles/{tmdb_id}/why', {
-        params: {
-          path: { tmdb_id: tmdbId },
-          query: { force },
-        },
-      })
-      if (error) throw new Error(errorMessage(error))
-      return data
-    },
-    onSuccess: (data) => queryClient.setQueryData(['title', tmdbId], data),
-  })
-  const analyzeWatchability = useMutation({
-    mutationFn: async (force: boolean) => {
-      const { data, error } = await api.POST('/api/v1/titles/{tmdb_id}/watchability', {
-        params: {
-          path: { tmdb_id: tmdbId },
-          query: { force },
-        },
-      })
-      if (error) throw new Error(errorMessage(error))
-      return data
+  const aiAnalysis = useMutation({
+    mutationFn: async ({
+      force,
+      needWhy,
+      needWatchability,
+    }: {
+      force: boolean
+      needWhy: boolean
+      needWatchability: boolean
+    }) => {
+      let latest: TitleDetail | undefined
+      if (force || needWhy) {
+        const { data, error } = await api.POST('/api/v1/titles/{tmdb_id}/why', {
+          params: {
+            path: { tmdb_id: tmdbId },
+            query: { force },
+          },
+        })
+        if (error) throw new Error(errorMessage(error))
+        latest = data
+      }
+      if (!latest?.family_watchability && (needWatchability || force)) {
+        const { data, error } = await api.POST('/api/v1/titles/{tmdb_id}/watchability', {
+          params: {
+            path: { tmdb_id: tmdbId },
+            query: { force },
+          },
+        })
+        if (error) throw new Error(errorMessage(error))
+        latest = data
+      }
+      if (!latest) throw new Error('No AI analysis returned.')
+      return latest
     },
     onSuccess: (data) => queryClient.setQueryData(['title', tmdbId], data),
   })
@@ -505,7 +515,10 @@ function Details({
   const watchOptionCount =
     (film.availability.on_jellyfin ? 1 : 0) +
     new Set(film.availability.offers.map((offer) => offer.provider_id)).size
-  const familyAnalysisPending = askWhy.isPending || analyzeWatchability.isPending
+  const hasExplanation = Boolean(film.explanation)
+  const hasWatchability = Boolean(film.family_watchability)
+  const hasAllAi = hasExplanation && hasWatchability
+  const familyAnalysisPending = aiAnalysis.isPending
   const familyScoreBadgeClass = film.family_watchability
     ? film.family_watchability.score >= 8
       ? 'border border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
@@ -605,65 +618,107 @@ function Details({
           </div>
         </div>
 
-        {/* Popup Section Tabs */}
-        <div className="mt-3.5 overflow-x-auto pb-0.5">
-          <SegmentedCapsule role="tablist" aria-label="Movie popup sections" className="max-w-full">
+        {/* Popup Section Tabs & Single AI Analysis Button */}
+        <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 pb-0.5">
+          <div className="max-w-full overflow-x-auto">
+            <SegmentedCapsule role="tablist" aria-label="Movie popup sections" className="max-w-full">
+              <button
+                type="button"
+                id="title-tab-details"
+                role="tab"
+                aria-selected={activeTab === 'details'}
+                aria-controls="title-panel-details"
+                onClick={() => selectTab('details')}
+                className={segmentedTabClass({ active: activeTab === 'details', size: 'xs' })}
+              >
+                <span>Details</span>
+              </button>
+              <button
+                type="button"
+                id="title-tab-family"
+                role="tab"
+                aria-selected={activeTab === 'family'}
+                aria-controls="title-panel-family"
+                onClick={() => selectTab('family')}
+                className={segmentedTabClass({ active: activeTab === 'family', size: 'xs' })}
+              >
+                <span>Family Watchability</span>
+                {film.family_watchability ? (
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none tabular-nums ${familyScoreBadgeClass}`}
+                  >
+                    {film.family_watchability.score}/10
+                  </span>
+                ) : familyAnalysisPending ? (
+                  <span
+                    aria-hidden="true"
+                    className="size-2 animate-pulse rounded-full bg-accent"
+                  />
+                ) : null}
+              </button>
+              <button
+                type="button"
+                id="title-tab-watch"
+                role="tab"
+                aria-selected={activeTab === 'watch'}
+                aria-controls="title-panel-watch"
+                onClick={() => selectTab('watch')}
+                className={segmentedTabClass({ active: activeTab === 'watch', size: 'xs' })}
+              >
+                <span>Where to Watch</span>
+                {watchOptionCount > 0 && (
+                  <span className={segmentedBadgeClass({ active: activeTab === 'watch', size: 'xs' })}>
+                    {watchOptionCount}
+                  </span>
+                )}
+              </button>
+            </SegmentedCapsule>
+          </div>
+
+          {llmConfigured && (
             <button
               type="button"
-              id="title-tab-details"
-              role="tab"
-              aria-selected={activeTab === 'details'}
-              aria-controls="title-panel-details"
-              onClick={() => selectTab('details')}
-              className={segmentedTabClass({ active: activeTab === 'details', size: 'xs' })}
+              onClick={() =>
+                aiAnalysis.mutate({
+                  force: hasAllAi,
+                  needWhy: !hasExplanation,
+                  needWatchability: !hasWatchability,
+                })
+              }
+              disabled={aiAnalysis.isPending}
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-60 ${
+                hasAllAi
+                  ? 'border-white/10 bg-white/[0.04] text-white/75 hover:border-white/25 hover:bg-white/[0.08] hover:text-white'
+                  : 'border-accent/40 bg-accent/15 text-accent-strong hover:bg-accent/25'
+              }`}
             >
-              <span>Details</span>
-            </button>
-            <button
-              type="button"
-              id="title-tab-family"
-              role="tab"
-              aria-selected={activeTab === 'family'}
-              aria-controls="title-panel-family"
-              onClick={() => selectTab('family')}
-              className={segmentedTabClass({ active: activeTab === 'family', size: 'xs' })}
-            >
-              <span>Family Watchability</span>
-              {film.family_watchability ? (
-                <span
-                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none tabular-nums ${familyScoreBadgeClass}`}
-                >
-                  {film.family_watchability.score}/10
-                </span>
-              ) : familyAnalysisPending ? (
-                <span
-                  aria-hidden="true"
-                  className="size-2 animate-pulse rounded-full bg-accent"
-                />
-              ) : null}
-            </button>
-            <button
-              type="button"
-              id="title-tab-watch"
-              role="tab"
-              aria-selected={activeTab === 'watch'}
-              aria-controls="title-panel-watch"
-              onClick={() => selectTab('watch')}
-              className={segmentedTabClass({ active: activeTab === 'watch', size: 'xs' })}
-            >
-              <span>Where to Watch</span>
-              {watchOptionCount > 0 && (
-                <span className={segmentedBadgeClass({ active: activeTab === 'watch', size: 'xs' })}>
-                  {watchOptionCount}
-                </span>
+              {aiAnalysis.isPending ? (
+                <span className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
+              ) : (
+                <SparkleIcon className="size-3.5" />
               )}
+              <span>
+                {aiAnalysis.isPending
+                  ? hasAllAi
+                    ? 'Re-analyzing…'
+                    : 'Analyzing…'
+                  : hasAllAi
+                    ? 'Re-analyze with AI'
+                    : 'Analyze with AI'}
+              </span>
             </button>
-          </SegmentedCapsule>
+          )}
         </div>
       </div>
 
       {/* Scrollable Body */}
       <div ref={bodyRef} className="flex-1 space-y-5 overflow-y-auto p-4 sm:p-5">
+        {aiAnalysis.error && (
+          <div>
+            <ErrorText>{aiAnalysis.error.message}</ErrorText>
+          </div>
+        )}
+
         {activeTab === 'details' && (
           <div
             role="tabpanel"
@@ -677,8 +732,7 @@ function Details({
             {/* Why section */}
             <WhySection
               film={film}
-              llmConfigured={llmConfigured}
-              ask={askWhy}
+              isAnalyzing={aiAnalysis.isPending}
               onSelectFilm={onSelectFilm}
               searchingTitle={searchingTitle}
             />
@@ -693,42 +747,32 @@ function Details({
             )}
 
             {/* Directors & Cast */}
-            <dl className="space-y-2 text-sm">
-              {film.directors.length > 0 && (
-                <div className="flex flex-wrap items-baseline gap-1.5">
-                  <dt className="text-white/45">Directed by</dt>
-                  <dd className="flex flex-wrap gap-1.5">
-                    {film.directors.map((p) => (
-                      <button
-                        key={p.id}
-                        type="button"
-                        onClick={() => onSelectPerson?.(p.id)}
-                        className="rounded-md border border-white/10 bg-white/5 px-2 py-0.5 text-xs font-medium text-white/90 transition-colors hover:border-accent/40 hover:bg-accent/10 hover:text-accent"
-                      >
-                        {p.name}
-                      </button>
-                    ))}
-                  </dd>
-                </div>
-              )}
-              {film.cast.length > 0 && (
-                <div className="flex flex-wrap items-baseline gap-1.5">
-                  <dt className="text-white/45">Starring</dt>
-                  <dd className="flex flex-wrap gap-1.5">
-                    {film.cast.map((p) => (
-                      <button
-                        key={p.id}
-                        type="button"
-                        onClick={() => onSelectPerson?.(p.id)}
-                        className="rounded-md border border-white/10 bg-white/5 px-2 py-0.5 text-xs font-medium text-white/90 transition-colors hover:border-accent/40 hover:bg-accent/10 hover:text-accent"
-                      >
-                        {p.name}
-                      </button>
-                    ))}
-                  </dd>
-                </div>
-              )}
-            </dl>
+            {(film.directors.length > 0 || film.cast.length > 0) && (
+              <dl className="space-y-2.5 text-sm">
+                {(
+                  [
+                    ['Directed by', film.directors],
+                    ['Starring', film.cast],
+                  ] as const
+                ).map(
+                  ([label, people]) =>
+                    people.length > 0 && (
+                      <div key={label} className="flex flex-wrap items-center gap-2">
+                        <dt className="text-white/45">{label}</dt>
+                        <dd className="flex flex-wrap gap-1.5">
+                          {people.map((p) => (
+                            <PersonCreditChip
+                              key={p.id}
+                              person={p}
+                              onSelect={onSelectPerson}
+                            />
+                          ))}
+                        </dd>
+                      </div>
+                    ),
+                )}
+              </dl>
+            )}
 
             {/* Genres & Moods */}
             <Chips genres={film.genres} moods={film.moods} />
@@ -745,8 +789,6 @@ function Details({
               film={film}
               llmConfigured={llmConfigured}
               isAnalyzing={familyAnalysisPending}
-              error={analyzeWatchability.error ?? askWhy.error}
-              onAnalyze={() => analyzeWatchability.mutate(Boolean(film.family_watchability))}
             />
           </div>
         )}
@@ -774,6 +816,65 @@ function Details({
         </div>
       </div>
     </div>
+  )
+}
+
+const PERSON_AVATAR_BASE = 'https://image.tmdb.org/t/p/w185'
+
+function personInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean)
+  if (parts.length >= 2) {
+    return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
+  }
+  return name.slice(0, 2).toUpperCase()
+}
+
+function PersonCreditChip({
+  person,
+  onSelect,
+}: {
+  person: TitleDetail['directors'][number]
+  onSelect?: (personId: number) => void
+}) {
+  const [failed, setFailed] = useState(false)
+  return (
+    <button
+      type="button"
+      onClick={() => onSelect?.(person.id)}
+      className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 py-0.5 pr-2.5 pl-0.5 text-xs font-medium text-white/90 transition-colors hover:border-accent/40 hover:bg-accent/10 hover:text-accent"
+    >
+      <span className="flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-full border border-white/10 bg-white/10 text-[9px] font-bold text-white/70">
+        {person.profile_path && !failed ? (
+          <img
+            src={`${PERSON_AVATAR_BASE}${person.profile_path}`}
+            alt=""
+            loading="lazy"
+            onError={() => setFailed(true)}
+            className="size-full object-cover object-top"
+          />
+        ) : (
+          personInitials(person.name)
+        )}
+      </span>
+      <span>{person.name}</span>
+    </button>
+  )
+}
+
+function SparkleIcon({ className = 'size-4' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z" />
+    </svg>
   )
 }
 
@@ -816,26 +917,24 @@ function renderFitExplanation(explanation: string) {
 /** The reasons this film fits the user: algorithmic signals, personal critique, and themes & values. */
 function WhySection({
   film,
-  llmConfigured,
-  ask,
+  isAnalyzing,
   onSelectFilm,
   searchingTitle,
 }: {
   film: TitleDetail
-  llmConfigured: boolean
-  ask: UseMutationResult<TitleDetail, Error, boolean>
+  isAnalyzing: boolean
   onSelectFilm?: (title: string) => void
   searchingTitle?: string | null
 }) {
-  const aiReviewed = film.reasons.some((r) => r.startsWith('AI'))
   const nonAiReasons = film.reasons.filter((r) => !r.startsWith('AI'))
   const reasonsToShow = film.explanation ? nonAiReasons : film.reasons
   const hasAiNote = Boolean(film.explanation || film.themes_note)
   const renderedThemes = film.themes_note
     ? renderThemesNote(film.themes_note, onSelectFilm, searchingTitle)
     : null
+  const showLoading = isAnalyzing && !film.explanation
   const hasContent = Boolean(
-    film.explanation || renderedThemes || film.reasons.length > 0 || (llmConfigured && !aiReviewed)
+    film.explanation || renderedThemes || film.reasons.length > 0 || showLoading
   )
 
   if (!hasContent) return null
@@ -850,6 +949,13 @@ function WhySection({
           </span>
         )}
       </div>
+
+      {showLoading && (
+        <div className="mt-2.5 flex items-center gap-2.5 text-xs text-white/60">
+          <span className="size-3.5 shrink-0 animate-spin rounded-full border-2 border-accent border-t-transparent" />
+          <span>Analyzing taste fit, themes, and family watchability…</span>
+        </div>
+      )}
 
       {film.explanation && film.overview && (
         <p className="mt-2 text-sm leading-relaxed text-white/80">{film.overview}</p>
@@ -886,34 +992,6 @@ function WhySection({
           }`}
         >
           {renderedThemes}
-        </div>
-      )}
-
-      {llmConfigured && (!aiReviewed || film.explanation) && (
-        <div
-          className={
-            reasonsToShow.length > 0 || renderedThemes || film.explanation
-              ? 'mt-3 border-t border-white/5 pt-2.5'
-              : 'mt-2'
-          }
-        >
-          <Button
-            variant="ghost"
-            className="border border-white/10 px-3 py-1 text-xs"
-            onClick={() => ask.mutate(Boolean(film.explanation))}
-            disabled={ask.isPending}
-          >
-            {ask.isPending
-              ? 'Evaluating with AI…'
-              : film.explanation
-                ? 'Re-evaluate with AI'
-                : 'How does it fit? Ask AI'}
-          </Button>
-          {ask.error && (
-            <div className="mt-2">
-              <ErrorText>{ask.error.message}</ErrorText>
-            </div>
-          )}
         </div>
       )}
     </section>
@@ -1302,14 +1380,10 @@ function FamilyWatchabilityTab({
   film,
   llmConfigured,
   isAnalyzing,
-  error,
-  onAnalyze,
 }: {
   film: TitleDetail
   llmConfigured: boolean
   isAnalyzing: boolean
-  error: Error | null
-  onAnalyze: () => void
 }) {
   const fw: FamilyWatchability | null | undefined = film.family_watchability
 
@@ -1355,32 +1429,18 @@ function FamilyWatchabilityTab({
                 <div>
                   <h3 className="text-sm font-semibold text-white">Family Watchability Score</h3>
                   <p className="mt-1 text-sm leading-relaxed text-white/65">
-                    Populate an AI-generated Family Watchability Score (1–10) along with severity ratings for
-                    sex scenes, nudity level, blood &amp; gore, profanity, substances, and frightening scenes.
+                    Click <span className="font-medium text-white">Analyze with AI</span> above to populate
+                    the Family Watchability Score (1–10) along with severity ratings for sex scenes, nudity
+                    level, blood &amp; gore, profanity, substances, and frightening scenes.
                   </p>
                 </div>
               </div>
 
-              {llmConfigured ? (
-                <div className="space-y-2 pt-1">
-                  <Button onClick={onAnalyze} className="text-xs">
-                    Analyze with AI
-                  </Button>
-                  <p className="text-xs text-white/45">
-                    Also populated automatically after running “How does it fit? Ask AI” on the Details tab.
-                  </p>
-                </div>
-              ) : (
+              {!llmConfigured && (
                 <p className="rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-xs text-white/55">
-                  Connect an AI provider (Ollama, Gemini, OpenAI, or Claude) in Settings to run family watchability analysis.
+                  Connect an AI provider (Ollama, Gemini, OpenAI, or Claude) in Settings to run AI analysis.
                 </p>
               )}
-            </div>
-          )}
-
-          {error && (
-            <div className="mt-3">
-              <ErrorText>{error.message}</ErrorText>
             </div>
           )}
         </section>
@@ -1465,23 +1525,9 @@ function FamilyWatchabilityTab({
         })}
       </section>
 
-      {llmConfigured && (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <Button
-            variant="ghost"
-            className="border border-white/10 px-3 py-1 text-xs"
-            onClick={onAnalyze}
-            disabled={isAnalyzing}
-          >
-            {isAnalyzing ? 'Analyzing with AI…' : 'Re-analyze with AI'}
-          </Button>
-          <span className="text-[11px] text-white/40">
-            AI-generated guide; verify if sensitive.
-          </span>
-        </div>
-      )}
-
-      {error && <ErrorText>{error.message}</ErrorText>}
+      <p className="text-[11px] text-white/40">
+        AI-generated guide; verify if sensitive.
+      </p>
     </div>
   )
 }

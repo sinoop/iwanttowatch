@@ -2,7 +2,7 @@ import logging
 import time
 from collections import Counter, defaultdict
 from datetime import UTC, date, datetime
-from typing import Annotated, Literal, cast
+from typing import Annotated, Any, Literal, cast
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field
@@ -29,6 +29,7 @@ from iwanttowatch.api.streaming import (
     title_availability,
 )
 from iwanttowatch.availability import availability
+from iwanttowatch.catalog import backfill_person_profiles
 from iwanttowatch.children import (
     allowed_certificates,
     allowed_for,
@@ -655,6 +656,19 @@ class RadarrShortlistSyncResponse(BaseModel):
 class PersonRef(BaseModel):
     id: int
     name: str
+    profile_path: str | None = None
+
+
+def _person_refs(entries: list[dict[str, Any]]) -> list[PersonRef]:
+    return [
+        PersonRef(
+            id=p["id"],
+            name=p["name"],
+            profile_path=p.get("profile_path") or None,
+        )
+        for p in entries
+        if isinstance(p, dict) and p.get("name") and p.get("id") is not None
+    ]
 
 
 class TitleDetail(BaseModel):
@@ -788,16 +802,8 @@ def _title_detail(
         tagline=title.tagline,
         genres=title.genres,
         moods=moods_for(title),
-        directors=[
-            PersonRef(id=p["id"], name=p["name"])
-            for p in title.directors
-            if isinstance(p, dict) and p.get("name") and p.get("id") is not None
-        ],
-        cast=[
-            PersonRef(id=p["id"], name=p["name"])
-            for p in title.cast[:8]
-            if isinstance(p, dict) and p.get("name") and p.get("id") is not None
-        ],
+        directors=_person_refs(title.directors),
+        cast=_person_refs(title.cast[:8]),
         match=match,
         reasons=reasons,
         seen=(
@@ -878,6 +884,7 @@ def read_title(
     title = load_title_and_availability(
         session, request, tmdb, tmdb_id, user.region, timings=timings
     )
+    backfill_person_profiles(session, tmdb, title)
     if user.is_child:
         ensure_themes_note_quietly(session, title, user.id)
     detail = _title_detail(
