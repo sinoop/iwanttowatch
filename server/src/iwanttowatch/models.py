@@ -123,6 +123,8 @@ class Title(Base):
     certifications: Mapped[dict[str, str]] = mapped_column(JSON, default=dict)
     # Optional LLM-written note on a film's themes and values for parents.
     themes_note: Mapped[str | None] = mapped_column(Text)
+    # Optional LLM-assessed family watchability score and content advisories.
+    family_watchability: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     # Moods the LLM picked from iwanttowatch.moods; None until it has tagged the film.
     ai_moods: Mapped[list[str] | None] = mapped_column(JSON)
     vote_average: Mapped[float | None]
@@ -529,8 +531,8 @@ class LlmCall(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, index=True
     )
-    # What it was for: "suggestions", "persona", "themes", "moods", "why", "check"
-    # (eval-llm), or "test".
+    # What it was for: "suggestions", "persona", "themes", "watchability", "moods", "why",
+    # "ask", "clash", "check" (eval-llm), or "test".
     purpose: Mapped[str] = mapped_column(String(32))
     provider: Mapped[str] = mapped_column(String(16))
     model: Mapped[str] = mapped_column(String(200))

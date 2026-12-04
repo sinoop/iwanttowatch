@@ -18,9 +18,11 @@ const PURPOSES: Record<string, string> = {
   suggestions: 'Feed ideas',
   persona: 'Taste summary',
   themes: 'Themes note',
+  watchability: 'Family watchability',
   moods: 'Mood tags',
   why: 'Why this?',
   ask: 'Ask',
+  clash: 'Opinion clash',
   check: 'Held-out check',
   test: 'Settings test',
 }

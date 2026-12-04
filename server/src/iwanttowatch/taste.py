@@ -4,6 +4,7 @@ LLM's review of their recommendations."""
 import json
 import logging
 import math
+import re
 from collections import Counter, defaultdict
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
@@ -13,7 +14,7 @@ from typing import Any
 from sqlalchemy import Subquery, func, select
 from sqlalchemy.orm import Session
 
-from iwanttowatch.children import user_watched_titles
+from iwanttowatch.children import parse_family_watchability_lines, user_watched_titles
 from iwanttowatch.db import utcnow
 from iwanttowatch.llm import LlmError, LlmProvider, llm_order, provider_from_settings
 from iwanttowatch.models import Explanation, OpinionClash, Persona, Title, UserTitle
@@ -93,6 +94,17 @@ from another language? answer under 15 words, or "No">
 - Other famous films: <famous other films by the same director or writer, as a comma-separated \
 list under 20 words, or "No">
 
+Also provide a "family watchability" assessment for parents and mixed-age viewing in eight \
+bullet points:
+- Family score: <integer 1-10, where 10 is family-safe for all ages and 1 is adults-only>
+- Recommended age: <All ages | 7+ | 10+ | 13+ | 16+ | 18+>
+- Sex & nudity: <None | Mild | Moderate | Severe> — <sex scenes & nudity note, under 15 words>
+- Violence & gore: <None | Mild | Moderate | Severe> — <blood, gore & violence note, under 15 words>
+- Profanity: <None | Mild | Moderate | Severe> — <swearing & language note, under 15 words>
+- Substances: <None | Mild | Moderate | Severe> — <alcohol, drugs & smoking note, under 15 words>
+- Frightening & intense: <None | Mild | Moderate | Severe> — <scary/intense note, under 15 words>
+- Family summary: <one sentence under 25 words on who this is comfortable to watch with>
+
 Format your entire reply as:
 + <strength>
 + <strength>
@@ -104,24 +116,59 @@ Format your entire reply as:
 - Remake: <answer>
 - Other famous films: <comma-separated titles>
 
+- Family score: <1-10>
+- Recommended age: <All ages | 7+ | 10+ | 13+ | 16+ | 18+>
+- Sex & nudity: <None | Mild | Moderate | Severe> — <brief note>
+- Violence & gore: <None | Mild | Moderate | Severe> — <brief note>
+- Profanity: <None | Mild | Moderate | Severe> — <brief note>
+- Substances: <None | Mild | Moderate | Severe> — <brief note>
+- Frightening & intense: <None | Mild | Moderate | Severe> — <brief note>
+- Family summary: <one sentence>
+
 Plain text only: no markdown headings, no intro or outro, no quotes around the answer."""
 
+_VALUES_MARKER = re.compile(r"(?im)^[-*•]\s*(?:\*\*|__)?values(?:\*\*|__)?\s*:")
+_FAMILY_MARKER = re.compile(r"(?im)^[-*•]\s*(?:\*\*|__)?family\s+score(?:\*\*|__)?\s*:")
+_SECTION_HEADING = re.compile(
+    r"(?im)^(?:#+\s*|\*\*)?(?:themes(?:\s+and\s+values)?|family\s+watchability(?:\s+assessment)?)"
+    r"(?:\*\*)?\s*:?\s*$"
+)
 
-def parse_why_reply(text: str) -> tuple[str, str | None]:
-    """Split the LLM reply into the taste explanation and the themes note."""
+
+def _strip_trailing_headings(text: str) -> str:
+    lines = text.splitlines()
+    while lines and (not lines[-1].strip() or _SECTION_HEADING.match(lines[-1].strip())):
+        lines.pop()
+    return "\n".join(lines).strip()
+
+
+def parse_why_reply(text: str) -> tuple[str, str | None, dict[str, Any] | None]:
+    """Split the LLM reply into the taste explanation, themes note, and family watchability."""
     cleaned = text.strip().strip('"“”').strip()
-    idx = -1
-    for marker in ("- Values:", "- values:", "* Values:", "• Values:"):
-        idx = cleaned.find(marker)
-        if idx != -1:
-            break
-    if idx != -1:
-        fit = cleaned[:idx].strip()
-        themes = cleaned[idx:].strip()
-        if fit.lower().startswith("fit:"):
-            fit = fit[4:].strip()
-        return (fit, themes)
-    return (cleaned, None)
+    values_match = _VALUES_MARKER.search(cleaned)
+    family_match = _FAMILY_MARKER.search(cleaned)
+    v_idx = values_match.start() if values_match else None
+    f_idx = family_match.start() if family_match else None
+
+    starts = [idx for idx in (v_idx, f_idx) if idx is not None]
+    first_idx = min(starts) if starts else None
+
+    fit = cleaned[:first_idx].strip() if first_idx is not None else cleaned
+    fit = _strip_trailing_headings(fit)
+    if fit.lower().startswith("fit:"):
+        fit = fit[4:].strip()
+
+    themes: str | None = None
+    if v_idx is not None:
+        v_end = f_idx if f_idx is not None and f_idx > v_idx else len(cleaned)
+        themes = _strip_trailing_headings(cleaned[v_idx:v_end]) or None
+
+    family: dict[str, Any] | None = None
+    if f_idx is not None:
+        f_end = v_idx if v_idx is not None and v_idx > f_idx else len(cleaned)
+        family = parse_family_watchability_lines(cleaned[f_idx:f_end])
+
+    return (fit, themes, family)
 
 
 @dataclass(frozen=True)
@@ -523,6 +570,10 @@ def explain_match(
             lines.append("Starring " + ", ".join(cast[:4]))
     if title.overview:
         lines.append(f"Overview: {title.overview}")
+    if title.certifications:
+        certs = ", ".join(f"{k}: {v}" for k, v in sorted(title.certifications.items())[:6])
+        if certs:
+            lines.append(f"Certifications: {certs}")
     if reasons:
         non_ai = [r for r in reasons if not r.startswith("AI")]
         if non_ai:
@@ -535,7 +586,7 @@ def explain_match(
     raw_text = llm.generate(WHY_SYSTEM, "\n".join(lines)).strip().strip('"“”').strip()
     if not raw_text:
         raise LlmError("The LLM returned an empty answer")
-    fit, themes_note = parse_why_reply(raw_text)
+    fit, themes_note, family_watchability = parse_why_reply(raw_text)
     if not fit:
         fit = raw_text
     if len(fit) > MAX_EXPLANATION_LENGTH:
@@ -548,6 +599,8 @@ def explain_match(
         session.add(Explanation(user_id=user_id, tmdb_id=title.tmdb_id, text=fit))
     if themes_note:
         title.themes_note = themes_note
+    if family_watchability:
+        title.family_watchability = family_watchability
     session.commit()
     return fit
 

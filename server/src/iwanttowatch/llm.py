@@ -80,7 +80,16 @@ RETRY_DELAYS = (2.0, 5.0)
 KEEP_CALLS = 200
 
 Purpose = Literal[
-    "suggestions", "persona", "themes", "moods", "why", "ask", "check", "test", "clash"
+    "suggestions",
+    "persona",
+    "themes",
+    "watchability",
+    "moods",
+    "why",
+    "ask",
+    "check",
+    "test",
+    "clash",
 ]
 ProviderName = Literal["ollama", "gemini", "openai", "claude"]
 PROVIDERS: tuple[ProviderName, ...] = ("ollama", "gemini", "openai", "claude")

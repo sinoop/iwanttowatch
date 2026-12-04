@@ -18,6 +18,7 @@ from iwanttowatch import feed as feed_module
 from iwanttowatch import imdb
 from iwanttowatch.feed import ASK_SYSTEM
 from iwanttowatch.models import (
+    Availability,
     Feedback,
     FeedBuild,
     LibraryItem,
@@ -674,6 +675,76 @@ def test_explain_match_includes_reasons_and_metadata(client: TestClient) -> None
         assert "Recommender match reasons: Like Maanaadu, which you rated highly" in prompt
         assert "Films I watched already:" in prompt
         assert "AI: pick reason" not in prompt
+
+
+def test_explain_match_also_populates_family_watchability_without_leaking_sections(
+    client: TestClient,
+) -> None:
+    class DummyLlm:
+        def generate(self, system: str, prompt: str, json_reply: bool = False) -> str:
+            return (
+                "+ Gripping thriller pacing that matches your top picks.\n"
+                "- Dark family tension may feel heavy.\n\n"
+                "- Values: Family loyalty, cleverness\n"
+                "- Real story: No\n"
+                "- Remake: Original film.\n"
+                "- Other famous films: Memories\n\n"
+                "- Family score: 7\n"
+                "- Recommended age: 13+\n"
+                "- Sex & nudity: None — No sex scenes or nudity.\n"
+                "- Violence & gore: Mild — Tense confrontation with minimal blood.\n"
+                "- Profanity: Mild — Rare mild language.\n"
+                "- Substances: None — No alcohol or drug use.\n"
+                "- Frightening & intense: Moderate — Sustained suspense and peril.\n"
+                "- Family summary: Fine for families with teenagers; no sexual content or gore."
+            )
+
+    client.put("/api/v1/settings/tmdb", json={"api_key": KEY})
+    title = Title(
+        tmdb_id=9998,
+        title="Drishyam",
+        original_title="Drishyam",
+        original_language="ml",
+        year=2013,
+        runtime=160,
+        genres=["Crime", "Drama", "Thriller"],
+        certifications={"IN": "U/A 13+"},
+    )
+    with Session(client.app.state.engine) as session:  # type: ignore[attr-defined]
+        session.add(title)
+        session.add(Availability(tmdb_id=9998, region="IN", offers=[]))
+        session.commit()
+        fit = explain_match(session, user_id=1, title=title, llm=DummyLlm())
+        assert fit == (
+            "+ Gripping thriller pacing that matches your top picks.\n"
+            "- Dark family tension may feel heavy."
+        )
+        assert title.themes_note == (
+            "- Values: Family loyalty, cleverness\n"
+            "- Real story: No\n"
+            "- Remake: Original film.\n"
+            "- Other famous films: Memories"
+        )
+        assert title.family_watchability == {
+            "score": 7,
+            "recommended_age": "13+",
+            "summary": "Fine for families with teenagers; no sexual content or gore.",
+            "sex_nudity": {"level": "none", "note": "No sex scenes or nudity."},
+            "violence_gore": {
+                "level": "mild",
+                "note": "Tense confrontation with minimal blood.",
+            },
+            "profanity": {"level": "mild", "note": "Rare mild language."},
+            "substances": {"level": "none", "note": "No alcohol or drug use."},
+            "frightening": {"level": "moderate", "note": "Sustained suspense and peril."},
+        }
+
+    res = client.get("/api/v1/titles/9998")
+    assert res.status_code == 200, res.text
+    detail = res.json()
+    assert detail["explanation"] == fit
+    assert detail["family_watchability"]["score"] == 7
+    assert detail["family_watchability"]["sex_nudity"]["level"] == "none"
 
 
 def test_feed_excludes_documentaries(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:

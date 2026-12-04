@@ -3242,6 +3242,56 @@
         }
       }
     },
+    "/api/v1/titles/{tmdb_id}/watchability": {
+      "post": {
+        "summary": "Analyze Title Watchability",
+        "description": "Ask the configured LLM to assess family watchability and content advisories.",
+        "operationId": "analyze_title_watchability_api_v1_titles__tmdb_id__watchability_post",
+        "parameters": [
+          {
+            "name": "tmdb_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Tmdb Id"
+            }
+          },
+          {
+            "name": "force",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Force"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TitleDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/titles/{tmdb_id}/why": {
       "post": {
         "summary": "Explain Title",
@@ -6958,6 +7008,31 @@
         "type": "object",
         "title": "CompactionUpdate"
       },
+      "ContentAdvisoryItem": {
+        "properties": {
+          "level": {
+            "type": "string",
+            "enum": [
+              "none",
+              "mild",
+              "moderate",
+              "severe",
+              "unknown"
+            ],
+            "title": "Level"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "level"
+        ],
+        "title": "ContentAdvisoryItem"
+      },
       "DataExport": {
         "properties": {
           "format": {
@@ -7751,6 +7826,57 @@
           "added_at"
         ],
         "title": "ExportedShortlistItem"
+      },
+      "FamilyWatchability": {
+        "properties": {
+          "score": {
+            "type": "integer",
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "Score"
+          },
+          "recommended_age": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recommended Age"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "sex_nudity": {
+            "$ref": "#/components/schemas/ContentAdvisoryItem"
+          },
+          "violence_gore": {
+            "$ref": "#/components/schemas/ContentAdvisoryItem"
+          },
+          "profanity": {
+            "$ref": "#/components/schemas/ContentAdvisoryItem"
+          },
+          "substances": {
+            "$ref": "#/components/schemas/ContentAdvisoryItem"
+          },
+          "frightening": {
+            "$ref": "#/components/schemas/ContentAdvisoryItem"
+          }
+        },
+        "type": "object",
+        "required": [
+          "score",
+          "summary",
+          "sex_nudity",
+          "violence_gore",
+          "profanity",
+          "substances",
+          "frightening"
+        ],
+        "title": "FamilyWatchability"
       },
       "FavoritePersonItem": {
         "properties": {
@@ -13220,6 +13346,16 @@
               }
             ],
             "title": "Themes Note"
+          },
+          "family_watchability": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FamilyWatchability"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "shortlisted": {
             "type": "boolean",

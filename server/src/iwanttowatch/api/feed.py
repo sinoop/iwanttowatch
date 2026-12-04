@@ -13,7 +13,14 @@ from iwanttowatch.api.deps import AdultUser, CurrentUser, DbSession, Tmdb
 from iwanttowatch.api.library import LanguageCount
 from iwanttowatch.api.reactions import SOURCE as APP_SOURCE
 from iwanttowatch.api.reactions import load_title, load_title_and_availability
-from iwanttowatch.api.schemas import ClashHypothesis, ImdbScore, clash_hypotheses_out, imdb_score
+from iwanttowatch.api.schemas import (
+    ClashHypothesis,
+    FamilyWatchability,
+    ImdbScore,
+    clash_hypotheses_out,
+    family_watchability_out,
+    imdb_score,
+)
 from iwanttowatch.api.streaming import (
     PlatformCount,
     TitleAvailability,
@@ -26,6 +33,7 @@ from iwanttowatch.children import (
     allowed_certificates,
     allowed_for,
     ensure_themes_note_quietly,
+    generate_family_watchability,
     generate_themes_note,
     library_owners,
     region_certificates,
@@ -678,6 +686,8 @@ class TitleDetail(BaseModel):
     imdb: ImdbScore | None
     # Optional AI-written note on the film's themes and values for parents.
     themes_note: str | None = None
+    # Optional AI-assessed family watchability score and content advisories.
+    family_watchability: FamilyWatchability | None = None
     shortlisted: bool = False
     # Child profile IDs that have this film on their shortlist.
     assigned_children: list[int] = Field(default_factory=list)
@@ -807,6 +817,7 @@ def _title_detail(
         jellyfin_url=f"{jellyfin}/web/#/details?id={item_id}" if jellyfin and item_id else None,
         imdb=imdb_score(title),
         themes_note=title.themes_note,
+        family_watchability=family_watchability_out(title.family_watchability),
         shortlisted=session.get(ShortlistItem, (user.id, title.tmdb_id)) is not None,
         assigned_children=assigned,
         explanation=explained.text
@@ -931,6 +942,27 @@ def write_title_themes(
         raise HTTPException(status.HTTP_409_CONFLICT, "Connect Ollama or Gemini in Settings first")
     try:
         generate_themes_note(session, title, llm, user_id=user.id, force=force)
+    except LlmError as error:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(error)) from error
+    return _title_detail(session, user, tmdb, title)
+
+
+@router.post("/titles/{tmdb_id}/watchability")
+def analyze_title_watchability(
+    tmdb_id: int,
+    user: CurrentUser,
+    session: DbSession,
+    request: Request,
+    tmdb: Tmdb,
+    force: bool = False,
+) -> TitleDetail:
+    """Ask the configured LLM to assess family watchability and content advisories."""
+    title = load_title(session, request, tmdb_id)
+    llm = provider_from_settings(session, "watchability", user.id)
+    if llm is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Connect Ollama or Gemini in Settings first")
+    try:
+        generate_family_watchability(session, title, llm, force=force)
     except LlmError as error:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(error)) from error
     return _title_detail(session, user, tmdb, title)

@@ -1119,6 +1119,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/titles/{tmdb_id}/watchability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Analyze Title Watchability
+         * @description Ask the configured LLM to assess family watchability and content advisories.
+         */
+        post: operations["analyze_title_watchability_api_v1_titles__tmdb_id__watchability_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/titles/{tmdb_id}/why": {
         parameters: {
             query?: never;
@@ -2521,6 +2541,19 @@ export interface components {
             /** Retention Days */
             retention_days?: number | null;
         };
+        /** ContentAdvisoryItem */
+        ContentAdvisoryItem: {
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "none" | "mild" | "moderate" | "severe" | "unknown";
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
         /** DataExport */
         DataExport: {
             /**
@@ -2813,6 +2846,20 @@ export interface components {
              * Format: date-time
              */
             added_at: string;
+        };
+        /** FamilyWatchability */
+        FamilyWatchability: {
+            /** Score */
+            score: number;
+            /** Recommended Age */
+            recommended_age?: string | null;
+            /** Summary */
+            summary: string;
+            sex_nudity: components["schemas"]["ContentAdvisoryItem"];
+            violence_gore: components["schemas"]["ContentAdvisoryItem"];
+            profanity: components["schemas"]["ContentAdvisoryItem"];
+            substances: components["schemas"]["ContentAdvisoryItem"];
+            frightening: components["schemas"]["ContentAdvisoryItem"];
         };
         /** FavoritePersonItem */
         FavoritePersonItem: {
@@ -4603,6 +4650,7 @@ export interface components {
             imdb: components["schemas"]["ImdbScore"] | null;
             /** Themes Note */
             themes_note?: string | null;
+            family_watchability?: components["schemas"]["FamilyWatchability"] | null;
             /**
              * Shortlisted
              * @default false
@@ -6750,6 +6798,39 @@ export interface operations {
         };
     };
     write_title_themes_api_v1_titles__tmdb_id__themes_post: {
+        parameters: {
+            query?: {
+                force?: boolean;
+            };
+            header?: never;
+            path: {
+                tmdb_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitleDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    analyze_title_watchability_api_v1_titles__tmdb_id__watchability_post: {
         parameters: {
             query?: {
                 force?: boolean;

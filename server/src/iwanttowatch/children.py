@@ -1,9 +1,11 @@
 """Child profiles: per-country film certificates, age limits, family signals, and themes notes."""
 
+import json
 import logging
 import re
 from dataclasses import dataclass
 from datetime import date, timedelta
+from typing import Any
 
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
@@ -35,6 +37,62 @@ Format the four bullet points as:
 
 Be factual, concise, and specific. Plain text only: exactly four bullet points starting \
 with "- ", no markdown headings, no intro or outro."""
+
+WATCHABILITY_LEVELS = frozenset({"none", "mild", "moderate", "severe"})
+WATCHABILITY_CATEGORIES = (
+    "sex_nudity",
+    "violence_gore",
+    "profanity",
+    "substances",
+    "frightening",
+)
+_LEVEL_ALIASES: dict[str, str] = {
+    "none": "none",
+    "no": "none",
+    "clean": "none",
+    "zero": "none",
+    "mild": "mild",
+    "low": "mild",
+    "minimal": "mild",
+    "slight": "mild",
+    "light": "mild",
+    "moderate": "moderate",
+    "medium": "moderate",
+    "some": "moderate",
+    "fair": "moderate",
+    "severe": "severe",
+    "high": "severe",
+    "heavy": "severe",
+    "explicit": "severe",
+    "graphic": "severe",
+    "extreme": "severe",
+    "intense": "severe",
+}
+
+FAMILY_WATCHABILITY_SYSTEM = """\
+You assess a film's family watchability and content advisories for parents and mixed-age \
+audiences, using known facts about the film.
+
+Return a single JSON object (no markdown fences, no extra text) with this exact shape:
+{
+  "score": 8,
+  "recommended_age": "13+",
+  "summary": "One concise sentence (under 25 words) on who this is comfortable to watch with.",
+  "sex_nudity": {"level": "none", "note": "Sex scenes and nudity level (under 15 words)."},
+  "violence_gore": {"level": "mild", "note": "Blood, gore, and violence (under 15 words)."},
+  "profanity": {"level": "mild", "note": "Swearing and language (under 15 words)."},
+  "substances": {"level": "none", "note": "Alcohol, drugs, and smoking (under 15 words)."},
+  "frightening": {"level": "mild", "note": "Scary or intense scenes (under 15 words)."}
+}
+
+Rules:
+- "score" must be an integer from 1 to 10 (10 = completely family-safe for all ages, \
+7-9 = mostly fine with mild caveats, 4-6 = teen/mature themes or awkward scenes with family, \
+1-3 = strictly adults-only / explicit / extreme gore).
+- "recommended_age" must be one of: "All ages", "7+", "10+", "13+", "16+", "18+".
+- Each "level" must be strictly one of: "none", "mild", "moderate", "severe".
+- Be objective and specific about sex scenes, nudity level, blood, and gore without inventing \
+fake details."""
 
 
 @dataclass(frozen=True)
@@ -285,16 +343,7 @@ def user_watched_titles(session: Session, user_id: int, limit: int = 50) -> list
     return result
 
 
-def generate_themes_note(
-    session: Session,
-    title: Title,
-    llm: LlmProvider,
-    user_id: int | None = None,
-    force: bool = False,
-) -> str:
-    """Write and store an LLM 'themes and values' note for a film, or return the cached one."""
-    if title.themes_note and not force:
-        return title.themes_note
+def _title_context_lines(title: Title, *, include_certifications: bool = False) -> list[str]:
     lines = [f"Title: {title.title}" + (f" ({title.year})" if title.year else "")]
     if title.original_title and title.original_title != title.title:
         lines.append(f"Original title: {title.original_title}")
@@ -302,8 +351,14 @@ def generate_themes_note(
         lines.append(f"Original language: {title.original_language}")
     if title.genres:
         lines.append("Genres: " + ", ".join(title.genres))
+    if title.tagline:
+        lines.append(f"Tagline: {title.tagline}")
     if title.keywords:
         lines.append("Keywords: " + ", ".join(title.keywords[:20]))
+    if include_certifications and title.certifications:
+        certs = ", ".join(f"{k}: {v}" for k, v in sorted(title.certifications.items())[:6])
+        if certs:
+            lines.append(f"Certifications: {certs}")
     if title.overview:
         lines.append(f"Overview: {title.overview}")
     if title.directors:
@@ -314,6 +369,20 @@ def generate_themes_note(
         writers = [w["name"] for w in title.writers if isinstance(w, dict) and w.get("name")]
         if writers:
             lines.append(f"Writer: {', '.join(writers[:3])}")
+    return lines
+
+
+def generate_themes_note(
+    session: Session,
+    title: Title,
+    llm: LlmProvider,
+    user_id: int | None = None,
+    force: bool = False,
+) -> str:
+    """Write and store an LLM 'themes and values' note for a film, or return the cached one."""
+    if title.themes_note and not force:
+        return title.themes_note
+    lines = _title_context_lines(title)
     if user_id is not None:
         watched = user_watched_titles(session, user_id)
         if watched:
@@ -340,3 +409,164 @@ def ensure_themes_note_quietly(session: Session, title: Title, user_id: int) -> 
             generate_themes_note(session, title, llm, user_id=user_id)
     except LlmError:
         log.warning("Couldn't write themes note for title %s", title.tmdb_id, exc_info=True)
+
+
+def _normalize_score(raw: Any) -> int | None:
+    if isinstance(raw, bool):
+        return None
+    if isinstance(raw, int | float):
+        value = round(float(raw))
+    elif isinstance(raw, str):
+        match = re.search(r"\b(10|[0-9])\b", raw)
+        if not match:
+            return None
+        value = int(match.group(1))
+    else:
+        return None
+    return max(1, min(10, value))
+
+
+def _normalize_level(raw: Any) -> str:
+    if not isinstance(raw, str):
+        return "unknown"
+    token = raw.strip().strip("*_").strip().lower().rstrip(".")
+    if token in WATCHABILITY_LEVELS:
+        return token
+    if token in _LEVEL_ALIASES:
+        return _LEVEL_ALIASES[token]
+    first = re.match(r"^([a-z]+)\b", token)
+    if first and first.group(1) in _LEVEL_ALIASES:
+        return _LEVEL_ALIASES[first.group(1)]
+    return "unknown"
+
+
+def _split_level_and_note(value: str) -> tuple[str, str]:
+    text = value.strip()
+    if not text:
+        return ("unknown", "")
+    parts = re.split(r"\s*[—–]\s*|\s+-\s+", text, maxsplit=1)
+    if len(parts) == 2:
+        level = _normalize_level(parts[0])
+        note = parts[1].strip()[:200]
+        if level != "unknown":
+            return (level, note)
+    match = re.match(
+        r"^(none|no|clean|zero|mild|low|minimal|slight|light|moderate|medium|some|fair|"
+        r"severe|high|heavy|explicit|graphic|extreme|intense)\b[\s:.,;—–-]*(.*)$",
+        text,
+        re.IGNORECASE,
+    )
+    if match:
+        level = _normalize_level(match.group(1))
+        note = match.group(2).strip()
+        if note.startswith("(") and note.endswith(")"):
+            note = note[1:-1].strip()
+        return (level, note[:200])
+    return ("unknown", text[:200])
+
+
+def _default_summary(score: int) -> str:
+    if score >= 8:
+        return "Suitable for family viewing with minimal or no mature content."
+    if score >= 5:
+        return "Best for older kids or teens; contains some mature or intense elements."
+    return "Intended for mature audiences; likely uncomfortable for family viewing."
+
+
+def normalize_family_watchability(raw: Any) -> dict[str, Any] | None:
+    """Validate and normalize a family watchability dictionary."""
+    if not isinstance(raw, dict):
+        return None
+    score = _normalize_score(raw.get("score"))
+    if score is None:
+        return None
+    raw_age = raw.get("recommended_age")
+    recommended_age = (
+        raw_age.strip().strip('"“”').rstrip(".")[:24]
+        if isinstance(raw_age, str) and raw_age.strip()
+        else None
+    )
+    summary = str(raw.get("summary") or "").strip()[:300]
+    out: dict[str, Any] = {
+        "score": score,
+        "recommended_age": recommended_age,
+        "summary": summary,
+    }
+    known_categories = 0
+    for key in WATCHABILITY_CATEGORIES:
+        item = raw.get(key)
+        if isinstance(item, dict):
+            level = _normalize_level(item.get("level"))
+            note = str(item.get("note") or "").strip()[:200]
+        elif isinstance(item, str):
+            level, note = _split_level_and_note(item)
+        else:
+            level, note = "unknown", ""
+        if level != "unknown" or note:
+            known_categories += 1
+        out[key] = {"level": level, "note": note}
+    if known_categories == 0:
+        return None
+    if not out["summary"]:
+        out["summary"] = _default_summary(score)
+    return out
+
+
+def parse_family_watchability_lines(text: str) -> dict[str, Any] | None:
+    """Parse bullet-formatted family watchability fields from an LLM reply."""
+    raw: dict[str, Any] = {}
+    for line in text.splitlines():
+        stripped = re.sub(r"^[•\-*]\s+", "", line.strip())
+        if not stripped:
+            continue
+        match = re.match(
+            r"^(?:\*\*|__)?([^*_:]+?)(?::\s*(?:\*\*|__)|(?:\*\*|__)?\s*:)\s*(.*)$",
+            stripped,
+        )
+        if not match:
+            continue
+        key = match.group(1).strip().lower()
+        value = match.group(2).strip()
+        if "family score" in key or key == "score":
+            raw["score"] = value
+        elif "recommended age" in key or key == "age":
+            raw["recommended_age"] = value
+        elif "sex" in key or "nudity" in key:
+            raw["sex_nudity"] = value
+        elif "violence" in key or "gore" in key or "blood" in key:
+            raw["violence_gore"] = value
+        elif "profanity" in key or "language" in key or "swearing" in key:
+            raw["profanity"] = value
+        elif "substance" in key or "alcohol" in key or "drug" in key or "smoking" in key:
+            raw["substances"] = value
+        elif "frightening" in key or "intense" in key or "scary" in key:
+            raw["frightening"] = value
+        elif "family summary" in key or "family note" in key or key == "summary":
+            raw["summary"] = value
+    return normalize_family_watchability(raw)
+
+
+def generate_family_watchability(
+    session: Session,
+    title: Title,
+    llm: LlmProvider,
+    *,
+    force: bool = False,
+) -> dict[str, Any]:
+    """Assess and store a film's family watchability score and content advisories."""
+    if not force:
+        cached = normalize_family_watchability(title.family_watchability)
+        if cached is not None:
+            return cached
+    lines = _title_context_lines(title, include_certifications=True)
+    text = llm.generate(FAMILY_WATCHABILITY_SYSTEM, "\n".join(lines), json_reply=True)
+    try:
+        answer = json.loads(text[text.index("{") : text.rindex("}") + 1])
+    except ValueError as error:
+        raise LlmError("The LLM's answer wasn't JSON") from error
+    parsed = normalize_family_watchability(answer)
+    if parsed is None:
+        raise LlmError("The LLM's answer was missing required family watchability fields")
+    title.family_watchability = parsed
+    session.commit()
+    return parsed

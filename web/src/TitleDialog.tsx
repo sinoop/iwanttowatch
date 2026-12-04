@@ -1,5 +1,12 @@
-import type { ChildProfile, Me, Reaction, TitleDetail } from '@iwanttowatch/api-client'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type {
+  ChildProfile,
+  ContentAdvisoryItem,
+  FamilyWatchability,
+  Me,
+  Reaction,
+  TitleDetail,
+} from '@iwanttowatch/api-client'
+import { useMutation, useQuery, useQueryClient, type UseMutationResult } from '@tanstack/react-query'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ClashPlayground } from './ClashPlayground'
 import {
@@ -17,9 +24,12 @@ import {
 } from './api'
 import { RatingHeaderDock, ReactionBadge, SentimentTagsCard } from './RateDialog'
 import { JellyfinLogo, JustWatchCredit, ProviderLogo } from './Streaming'
-import { Button, ErrorText, Poster } from './ui'
+import { segmentedBadgeClass, segmentedTabClass } from './tabs'
+import { Button, ErrorText, Poster, SegmentedCapsule } from './ui'
 import { TagIcon } from './TagIcon'
 import PersonDialog from './PersonDialog'
+
+type TitleTab = 'details' | 'family' | 'watch'
 
 /** A film's details: why it was suggested, who made it, and where to watch it. */
 export default function TitleDialog({ tmdbId, onClose }: { tmdbId: number | null; onClose: () => void }) {
@@ -363,6 +373,11 @@ function TitleSkeleton({
             <div className="h-7 w-28 animate-pulse rounded-full bg-white/10" />
           </div>
         </div>
+        <div className="mt-4 flex gap-2">
+          <div className="h-8 w-20 animate-pulse rounded-xl bg-white/10" />
+          <div className="h-8 w-28 animate-pulse rounded-xl bg-white/10" />
+          <div className="h-8 w-28 animate-pulse rounded-xl bg-white/10" />
+        </div>
       </div>
 
       <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
@@ -400,8 +415,11 @@ function Details({
   const queryClient = useQueryClient()
   const me = queryClient.getQueryData<Me>(['me'])
   const children = useChildren(!me?.is_child)
+  const settings = useServerSettings()
+  const llmConfigured = (settings.data?.llm.order.length ?? 0) > 0
   const shortlist = useShortlist()
-  const [whereToWatchOpen, setWhereToWatchOpen] = useState(false)
+  const [activeTab, setActiveTab] = useState<TitleTab>('details')
+  const bodyRef = useRef<HTMLDivElement>(null)
   const title = useQuery({
     queryKey: ['title', tmdbId],
     queryFn: () => fetchTitleDetail(tmdbId),
@@ -425,6 +443,36 @@ function Details({
     enabled: false,
     initialData: null,
   })
+  const askWhy = useMutation({
+    mutationFn: async (force: boolean) => {
+      const { data, error } = await api.POST('/api/v1/titles/{tmdb_id}/why', {
+        params: {
+          path: { tmdb_id: tmdbId },
+          query: { force },
+        },
+      })
+      if (error) throw new Error(errorMessage(error))
+      return data
+    },
+    onSuccess: (data) => queryClient.setQueryData(['title', tmdbId], data),
+  })
+  const analyzeWatchability = useMutation({
+    mutationFn: async (force: boolean) => {
+      const { data, error } = await api.POST('/api/v1/titles/{tmdb_id}/watchability', {
+        params: {
+          path: { tmdb_id: tmdbId },
+          query: { force },
+        },
+      })
+      if (error) throw new Error(errorMessage(error))
+      return data
+    },
+    onSuccess: (data) => queryClient.setQueryData(['title', tmdbId], data),
+  })
+  const selectTab = (tab: TitleTab) => {
+    setActiveTab(tab)
+    bodyRef.current?.scrollTo({ top: 0 })
+  }
   if (title.error) {
     return (
       <div className="space-y-4 p-6">
@@ -454,11 +502,22 @@ function Details({
     shortlistOverride.data !== null && shortlistOverride.data !== undefined
       ? { ...baseFilm, shortlisted: shortlistOverride.data }
       : baseFilm
+  const watchOptionCount =
+    (film.availability.on_jellyfin ? 1 : 0) +
+    new Set(film.availability.offers.map((offer) => offer.provider_id)).size
+  const familyAnalysisPending = askWhy.isPending || analyzeWatchability.isPending
+  const familyScoreBadgeClass = film.family_watchability
+    ? film.family_watchability.score >= 8
+      ? 'border border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+      : film.family_watchability.score >= 5
+        ? 'border border-amber-500/40 bg-amber-500/15 text-amber-300'
+        : 'border border-rose-500/40 bg-rose-500/15 text-rose-300'
+    : ''
 
   return (
     <div className="flex max-h-[calc(100dvh-2rem)] flex-1 flex-col overflow-hidden">
-      {/* Sticky Header */}
-      <div className="shrink-0 border-b border-white/10 bg-[#11141b] p-4 sm:p-5">
+      {/* Sticky Header + Tabs */}
+      <div className="shrink-0 border-b border-white/10 bg-[#11141b] p-4 pb-3 sm:p-5 sm:pb-3.5">
         {onBack && (
           <Button
             variant="ghost"
@@ -538,84 +597,169 @@ function Details({
             {/* Row 2: Streaming Dock (pure icons only, no "STREAM ON:" text) */}
             <StreamingDock
               film={film}
-              onNavigateToWhereToWatch={() => {
-                setWhereToWatchOpen(true)
-                setTimeout(() => {
-                  document.getElementById('where-to-watch')?.scrollIntoView({ behavior: 'smooth' })
-                }, 50)
-              }}
+              onNavigateToWhereToWatch={() => selectTab('watch')}
             />
 
             {/* Row 3: Rating Controls anchored right below Stream section */}
             <RatingHeaderDock tmdbId={tmdbId} />
           </div>
         </div>
+
+        {/* Popup Section Tabs */}
+        <div className="mt-3.5 overflow-x-auto pb-0.5">
+          <SegmentedCapsule role="tablist" aria-label="Movie popup sections" className="max-w-full">
+            <button
+              type="button"
+              id="title-tab-details"
+              role="tab"
+              aria-selected={activeTab === 'details'}
+              aria-controls="title-panel-details"
+              onClick={() => selectTab('details')}
+              className={segmentedTabClass({ active: activeTab === 'details', size: 'xs' })}
+            >
+              <span>Details</span>
+            </button>
+            <button
+              type="button"
+              id="title-tab-family"
+              role="tab"
+              aria-selected={activeTab === 'family'}
+              aria-controls="title-panel-family"
+              onClick={() => selectTab('family')}
+              className={segmentedTabClass({ active: activeTab === 'family', size: 'xs' })}
+            >
+              <span>Family Watchability</span>
+              {film.family_watchability ? (
+                <span
+                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none tabular-nums ${familyScoreBadgeClass}`}
+                >
+                  {film.family_watchability.score}/10
+                </span>
+              ) : familyAnalysisPending ? (
+                <span
+                  aria-hidden="true"
+                  className="size-2 animate-pulse rounded-full bg-accent"
+                />
+              ) : null}
+            </button>
+            <button
+              type="button"
+              id="title-tab-watch"
+              role="tab"
+              aria-selected={activeTab === 'watch'}
+              aria-controls="title-panel-watch"
+              onClick={() => selectTab('watch')}
+              className={segmentedTabClass({ active: activeTab === 'watch', size: 'xs' })}
+            >
+              <span>Where to Watch</span>
+              {watchOptionCount > 0 && (
+                <span className={segmentedBadgeClass({ active: activeTab === 'watch', size: 'xs' })}>
+                  {watchOptionCount}
+                </span>
+              )}
+            </button>
+          </SegmentedCapsule>
+        </div>
       </div>
 
       {/* Scrollable Body */}
-      <div className="flex-1 space-y-5 overflow-y-auto p-4 sm:p-5">
-        {/* The Bad & The Good split card (rendered when reaction is present) */}
-        <SentimentTagsCard tmdbId={tmdbId} />
+      <div ref={bodyRef} className="flex-1 space-y-5 overflow-y-auto p-4 sm:p-5">
+        {activeTab === 'details' && (
+          <div
+            role="tabpanel"
+            id="title-panel-details"
+            aria-labelledby="title-tab-details"
+            className="space-y-5"
+          >
+            {/* The Bad & The Good split card (rendered when reaction is present) */}
+            <SentimentTagsCard tmdbId={tmdbId} />
 
-        {/* Why section */}
-        <WhySection film={film} onSelectFilm={onSelectFilm} searchingTitle={searchingTitle} />
+            {/* Why section */}
+            <WhySection
+              film={film}
+              llmConfigured={llmConfigured}
+              ask={askWhy}
+              onSelectFilm={onSelectFilm}
+              searchingTitle={searchingTitle}
+            />
 
-        {/* Clash section */}
-        <ClashSection film={film} />
+            {/* Clash section */}
+            <ClashSection film={film} />
 
-        {/* Tagline & Overview */}
-        {film.tagline && <p className="text-sm italic text-white/70">{film.tagline}</p>}
-        {!film.explanation && film.overview && (
-          <p className="text-sm leading-relaxed text-white/75">{film.overview}</p>
+            {/* Tagline & Overview */}
+            {film.tagline && <p className="text-sm italic text-white/70">{film.tagline}</p>}
+            {!film.explanation && film.overview && (
+              <p className="text-sm leading-relaxed text-white/75">{film.overview}</p>
+            )}
+
+            {/* Directors & Cast */}
+            <dl className="space-y-2 text-sm">
+              {film.directors.length > 0 && (
+                <div className="flex flex-wrap items-baseline gap-1.5">
+                  <dt className="text-white/45">Directed by</dt>
+                  <dd className="flex flex-wrap gap-1.5">
+                    {film.directors.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => onSelectPerson?.(p.id)}
+                        className="rounded-md border border-white/10 bg-white/5 px-2 py-0.5 text-xs font-medium text-white/90 transition-colors hover:border-accent/40 hover:bg-accent/10 hover:text-accent"
+                      >
+                        {p.name}
+                      </button>
+                    ))}
+                  </dd>
+                </div>
+              )}
+              {film.cast.length > 0 && (
+                <div className="flex flex-wrap items-baseline gap-1.5">
+                  <dt className="text-white/45">Starring</dt>
+                  <dd className="flex flex-wrap gap-1.5">
+                    {film.cast.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => onSelectPerson?.(p.id)}
+                        className="rounded-md border border-white/10 bg-white/5 px-2 py-0.5 text-xs font-medium text-white/90 transition-colors hover:border-accent/40 hover:bg-accent/10 hover:text-accent"
+                      >
+                        {p.name}
+                      </button>
+                    ))}
+                  </dd>
+                </div>
+              )}
+            </dl>
+
+            {/* Genres & Moods */}
+            <Chips genres={film.genres} moods={film.moods} />
+          </div>
         )}
 
-        {/* Directors & Cast */}
-        <dl className="space-y-2 text-sm">
-          {film.directors.length > 0 && (
-            <div className="flex flex-wrap items-baseline gap-1.5">
-              <dt className="text-white/45">Directed by</dt>
-              <dd className="flex flex-wrap gap-1.5">
-                {film.directors.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => onSelectPerson?.(p.id)}
-                    className="rounded-md border border-white/10 bg-white/5 px-2 py-0.5 text-xs font-medium text-white/90 transition-colors hover:border-accent/40 hover:bg-accent/10 hover:text-accent"
-                  >
-                    {p.name}
-                  </button>
-                ))}
-              </dd>
-            </div>
-          )}
-          {film.cast.length > 0 && (
-            <div className="flex flex-wrap items-baseline gap-1.5">
-              <dt className="text-white/45">Starring</dt>
-              <dd className="flex flex-wrap gap-1.5">
-                {film.cast.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => onSelectPerson?.(p.id)}
-                    className="rounded-md border border-white/10 bg-white/5 px-2 py-0.5 text-xs font-medium text-white/90 transition-colors hover:border-accent/40 hover:bg-accent/10 hover:text-accent"
-                  >
-                    {p.name}
-                  </button>
-                ))}
-              </dd>
-            </div>
-          )}
-        </dl>
+        {activeTab === 'family' && (
+          <div
+            role="tabpanel"
+            id="title-panel-family"
+            aria-labelledby="title-tab-family"
+          >
+            <FamilyWatchabilityTab
+              film={film}
+              llmConfigured={llmConfigured}
+              isAnalyzing={familyAnalysisPending}
+              error={analyzeWatchability.error ?? askWhy.error}
+              onAnalyze={() => analyzeWatchability.mutate(Boolean(film.family_watchability))}
+            />
+          </div>
+        )}
 
-        {/* Genres & Moods */}
-        <Chips genres={film.genres} moods={film.moods} />
-
-        {/* Full Where to Watch Section */}
-        <WhereToWatch
-          film={film}
-          open={whereToWatchOpen}
-          onToggle={() => setWhereToWatchOpen((v) => !v)}
-        />
+        {activeTab === 'watch' && (
+          <div
+            role="tabpanel"
+            id="title-panel-watch"
+            aria-labelledby="title-tab-watch"
+          >
+            <WhereToWatch film={film} embedded />
+          </div>
+        )}
 
         {shortlist.error && (
           <div>
@@ -672,29 +816,17 @@ function renderFitExplanation(explanation: string) {
 /** The reasons this film fits the user: algorithmic signals, personal critique, and themes & values. */
 function WhySection({
   film,
+  llmConfigured,
+  ask,
   onSelectFilm,
   searchingTitle,
 }: {
   film: TitleDetail
+  llmConfigured: boolean
+  ask: UseMutationResult<TitleDetail, Error, boolean>
   onSelectFilm?: (title: string) => void
   searchingTitle?: string | null
 }) {
-  const queryClient = useQueryClient()
-  const settings = useServerSettings()
-  const llmConfigured = (settings.data?.llm.order.length ?? 0) > 0
-  const ask = useMutation({
-    mutationFn: async () => {
-      const { data, error } = await api.POST('/api/v1/titles/{tmdb_id}/why', {
-        params: {
-          path: { tmdb_id: film.tmdb_id },
-          query: { force: Boolean(film.explanation) },
-        },
-      })
-      if (error) throw new Error(errorMessage(error))
-      return data
-    },
-    onSuccess: (data) => queryClient.setQueryData(['title', film.tmdb_id], data),
-  })
   const aiReviewed = film.reasons.some((r) => r.startsWith('AI'))
   const nonAiReasons = film.reasons.filter((r) => !r.startsWith('AI'))
   const reasonsToShow = film.explanation ? nonAiReasons : film.reasons
@@ -709,7 +841,7 @@ function WhySection({
   if (!hasContent) return null
 
   return (
-    <section className="mt-5 rounded-xl border border-white/10 bg-white/[0.02] p-3.5">
+    <section className="rounded-xl border border-white/10 bg-white/[0.02] p-3.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-medium text-white/80">How it fits you</h3>
         {hasAiNote && (
@@ -768,7 +900,7 @@ function WhySection({
           <Button
             variant="ghost"
             className="border border-white/10 px-3 py-1 text-xs"
-            onClick={() => ask.mutate()}
+            onClick={() => ask.mutate(Boolean(film.explanation))}
             disabled={ask.isPending}
           >
             {ask.isPending
@@ -808,7 +940,7 @@ function ClashSection({ film }: { film: TitleDetail }) {
   if (!film.clash && !hasHypotheses && (!isDivergent || !llmConfigured)) return null
 
   return (
-    <section className="mt-5 rounded-xl border border-accent/25 bg-accent/5 p-3.5">
+    <section className="rounded-xl border border-accent/25 bg-accent/5 p-3.5">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-medium text-accent-strong flex items-center gap-1.5">
           <span>⚡ Conflicting opinion</span>
@@ -1022,19 +1154,353 @@ function renderThemesNote(
   return <p className="text-sm leading-relaxed text-white/70 whitespace-pre-line">{note}</p>
 }
 
+type AdvisoryKey = 'sex_nudity' | 'violence_gore' | 'profanity' | 'substances' | 'frightening'
+
+const ADVISORY_CATEGORIES: ReadonlyArray<{
+  key: AdvisoryKey
+  label: string
+  subtitle: string
+}> = [
+  { key: 'sex_nudity', label: 'Sex & Nudity', subtitle: 'Sex scenes, nudity level & suggestive content' },
+  { key: 'violence_gore', label: 'Violence & Gore', subtitle: 'Blood, gore, fighting & graphic injury' },
+  { key: 'profanity', label: 'Language & Profanity', subtitle: 'Swearing, slurs & crude dialogue' },
+  { key: 'substances', label: 'Alcohol, Drugs & Smoking', subtitle: 'Drinking, drug use & smoking' },
+  { key: 'frightening', label: 'Scary & Intense Scenes', subtitle: 'Horror, tension & disturbing themes' },
+]
+
+const LEVEL_META: Record<
+  ContentAdvisoryItem['level'],
+  { label: string; badgeClass: string; fillClass: string; bars: number }
+> = {
+  none: {
+    label: 'None',
+    badgeClass: 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300',
+    fillClass: 'bg-emerald-400',
+    bars: 0,
+  },
+  mild: {
+    label: 'Mild',
+    badgeClass: 'border-sky-500/30 bg-sky-500/15 text-sky-300',
+    fillClass: 'bg-sky-400',
+    bars: 1,
+  },
+  moderate: {
+    label: 'Moderate',
+    badgeClass: 'border-amber-500/30 bg-amber-500/15 text-amber-300',
+    fillClass: 'bg-amber-400',
+    bars: 2,
+  },
+  severe: {
+    label: 'Severe',
+    badgeClass: 'border-rose-500/30 bg-rose-500/15 text-rose-300',
+    fillClass: 'bg-rose-400',
+    bars: 3,
+  },
+  unknown: {
+    label: 'Not specified',
+    badgeClass: 'border-white/15 bg-white/5 text-white/55',
+    fillClass: 'bg-white/25',
+    bars: 0,
+  },
+}
+
+function AdvisoryCategoryIcon({ category, className = 'size-4' }: { category: AdvisoryKey; className?: string }) {
+  const stroke = {
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: 1.8,
+    strokeLinecap: 'round' as const,
+    strokeLinejoin: 'round' as const,
+  }
+  if (category === 'sex_nudity') {
+    return (
+      <svg viewBox="0 0 24 24" className={className} aria-hidden="true" {...stroke}>
+        <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+      </svg>
+    )
+  }
+  if (category === 'violence_gore') {
+    return (
+      <svg viewBox="0 0 24 24" className={className} aria-hidden="true" {...stroke}>
+        <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" />
+      </svg>
+    )
+  }
+  if (category === 'profanity') {
+    return (
+      <svg viewBox="0 0 24 24" className={className} aria-hidden="true" {...stroke}>
+        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+        <path d="M9 10h6" />
+      </svg>
+    )
+  }
+  if (category === 'substances') {
+    return (
+      <svg viewBox="0 0 24 24" className={className} aria-hidden="true" {...stroke}>
+        <path d="M8 22h8" />
+        <path d="M12 11v11" />
+        <path d="m19 3-7 8-7-8Z" />
+      </svg>
+    )
+  }
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true" {...stroke}>
+      <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+      <path d="M12 9v4" />
+      <path d="M12 17h.01" />
+    </svg>
+  )
+}
+
+function WatchabilityScoreRing({ score }: { score: number }) {
+  const clamped = Math.max(1, Math.min(10, score))
+  const arcColor = clamped >= 8 ? 'text-emerald-400' : clamped >= 5 ? 'text-amber-400' : 'text-rose-400'
+  return (
+    <div
+      title={`Family watchability score ${clamped} out of 10`}
+      aria-label={`Family watchability score ${clamped} out of 10`}
+      className="inline-grid size-16 shrink-0 place-items-center rounded-full bg-black/60 ring-1 ring-white/15"
+    >
+      <svg viewBox="0 0 36 36" className="col-start-1 row-start-1 size-full -rotate-90" aria-hidden="true">
+        <circle
+          cx="18"
+          cy="18"
+          r="14.5"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="3"
+          className="text-white/15"
+        />
+        <circle
+          cx="18"
+          cy="18"
+          r="14.5"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="3"
+          strokeLinecap="round"
+          pathLength={100}
+          strokeDasharray={`${clamped * 10} 100`}
+          className={arcColor}
+        />
+      </svg>
+      <span className="col-start-1 row-start-1 flex items-baseline text-base font-bold leading-none text-white tabular-nums">
+        {clamped}
+        <span className="ml-0.5 text-[10px] font-medium text-white/55">/10</span>
+      </span>
+    </div>
+  )
+}
+
+function watchabilityTier(score: number): { label: string; colorClass: string } {
+  if (score >= 8) return { label: 'Family-Friendly', colorClass: 'text-emerald-300' }
+  if (score >= 5) return { label: 'Teen / Parental Guidance', colorClass: 'text-amber-300' }
+  return { label: 'Mature / Adults Only', colorClass: 'text-rose-300' }
+}
+
+function FamilyWatchabilityTab({
+  film,
+  llmConfigured,
+  isAnalyzing,
+  error,
+  onAnalyze,
+}: {
+  film: TitleDetail
+  llmConfigured: boolean
+  isAnalyzing: boolean
+  error: Error | null
+  onAnalyze: () => void
+}) {
+  const fw: FamilyWatchability | null | undefined = film.family_watchability
+
+  if (!fw) {
+    return (
+      <div className="space-y-4">
+        {film.certificate && (
+          <div className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.02] px-4 py-3 text-sm">
+            <span className="text-white/60">Regional age certificate</span>
+            <span className="rounded-md border border-white/15 bg-white/8 px-2.5 py-0.5 text-xs font-semibold text-white">
+              {film.certificate}
+            </span>
+          </div>
+        )}
+
+        <section className="rounded-xl border border-white/10 bg-white/[0.02] p-5">
+          {isAnalyzing ? (
+            <div className="space-y-4">
+              <div className="flex items-center gap-3">
+                <span className="size-5 shrink-0 animate-spin rounded-full border-2 border-accent border-t-transparent" />
+                <div>
+                  <h3 className="text-sm font-semibold text-white">Analyzing family watchability…</h3>
+                  <p className="text-xs text-white/55">
+                    Checking sex scenes, nudity level, blood &amp; gore, profanity, substances, and intensity.
+                  </p>
+                </div>
+              </div>
+              <div className="space-y-2.5">
+                {ADVISORY_CATEGORIES.map((cat) => (
+                  <div key={cat.key} className="h-12 animate-pulse rounded-lg bg-white/[0.04]" />
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <div className="flex items-start gap-3">
+                <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-accent/30 bg-accent/10 text-accent-strong">
+                  <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                    <path d="m9 12 2 2 4-4" />
+                  </svg>
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-white">Family Watchability Score</h3>
+                  <p className="mt-1 text-sm leading-relaxed text-white/65">
+                    Populate an AI-generated Family Watchability Score (1–10) along with severity ratings for
+                    sex scenes, nudity level, blood &amp; gore, profanity, substances, and frightening scenes.
+                  </p>
+                </div>
+              </div>
+
+              {llmConfigured ? (
+                <div className="space-y-2 pt-1">
+                  <Button onClick={onAnalyze} className="text-xs">
+                    Analyze with AI
+                  </Button>
+                  <p className="text-xs text-white/45">
+                    Also populated automatically after running “How does it fit? Ask AI” on the Details tab.
+                  </p>
+                </div>
+              ) : (
+                <p className="rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-xs text-white/55">
+                  Connect an AI provider (Ollama, Gemini, OpenAI, or Claude) in Settings to run family watchability analysis.
+                </p>
+              )}
+            </div>
+          )}
+
+          {error && (
+            <div className="mt-3">
+              <ErrorText>{error.message}</ErrorText>
+            </div>
+          )}
+        </section>
+      </div>
+    )
+  }
+
+  const tier = watchabilityTier(fw.score)
+
+  return (
+    <div className="space-y-4">
+      {/* Hero Score Card */}
+      <section className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
+        <div className="flex items-start gap-4">
+          <WatchabilityScoreRing score={fw.score} />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className={`text-sm font-bold ${tier.colorClass}`}>{tier.label}</h3>
+              {fw.recommended_age && (
+                <span className="rounded-full border border-white/15 bg-white/8 px-2 py-0.5 text-[11px] font-semibold text-white/85">
+                  {fw.recommended_age}
+                </span>
+              )}
+              {film.certificate && (
+                <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[11px] text-white/60">
+                  Cert: {film.certificate}
+                </span>
+              )}
+              <span className="ml-auto rounded-full bg-accent/10 px-2 py-0.5 text-[11px] font-medium text-accent-strong">
+                AI-analyzed
+              </span>
+            </div>
+            <p className="mt-2 text-sm leading-relaxed text-white/80">{fw.summary}</p>
+          </div>
+        </div>
+      </section>
+
+      {/* Content Advisory Breakdown */}
+      <section className="divide-y divide-white/8 overflow-hidden rounded-xl border border-white/10 bg-white/[0.02]">
+        {ADVISORY_CATEGORIES.map(({ key, label, subtitle }) => {
+          const item = fw[key]
+          const meta = LEVEL_META[item.level] ?? LEVEL_META.unknown
+          return (
+            <div key={key} className="p-3.5 sm:px-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <span className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-white/75">
+                    <AdvisoryCategoryIcon category={key} className="size-3.5" />
+                  </span>
+                  <div>
+                    <h4 className="text-sm font-medium text-white/90">{label}</h4>
+                    {!item.note && <p className="text-[11px] text-white/45">{subtitle}</p>}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {item.level !== 'unknown' && (
+                    <span className="flex items-center gap-1" aria-hidden="true">
+                      {[1, 2, 3].map((step) => (
+                        <span
+                          key={step}
+                          className={`h-1.5 w-3.5 rounded-full ${
+                            step <= meta.bars ? meta.fillClass : 'bg-white/12'
+                          }`}
+                        />
+                      ))}
+                    </span>
+                  )}
+                  <span
+                    className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${meta.badgeClass}`}
+                  >
+                    {meta.label}
+                  </span>
+                </div>
+              </div>
+
+              {item.note && (
+                <p className="mt-1.5 pl-9.5 text-xs leading-relaxed text-white/70">{item.note}</p>
+              )}
+            </div>
+          )
+        })}
+      </section>
+
+      {llmConfigured && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Button
+            variant="ghost"
+            className="border border-white/10 px-3 py-1 text-xs"
+            onClick={onAnalyze}
+            disabled={isAnalyzing}
+          >
+            {isAnalyzing ? 'Analyzing with AI…' : 'Re-analyze with AI'}
+          </Button>
+          <span className="text-[11px] text-white/40">
+            AI-generated guide; verify if sensitive.
+          </span>
+        </div>
+      )}
+
+      {error && <ErrorText>{error.message}</ErrorText>}
+    </div>
+  )
+}
+
 function WhereToWatch({
   film,
   open,
   onToggle,
+  embedded = false,
 }: {
   film: TitleDetail
   open?: boolean
   onToggle?: () => void
+  embedded?: boolean
 }) {
   const queryClient = useQueryClient()
   const me = queryClient.getQueryData<Me>(['me'])
   const [internalOpen, setInternalOpen] = useState(false)
-  const isOpen = open !== undefined ? open : internalOpen
+  const isOpen = embedded ? true : open !== undefined ? open : internalOpen
   const toggle = onToggle ?? (() => setInternalOpen((v) => !v))
 
   const { availability } = film
@@ -1068,6 +1534,131 @@ function WhereToWatch({
   if (availability.on_jellyfin) summaryParts.push('Jellyfin')
   if (availability.offers.length > 0) summaryParts.push(`${availability.offers.length} streaming`)
   if (hasRentOrBuy) summaryParts.push(rentBuyLabel)
+
+  const body = (
+    <div className={embedded ? 'p-4' : 'border-t border-white/5 p-4 pt-3.5'}>
+      {embedded && (
+        <h3 className="mb-3 text-sm font-medium text-white/80">Where to watch</h3>
+      )}
+      {nothing && (
+        <p className="mt-1 text-sm text-white/55">Not on your Jellyfin server or your streaming services.</p>
+      )}
+      <ul className="mt-2 flex flex-wrap gap-2">
+        {availability.on_jellyfin && (
+          <li>
+            {film.jellyfin_url ? (
+              <a
+                href={film.jellyfin_url}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-2 rounded-full bg-violet-500/20 px-3 py-1 text-sm font-medium text-violet-100 hover:bg-violet-500/30"
+              >
+                <JellyfinLogo className="size-4.5 rounded-full" />
+                Play on Jellyfin
+              </a>
+            ) : (
+              <span className="inline-flex items-center gap-2 rounded-full bg-violet-500/20 px-3 py-1 text-sm text-violet-100">
+                <JellyfinLogo className="size-4.5 rounded-full" />
+                On Jellyfin
+              </span>
+            )}
+          </li>
+        )}
+        {!availability.on_jellyfin && film.radarr?.configured && (
+          <li>
+            {film.radarr.has_file ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-3 py-1 text-sm font-medium text-emerald-300">
+                ✓ Downloaded in Radarr
+              </span>
+            ) : film.radarr.monitored ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/20 px-3 py-1 text-sm font-medium text-amber-300">
+                ⏳ Downloading in Radarr
+              </span>
+            ) : (
+              <button
+                type="button"
+                disabled={download.isPending || me?.is_child}
+                onClick={() => download.mutate()}
+                className="inline-flex items-center gap-1.5 rounded-full bg-sky-500/20 px-3 py-1 text-sm font-medium text-sky-200 hover:bg-sky-500/30 disabled:opacity-50"
+              >
+                <DownloadIcon className="size-4" />
+                {download.isPending ? 'Requesting…' : 'Download via Radarr'}
+              </button>
+            )}
+          </li>
+        )}
+        {film.radarr?.radarr_url && (
+          <li>
+            <a
+              href={film.radarr.radarr_url}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/10 px-3 py-1 text-xs text-white/50 hover:bg-white/5 hover:text-white/80"
+            >
+              Open in Radarr ↗
+            </a>
+          </li>
+        )}
+        {availability.offers.map((offer) => (
+          <li
+            key={offer.provider_id}
+            className="flex items-center gap-2 rounded-full border border-white/10 py-1 pr-3 pl-1 text-sm"
+          >
+            <ProviderLogo path={offer.logo_path} name={offer.name} className="size-6" />
+            {offer.name}
+            {offer.kind !== 'flatrate' && <span className="text-white/45">free</span>}
+          </li>
+        ))}
+      </ul>
+      {download.error && (
+        <div className="mt-2">
+          <ErrorText>{download.error.message}</ErrorText>
+        </div>
+      )}
+      <OtherOffers label="On other streaming services" offers={elsewhere} />
+      {showRentBuy && (
+        <>
+          <OtherOffers label="Rent" offers={rent} />
+          <OtherOffers label="Buy" offers={buy} />
+        </>
+      )}
+      {hasRentOrBuy && (
+        <div className="mt-3">
+          <button
+            type="button"
+            onClick={() => setShowRentBuy((v) => !v)}
+            className="text-xs text-white/50 underline-offset-2 hover:text-white/80 hover:underline"
+          >
+            {showRentBuy ? `Hide ${rentBuyLabel} options` : `Show ${rentBuyLabel} options`}
+          </button>
+        </div>
+      )}
+      {availability.stale && availability.checked_at && (
+        <p className="mt-2 text-xs text-amber-300/80">
+          Last checked {new Date(availability.checked_at).toLocaleDateString()}
+        </p>
+      )}
+      <p className="mt-3 text-xs text-white/40">
+        {availability.link && (
+          <>
+            <a href={availability.link} target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">
+              All options on TMDb
+            </a>
+            {' · '}
+          </>
+        )}
+        <JustWatchCredit />
+      </p>
+    </div>
+  )
+
+  if (embedded) {
+    return (
+      <section id="where-to-watch" className="rounded-xl border border-white/10 bg-white/[0.02]">
+        {body}
+      </section>
+    )
+  }
 
   return (
     <section id="where-to-watch" className="mt-5 rounded-xl border border-white/10 bg-white/[0.02]">
@@ -1106,119 +1697,7 @@ function WhereToWatch({
         </div>
       </button>
 
-      {isOpen && (
-        <div className="border-t border-white/5 p-4 pt-3.5">
-          {nothing && (
-            <p className="mt-1 text-sm text-white/55">Not on your Jellyfin server or your streaming services.</p>
-          )}
-          <ul className="mt-2 flex flex-wrap gap-2">
-            {availability.on_jellyfin && (
-              <li>
-                {film.jellyfin_url ? (
-                  <a
-                    href={film.jellyfin_url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-2 rounded-full bg-violet-500/20 px-3 py-1 text-sm font-medium text-violet-100 hover:bg-violet-500/30"
-                  >
-                    <JellyfinLogo className="size-4.5 rounded-full" />
-                    Play on Jellyfin
-                  </a>
-                ) : (
-                  <span className="inline-flex items-center gap-2 rounded-full bg-violet-500/20 px-3 py-1 text-sm text-violet-100">
-                    <JellyfinLogo className="size-4.5 rounded-full" />
-                    On Jellyfin
-                  </span>
-                )}
-              </li>
-            )}
-            {!availability.on_jellyfin && film.radarr?.configured && (
-              <li>
-                {film.radarr.has_file ? (
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-3 py-1 text-sm font-medium text-emerald-300">
-                    ✓ Downloaded in Radarr
-                  </span>
-                ) : film.radarr.monitored ? (
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/20 px-3 py-1 text-sm font-medium text-amber-300">
-                    ⏳ Downloading in Radarr
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={download.isPending || me?.is_child}
-                    onClick={() => download.mutate()}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-sky-500/20 px-3 py-1 text-sm font-medium text-sky-200 hover:bg-sky-500/30 disabled:opacity-50"
-                  >
-                    <DownloadIcon className="size-4" />
-                    {download.isPending ? 'Requesting…' : 'Download via Radarr'}
-                  </button>
-                )}
-              </li>
-            )}
-            {film.radarr?.radarr_url && (
-              <li>
-                <a
-                  href={film.radarr.radarr_url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-full border border-white/10 px-3 py-1 text-xs text-white/50 hover:bg-white/5 hover:text-white/80"
-                >
-                  Open in Radarr ↗
-                </a>
-              </li>
-            )}
-            {availability.offers.map((offer) => (
-              <li
-                key={offer.provider_id}
-                className="flex items-center gap-2 rounded-full border border-white/10 py-1 pr-3 pl-1 text-sm"
-              >
-                <ProviderLogo path={offer.logo_path} name={offer.name} className="size-6" />
-                {offer.name}
-                {offer.kind !== 'flatrate' && <span className="text-white/45">free</span>}
-              </li>
-            ))}
-          </ul>
-          {download.error && (
-            <div className="mt-2">
-              <ErrorText>{download.error.message}</ErrorText>
-            </div>
-          )}
-          <OtherOffers label="On other streaming services" offers={elsewhere} />
-          {showRentBuy && (
-            <>
-              <OtherOffers label="Rent" offers={rent} />
-              <OtherOffers label="Buy" offers={buy} />
-            </>
-          )}
-          {hasRentOrBuy && (
-            <div className="mt-3">
-              <button
-                type="button"
-                onClick={() => setShowRentBuy((v) => !v)}
-                className="text-xs text-white/50 underline-offset-2 hover:text-white/80 hover:underline"
-              >
-                {showRentBuy ? `Hide ${rentBuyLabel} options` : `Show ${rentBuyLabel} options`}
-              </button>
-            </div>
-          )}
-          {availability.stale && availability.checked_at && (
-            <p className="mt-2 text-xs text-amber-300/80">
-              Last checked {new Date(availability.checked_at).toLocaleDateString()}
-            </p>
-          )}
-          <p className="mt-3 text-xs text-white/40">
-            {availability.link && (
-              <>
-                <a href={availability.link} target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">
-                  All options on TMDb
-                </a>
-                {' · '}
-              </>
-            )}
-            <JustWatchCredit />
-          </p>
-        </div>
-      )}
+      {isOpen && body}
     </section>
   )
 }

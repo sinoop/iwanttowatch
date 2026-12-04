@@ -1,7 +1,8 @@
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from iwanttowatch.children import normalize_family_watchability
 from iwanttowatch.models import Title
 
 LanguageCode = Annotated[str, Field(pattern=r"^[a-z]{2,3}$")]
@@ -97,3 +98,29 @@ def clash_hypotheses_out(raw: list[dict[str, Any]] | None) -> list[ClashHypothes
     if not raw:
         return []
     return [ClashHypothesis.model_validate(item) for item in raw]
+
+
+WatchabilityLevel = Literal["none", "mild", "moderate", "severe", "unknown"]
+
+
+class ContentAdvisoryItem(BaseModel):
+    level: WatchabilityLevel
+    note: str = ""
+
+
+class FamilyWatchability(BaseModel):
+    score: int = Field(ge=1, le=10)
+    recommended_age: str | None = None
+    summary: str
+    sex_nudity: ContentAdvisoryItem
+    violence_gore: ContentAdvisoryItem
+    profanity: ContentAdvisoryItem
+    substances: ContentAdvisoryItem
+    frightening: ContentAdvisoryItem
+
+
+def family_watchability_out(raw: dict[str, Any] | None) -> FamilyWatchability | None:
+    normalized = normalize_family_watchability(raw)
+    if normalized is None:
+        return None
+    return FamilyWatchability.model_validate(normalized)

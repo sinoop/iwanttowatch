@@ -299,3 +299,111 @@ def test_age_limits_work_in_any_country_and_the_strictest_release_counts(
     # Dutch certificate) are not.
     items = feed(client, available_only=False)["items"]
     assert {i["tmdb_id"] for i in items} == {201, 301, 302}
+
+
+def test_family_watchability_endpoint_and_caching(
+    client: TestClient, mock: respx.MockRouter
+) -> None:
+    client.put("/api/v1/settings/tmdb", json={"api_key": KEY})
+    assert client.post("/api/v1/titles/201/watchability").status_code == 409
+
+    prompts: list[tuple[str, str, bool]] = []
+    payload = {
+        "score": 8,
+        "recommended_age": "13+",
+        "summary": "Warm family drama suitable for teens and adults.",
+        "sex_nudity": {"level": "none", "note": "No sex scenes or nudity."},
+        "violence_gore": {"level": "mild", "note": "Brief non-graphic scuffle; no gore."},
+        "profanity": {"level": "mild", "note": "Occasional mild swearing."},
+        "substances": {"level": "mild", "note": "Brief alcohol consumption."},
+        "frightening": {"level": "mild", "note": "Mild emotional tension."},
+    }
+
+    def gemini(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        system = body["systemInstruction"]["parts"][0]["text"]
+        prompt = body["contents"][0]["parts"][0]["text"]
+        if "family watchability" not in system.lower():
+            return gemini_reply("OK")
+        json_mode = body.get("generationConfig", {}).get("responseMimeType") == "application/json"
+        prompts.append((system, prompt, json_mode))
+        return gemini_reply(json.dumps(payload))
+
+    mock.post(GEMINI).mock(side_effect=gemini)
+    client.put("/api/v1/settings/llm", json={"provider": "gemini", "gemini_api_key": "k" * 30})
+
+    initial = client.get("/api/v1/titles/201").json()
+    assert initial["family_watchability"] is None
+
+    analyzed = client.post("/api/v1/titles/201/watchability").json()
+    assert analyzed["family_watchability"] == payload
+    assert len(prompts) == 1
+    assert prompts[0][2] is True
+    assert "Kumbalangi Nights" in prompts[0][1]
+    assert "Certifications: IN: U/A 7+" in prompts[0][1]
+    assert "riya" not in prompts[0][1].lower()
+
+    # Cached on Title: subsequent GET or POST without force makes no extra LLM call.
+    assert client.get("/api/v1/titles/201").json()["family_watchability"] == payload
+    assert client.post("/api/v1/titles/201/watchability").json()["family_watchability"] == payload
+    assert len(prompts) == 1
+
+    # Logged under purpose "watchability".
+    calls = client.get("/api/v1/settings/llm/calls").json()["calls"]
+    assert calls[0]["purpose"] == "watchability"
+
+    # Forcing re-analysis triggers a fresh LLM call and updates stored values.
+    updated_payload = {**payload, "score": 7, "summary": "Updated summary."}
+    mock.post(GEMINI).mock(return_value=gemini_reply(json.dumps(updated_payload)))
+    forced = client.post("/api/v1/titles/201/watchability?force=true").json()
+    assert forced["family_watchability"]["score"] == 7
+    assert forced["family_watchability"]["summary"] == "Updated summary."
+
+    # Malformed LLM reply fails cleanly with 502.
+    mock.post(GEMINI).mock(return_value=gemini_reply("not json at all"))
+    assert client.post("/api/v1/titles/201/watchability?force=true").status_code == 502
+
+
+def test_family_watchability_parsing_and_normalization_variants() -> None:
+    from iwanttowatch.children import normalize_family_watchability, parse_family_watchability_lines
+
+    bullet_text = """
+    * **Family score:** 3/10
+    * **Recommended age:** 18+
+    * **Sex & nudity:** Explicit — Two graphic sex scenes and full nudity.
+    * **Violence & gore:** Graphic — Heavy blood and gore throughout.
+    * **Profanity:** High — Frequent harsh swearing.
+    * **Substances:** Low — Brief social drinking.
+    * **Frightening & intense:** Moderate (intense suspense scenes)
+    * **Family summary:** Adults only due to explicit content and graphic violence.
+    """
+    parsed = parse_family_watchability_lines(bullet_text)
+    assert parsed == {
+        "score": 3,
+        "recommended_age": "18+",
+        "summary": "Adults only due to explicit content and graphic violence.",
+        "sex_nudity": {
+            "level": "severe",
+            "note": "Two graphic sex scenes and full nudity.",
+        },
+        "violence_gore": {
+            "level": "severe",
+            "note": "Heavy blood and gore throughout.",
+        },
+        "profanity": {"level": "severe", "note": "Frequent harsh swearing."},
+        "substances": {"level": "mild", "note": "Brief social drinking."},
+        "frightening": {"level": "moderate", "note": "intense suspense scenes"},
+    }
+
+    clamped = normalize_family_watchability(
+        {
+            "score": 0,
+            "sex_nudity": {"level": "clean", "note": "No nudity."},
+        }
+    )
+    assert clamped is not None
+    assert clamped["score"] == 1
+    assert clamped["sex_nudity"] == {"level": "none", "note": "No nudity."}
+    assert clamped["violence_gore"] == {"level": "unknown", "note": ""}
+    assert clamped["summary"]
+    assert normalize_family_watchability({"summary": "Missing score"}) is None
