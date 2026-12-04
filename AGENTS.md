@@ -10,16 +10,16 @@ Self-hosted movie recommender: Python API server, React web app, shared generate
 
 ## Git worktree workflow
 
-Every change must be made in its own git worktree inside `.git_worktrees/<task-name>`, never in the main checkout. Keep the main checkout on `main` so multiple people or agents can work in parallel without colliding. Always complete the full workflow before finishing a task—commit the changes in the worktree, squash-merge them into `main`, and clean up the worktree and branch (unless the user explicitly asks to keep them on a separate branch).
+Every change must be made in its own git worktree inside `.git_worktrees/<task-name>`, never in the main checkout. Keep the main checkout on `main` so multiple people or agents can work in parallel without colliding. Always complete the full workflow before finishing a task—commit and push the changes in the worktree, squash-merge them into `main`, push `main` to `origin`, and clean up the worktree and branch (unless the user explicitly asks to keep them on a separate branch).
 
 1. **Create a worktree for each task** before touching any file:
    ```sh
    git worktree add .git_worktrees/<task-name> -b <task-name> main
    ```
 2. **Edit and run checks only inside the worktree.** Every file path, editor action, and shell command must point at `.git_worktrees/<task-name>/...`. Before running server or web checks in a new worktree, install its local dependencies (`pnpm install --frozen-lockfile` from the worktree root and `cd server && uv sync --frozen`, or `./.agents/setup`) so workspace packages and virtualenvs resolve inside the worktree rather than the main checkout.
-3. **Stage and commit selectively** from inside `.git_worktrees/<task-name>/`:
+3. **Stage, commit, and push selectively** from inside `.git_worktrees/<task-name>/`:
    - Never use `git add .`. Stage only the files you changed (`git add <file1> <file2>`) or specific hunks (`git add -p`).
-   - Run `git add`, `git commit`, and `git push` as separate commands rather than chaining them with `&&`:
+   - Run `git add`, `git commit`, and `git push` as separate commands rather than chaining them with `&&`, and always push the worktree branch to `origin` after committing:
      ```sh
      git add <file1> <file2>
      git commit -m "short description"
@@ -29,11 +29,18 @@ Every change must be made in its own git worktree inside `.git_worktrees/<task-n
    ```sh
    git diff main..<task-name>
    ```
-5. **Land on `main`** via a squashed pull request or squash-merge from the main checkout (`git checkout main`, `git merge --squash <task-name>`, `git commit -m "short description"`). Push to `origin main` if working with a remote or requested by the user.
-6. **Clean up** after the change lands on `main`:
+5. **Land on `main` and push to `origin`** via a squashed pull request or squash-merge from the main checkout, always pushing `main` to `origin` right after committing (as separate commands):
+   ```sh
+   git checkout main
+   git merge --squash <task-name>
+   git commit -m "short description"
+   git push origin main
+   ```
+6. **Clean up** after the change lands on `main` and is pushed to `origin`:
    ```sh
    git worktree remove .git_worktrees/<task-name>
    git branch -D <task-name>
+   git push origin --delete <task-name>
    ```
    Use `git worktree list` to inspect active worktrees and `git worktree prune` to clear stale entries.
 
