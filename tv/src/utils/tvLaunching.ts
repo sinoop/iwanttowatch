@@ -1,3 +1,4 @@
+import { NativeModules, Platform } from 'react-native'
 import * as Linking from 'expo-linking'
 
 export interface LaunchResult {
@@ -11,8 +12,29 @@ export interface ProviderBrand {
   shortLabel: string
 }
 
+interface NativeLaunchResponse {
+  launched: boolean
+  packageName?: string
+  method?: 'item' | 'deeplink' | 'search' | 'app'
+  reason?: string
+}
+
+interface TvAppLauncherNative {
+  launchJellyfin(itemId: string | null, title: string | null): Promise<NativeLaunchResponse>
+  launchStreamingApp(
+    packageCandidates: string[],
+    deepLinks: string[],
+    title: string | null,
+    providerName: string | null,
+  ): Promise<NativeLaunchResponse>
+}
+
+const TvAppLauncher: TvAppLauncherNative | undefined =
+  Platform.OS === 'android' ? NativeModules.TvAppLauncher : undefined
+
 interface ProviderLauncher {
   match: (normalizedName: string) => boolean
+  packages: string[]
   buildUrls: (encodedTitle: string) => string[]
   brand: ProviderBrand
 }
@@ -20,47 +42,106 @@ interface ProviderLauncher {
 const TV_PROVIDER_LAUNCHERS: ProviderLauncher[] = [
   {
     match: (n) => n.includes('netflix'),
-    buildUrls: (q) => [
-      `nflx://www.netflix.com/search?q=${q}`,
-      `https://www.netflix.com/search?q=${q}`,
-    ],
+    packages: ['com.netflix.ninja', 'com.netflix.mediaclient'],
+    buildUrls: (q) => [`nflx://www.netflix.com/search?q=${q}`],
     brand: { color: '#dc2626', shortLabel: 'Netflix' },
   },
   {
     match: (n) => n.includes('prime') || n.includes('amazon'),
+    packages: [
+      'com.amazon.amazonvideo.livingroom',
+      'com.amazon.amazonvideo.livingroom.nvidia',
+      'com.amazon.avod.thirdpartyclient',
+    ],
     buildUrls: (q) => [
-      `primevideo://search?query=${q}`,
       `https://app.primevideo.com/search?phrase=${q}`,
+      `https://watch.amazon.com/search?phrase=${q}`,
+      `primevideo://search?query=${q}`,
     ],
     brand: { color: '#0284c7', shortLabel: 'Prime Video' },
   },
   {
     match: (n) => n.includes('hotstar') || n.includes('jiohotstar'),
+    packages: [
+      'in.startv.hotstar',
+      'in.startv.hotstar.dplus.tv',
+      'in.startv.hotstar.dplus',
+      'com.hotstar.tv',
+      'com.jio.media.ondemand',
+    ],
     buildUrls: (q) => [
       `hotstar://search?q=${q}`,
-      `disneyplus://search?q=${q}`,
       `https://www.hotstar.com/in/explore?search_query=${q}`,
     ],
     brand: { color: '#2563eb', shortLabel: 'JioHotstar' },
   },
   {
     match: (n) => n.includes('disney'),
+    packages: ['com.disney.disneyplus'],
     buildUrls: (q) => [
-      `disneyplus://search?q=${q}`,
       `https://www.disneyplus.com/search?q=${q}`,
+      `disneyplus://www.disneyplus.com/search?q=${q}`,
     ],
     brand: { color: '#1d4ed8', shortLabel: 'Disney+' },
   },
   {
-    match: (n) => n.includes('apple'),
+    match: (n) => n.includes('hulu'),
+    packages: ['com.hulu.livingroomplus', 'com.hulu.plus'],
     buildUrls: (q) => [
-      `videos://search?q=${q}`,
-      `https://tv.apple.com/search?term=${q}`,
+      `https://www.hulu.com/search?q=${q}`,
+      `hulu://video/search?q=${q}`,
     ],
+    brand: { color: '#16a34a', shortLabel: 'Hulu' },
+  },
+  {
+    match: (n) => n.includes('apple'),
+    packages: [
+      'com.apple.atve.sony.appletv',
+      'com.apple.atve.androidtv.appletv',
+      'com.apple.atve.amazon.appletv',
+    ],
+    buildUrls: (q) => [`https://tv.apple.com/search?term=${q}`],
     brand: { color: '#334155', shortLabel: 'Apple TV+' },
   },
   {
+    match: (n) => n.includes('max') || n.includes('hbo'),
+    packages: ['com.wbd.stream', 'com.hbo.hbonow'],
+    buildUrls: (q) => [`https://play.max.com/search?q=${q}`],
+    brand: { color: '#1e40af', shortLabel: 'Max' },
+  },
+  {
+    match: (n) => n.includes('peacock'),
+    packages: ['com.peacocktv.peacockandroid', 'com.peacock.peacockfiretv'],
+    buildUrls: (q) => [`https://www.peacocktv.com/watch/search?q=${q}`],
+    brand: { color: '#0f172a', shortLabel: 'Peacock' },
+  },
+  {
+    match: (n) => n.includes('paramount'),
+    packages: ['com.cbs.ott', 'com.cbs.ca'],
+    buildUrls: (q) => [
+      `pplus://www.paramountplus.com/search/?q=${q}`,
+      `https://www.paramountplus.com/search/?q=${q}`,
+    ],
+    brand: { color: '#0369a1', shortLabel: 'Paramount+' },
+  },
+  {
+    match: (n) => n.includes('youtube tv'),
+    packages: ['com.google.android.youtube.tvunplugged'],
+    buildUrls: (q) => [`https://tv.youtube.com/search/${q}`],
+    brand: { color: '#dc2626', shortLabel: 'YouTube TV' },
+  },
+  {
+    match: (n) => n.includes('youtube'),
+    packages: ['com.google.android.youtube.tv', 'com.google.android.youtube'],
+    buildUrls: (q) => [
+      `vnd.youtube://results?search_query=${q}`,
+      `https://www.youtube.com/results?search_query=${q}`,
+    ],
+    brand: { color: '#b91c1c', shortLabel: 'YouTube' },
+  },
+  {
     match: (n) => n.includes('mubi'),
+    packages: ['com.mubi'],
     buildUrls: (q) => [
       `mubi://search?q=${q}`,
       `https://mubi.com/en/search?query=${q}`,
@@ -69,6 +150,7 @@ const TV_PROVIDER_LAUNCHERS: ProviderLauncher[] = [
   },
   {
     match: (n) => n.includes('crunchyroll'),
+    packages: ['com.crunchyroll.crunchyroid', 'com.ellation.crunchyroll'],
     buildUrls: (q) => [
       `crunchyroll://search?q=${q}`,
       `https://www.crunchyroll.com/search?q=${q}`,
@@ -76,15 +158,26 @@ const TV_PROVIDER_LAUNCHERS: ProviderLauncher[] = [
     brand: { color: '#ea580c', shortLabel: 'Crunchyroll' },
   },
   {
-    match: (n) => n.includes('youtube'),
-    buildUrls: (q) => [
-      `vnd.youtube://results?search_query=${q}`,
-      `https://www.youtube.com/results?search_query=${q}`,
-    ],
-    brand: { color: '#b91c1c', shortLabel: 'YouTube' },
+    match: (n) => n.includes('criterion'),
+    packages: ['com.criterionchannel'],
+    buildUrls: (q) => [`https://www.criterionchannel.com/search?q=${q}`],
+    brand: { color: '#334155', shortLabel: 'Criterion' },
+  },
+  {
+    match: (n) => n.includes('kanopy'),
+    packages: ['com.kanopy.tvapp', 'com.kanopy'],
+    buildUrls: (q) => [`https://www.kanopy.com/en/search?query=${q}`],
+    brand: { color: '#c2410c', shortLabel: 'Kanopy' },
+  },
+  {
+    match: (n) => n.includes('hoopla'),
+    packages: ['com.hoopladigital.android'],
+    buildUrls: (q) => [`https://www.hoopladigital.com/search?q=${q}`],
+    brand: { color: '#0284c7', shortLabel: 'Hoopla' },
   },
   {
     match: (n) => n.includes('sonyliv'),
+    packages: ['com.sonyliv'],
     buildUrls: (q) => [
       `sonyliv://search?q=${q}`,
       `https://www.sonyliv.com/search?query=${q}`,
@@ -93,6 +186,7 @@ const TV_PROVIDER_LAUNCHERS: ProviderLauncher[] = [
   },
   {
     match: (n) => n.includes('zee5'),
+    packages: ['com.graymatrix.did'],
     buildUrls: (q) => [
       `zee5://search?q=${q}`,
       `https://www.zee5.com/search?q=${q}`,
@@ -100,20 +194,49 @@ const TV_PROVIDER_LAUNCHERS: ProviderLauncher[] = [
     brand: { color: '#7c3aed', shortLabel: 'ZEE5' },
   },
   {
+    match: (n) => n.includes('sun nxt') || n.includes('sunnxt'),
+    packages: ['com.suntv.sunnxt'],
+    buildUrls: (q) => [`https://www.sunnxt.com/search?q=${q}`],
+    brand: { color: '#d97706', shortLabel: 'Sun NXT' },
+  },
+  {
+    match: (n) => n === 'aha' || n.includes('aha video'),
+    packages: ['aha.video'],
+    buildUrls: (q) => [`https://www.aha.video/search?q=${q}`],
+    brand: { color: '#ea580c', shortLabel: 'aha' },
+  },
+  {
     match: (n) => n.includes('plex'),
-    buildUrls: (q) => [
-      `plex://search?query=${q}`,
-      `https://app.plex.tv/desktop/#!/search?query=${q}`,
-    ],
+    packages: ['com.plexapp.android'],
+    buildUrls: (q) => [`plex://search?query=${q}`],
     brand: { color: '#ca8a04', shortLabel: 'Plex' },
   },
   {
     match: (n) => n.includes('tubi'),
+    packages: ['com.tubitv'],
     buildUrls: (q) => [
       `tubitv://search?q=${q}`,
       `https://tubitv.com/search/${q}`,
     ],
     brand: { color: '#9333ea', shortLabel: 'Tubi' },
+  },
+  {
+    match: (n) => n.includes('pluto'),
+    packages: ['tv.pluto.android'],
+    buildUrls: (q) => [`https://pluto.tv/search/details/movies/${q}`],
+    brand: { color: '#ca8a04', shortLabel: 'Pluto TV' },
+  },
+  {
+    match: (n) => n.includes('vudu') || n.includes('fandango'),
+    packages: ['air.com.vudu.air.DownloaderTablet'],
+    buildUrls: (q) => [`https://athome.fandango.com/content/browse/search?searchString=${q}`],
+    brand: { color: '#1d4ed8', shortLabel: 'Fandango' },
+  },
+  {
+    match: (n) => n.includes('google play') || n.includes('google tv'),
+    packages: ['com.google.android.videos'],
+    buildUrls: () => [],
+    brand: { color: '#059669', shortLabel: 'Google TV' },
   },
 ]
 
@@ -126,32 +249,19 @@ export function getProviderBrand(providerName: string): ProviderBrand {
   return found ? found.brand : { color: '#475569', shortLabel: providerName }
 }
 
-async function tryOpenUrl(url: string): Promise<boolean> {
-  try {
-    const isCustomScheme = url.includes('://') && !url.startsWith('http')
-    if (isCustomScheme) {
-      const supported = await Linking.canOpenURL(url)
-      if (!supported) return false
-    }
-    await Linking.openURL(url)
-    return true
-  } catch {
-    return false
-  }
-}
-
 /**
  * Extract Jellyfin item ID from a server-generated web URL like:
- * https://jf.example.com/web/index.html#!/details?id=abc123&serverId=xyz
+ * https://jf.example.com/web/#/details?id=abc123&serverId=xyz
  */
 function extractJellyfinItemId(jellyfinUrl?: string | null): string | null {
   if (!jellyfinUrl) return null
-  const match = jellyfinUrl.match(/[?&]id=([^&]+)/)
+  const match = jellyfinUrl.match(/[?&]id=([^&#]+)/)
   return match ? decodeURIComponent(match[1]) : null
 }
 
 /**
- * Directly launch a movie in the Jellyfin Android TV app (or web fallback).
+ * Directly launch a movie in the native Jellyfin Android TV app.
+ * Never falls back to opening a web browser on Android TV.
  */
 export async function launchJellyfinMovie({
   jellyfinUrl,
@@ -161,54 +271,92 @@ export async function launchJellyfinMovie({
   title: string
 }): Promise<LaunchResult> {
   const itemId = extractJellyfinItemId(jellyfinUrl)
-  const candidates: string[] = []
 
-  if (itemId) {
-    candidates.push(`jellyfin://details?id=${encodeURIComponent(itemId)}`)
-  }
-  if (jellyfinUrl) {
-    candidates.push(jellyfinUrl)
-  }
-
-  for (const url of candidates) {
-    if (await tryOpenUrl(url)) {
-      return { launched: true, label: 'Jellyfin' }
+  if (TvAppLauncher) {
+    const res = await TvAppLauncher.launchJellyfin(itemId, title)
+    if (res.launched) {
+      return {
+        launched: true,
+        label: 'Jellyfin',
+        message:
+          res.method === 'item'
+            ? 'Opened movie in Jellyfin'
+            : `Opened Jellyfin — search "${title}" if not shown directly`,
+      }
     }
+    return {
+      launched: false,
+      label: 'Jellyfin',
+      message:
+        res.reason === 'not_installed'
+          ? 'Jellyfin for Android TV is not installed on this TV.'
+          : `Could not open Jellyfin app for "${title}".`,
+    }
+  }
+
+  // Non-Android fallback (e.g. local web preview during development)
+  if (Platform.OS === 'web' && jellyfinUrl) {
+    await Linking.openURL(jellyfinUrl)
+    return { launched: true, label: 'Jellyfin' }
   }
 
   return {
     launched: false,
     label: 'Jellyfin',
-    message: `Could not open Jellyfin on this TV for "${title}". Make sure Jellyfin for Android TV is installed.`,
+    message: 'Jellyfin app launcher is unavailable on this device.',
   }
 }
 
 /**
- * Directly launch a movie on the selected streaming service on Android TV.
- * Tries native TV app deep-link schemes first, then universal HTTPS app links,
- * and finally the JustWatch/TMDb fallback URL.
+ * Directly launch a movie in the selected streaming service's native Android TV app.
+ * Never opens generic HTTP/HTTPS URLs in a TV web browser.
  */
 export async function launchStreamingService({
   providerName,
   title,
-  fallbackUrl,
 }: {
   providerName: string
   title: string
-  fallbackUrl?: string | null
 }): Promise<LaunchResult> {
   const normalized = providerName.toLowerCase()
   const encodedTitle = encodeURIComponent(title)
-
   const launcher = TV_PROVIDER_LAUNCHERS.find((p) => p.match(normalized))
-  const candidates = launcher ? launcher.buildUrls(encodedTitle) : []
 
-  if (fallbackUrl) {
-    candidates.push(fallbackUrl)
+  if (TvAppLauncher) {
+    const packages = launcher ? launcher.packages : []
+    const deepLinks = launcher ? launcher.buildUrls(encodedTitle) : []
+    const res = await TvAppLauncher.launchStreamingApp(
+      packages,
+      deepLinks,
+      title,
+      providerName,
+    )
+
+    if (res.launched) {
+      return {
+        launched: true,
+        label: providerName,
+        message:
+          res.method === 'app'
+            ? `Opened ${providerName} app — search "${title}"`
+            : `Opened in ${providerName}`,
+      }
+    }
+
+    return {
+      launched: false,
+      label: providerName,
+      message:
+        res.reason === 'not_installed'
+          ? `${providerName} app is not installed on this TV.`
+          : `Could not open the ${providerName} app on this TV.`,
+    }
   }
 
-  for (const url of candidates) {
-    if (await tryOpenUrl(url)) {
+  if (Platform.OS === 'web' && launcher) {
+    const webUrl = launcher.buildUrls(encodedTitle).find((u) => u.startsWith('http'))
+    if (webUrl) {
+      await Linking.openURL(webUrl)
       return { launched: true, label: providerName }
     }
   }
@@ -216,6 +364,6 @@ export async function launchStreamingService({
   return {
     launched: false,
     label: providerName,
-    message: `Could not launch ${providerName} on this TV. Make sure the ${providerName} app is installed.`,
+    message: `Could not launch ${providerName} on this TV.`,
   }
 }

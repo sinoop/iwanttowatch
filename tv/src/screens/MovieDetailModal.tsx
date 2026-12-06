@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import {
   ActivityIndicator,
   Image,
@@ -33,6 +33,11 @@ export function MovieDetailModal({ item, visible, onClose }: MovieDetailModalPro
   const [shortlistedOverride, setShortlistedOverride] = useState<boolean | null>(null)
 
   const tmdbId = item?.tmdb_id ?? null
+
+  useEffect(() => {
+    setLaunchNotice(null)
+    setShortlistedOverride(null)
+  }, [tmdbId, visible])
 
   const { data: detail, isLoading: detailLoading } = useQuery({
     queryKey: ['tv-title-detail', tmdbId],
@@ -113,20 +118,25 @@ export function MovieDetailModal({ item, visible, onClose }: MovieDetailModalPro
   )
 
   const handleLaunchJellyfin = async () => {
-    setLaunchNotice('Launching Jellyfin...')
+    setLaunchNotice('Opening Jellyfin app...')
     const result = await launchJellyfinMovie({ jellyfinUrl, title })
-    setLaunchNotice(result.launched ? 'Opened in Jellyfin' : result.message || 'Launch failed')
+    setLaunchNotice(
+      result.launched
+        ? result.message || 'Opened in Jellyfin'
+        : result.message || 'Could not open Jellyfin app',
+    )
   }
 
   const handleLaunchProvider = async (providerName: string) => {
-    setLaunchNotice(`Launching ${providerName}...`)
+    setLaunchNotice(`Opening ${providerName} app...`)
     const result = await launchStreamingService({
       providerName,
       title,
-      fallbackUrl: availability.link,
     })
     setLaunchNotice(
-      result.launched ? `Opened in ${providerName}` : result.message || 'Launch failed',
+      result.launched
+        ? result.message || `Opened in ${providerName}`
+        : result.message || `Could not open ${providerName} app`,
     )
   }
 
@@ -143,10 +153,10 @@ export function MovieDetailModal({ item, visible, onClose }: MovieDetailModalPro
             <TvFocusable
               onPress={onClose}
               hasTVPreferredFocus={!hasFirstService}
-              borderRadius={10}
+              borderRadius={8}
               style={styles.closeBtn}
             >
-              <Ionicons name="close" size={24} color="#e2e8f0" />
+              <Ionicons name="close" size={16} color="#e2e8f0" />
               <Text style={styles.closeText}>Back</Text>
             </TvFocusable>
           </View>
@@ -157,7 +167,7 @@ export function MovieDetailModal({ item, visible, onClose }: MovieDetailModalPro
                 <Image source={{ uri: posterUrl }} style={styles.poster} resizeMode="cover" />
               ) : (
                 <View style={styles.posterFallback}>
-                  <Ionicons name="film-outline" size={64} color="#475569" />
+                  <Ionicons name="film-outline" size={40} color="#475569" />
                 </View>
               )}
 
@@ -195,16 +205,16 @@ export function MovieDetailModal({ item, visible, onClose }: MovieDetailModalPro
 
                 {/* Direct Service Launchers */}
                 <View style={styles.section}>
-                  <Text style={styles.sectionLabel}>Watch Now — Select Service to Launch</Text>
+                  <Text style={styles.sectionLabel}>Watch Now — Open TV App</Text>
                   <View style={styles.serviceRow}>
                     {availability.on_jellyfin ? (
                       <TvFocusable
                         onPress={handleLaunchJellyfin}
                         hasTVPreferredFocus
-                        borderRadius={12}
+                        borderRadius={9}
                         style={[styles.launchBtn, { backgroundColor: '#7c3aed' }]}
                       >
-                        <Ionicons name="play-circle" size={22} color="#ffffff" />
+                        <Ionicons name="play-circle" size={16} color="#ffffff" />
                         <Text style={styles.launchBtnText}>Play on Jellyfin</Text>
                       </TvFocusable>
                     ) : null}
@@ -216,10 +226,10 @@ export function MovieDetailModal({ item, visible, onClose }: MovieDetailModalPro
                           key={offer.provider_id}
                           onPress={() => handleLaunchProvider(offer.name)}
                           hasTVPreferredFocus={!availability.on_jellyfin && idx === 0}
-                          borderRadius={12}
+                          borderRadius={9}
                           style={[styles.launchBtn, { backgroundColor: brand.color }]}
                         >
-                          <Ionicons name="tv-outline" size={20} color="#ffffff" />
+                          <Ionicons name="tv-outline" size={15} color="#ffffff" />
                           <Text style={styles.launchBtnText}>
                             Watch on {brand.shortLabel}
                           </Text>
@@ -243,7 +253,7 @@ export function MovieDetailModal({ item, visible, onClose }: MovieDetailModalPro
                 <View style={styles.actionRow}>
                   <TvFocusable
                     onPress={() => shortlistMutation.mutate()}
-                    borderRadius={10}
+                    borderRadius={8}
                     style={[
                       styles.actionBtn,
                       isShortlisted && styles.actionBtnActive,
@@ -251,7 +261,7 @@ export function MovieDetailModal({ item, visible, onClose }: MovieDetailModalPro
                   >
                     <Ionicons
                       name={isShortlisted ? 'bookmark' : 'bookmark-outline'}
-                      size={18}
+                      size={14}
                       color="#f8fafc"
                     />
                     <Text style={styles.actionBtnText}>
@@ -261,37 +271,37 @@ export function MovieDetailModal({ item, visible, onClose }: MovieDetailModalPro
 
                   <TvFocusable
                     onPress={() => feedbackMutation.mutate('up')}
-                    borderRadius={10}
+                    borderRadius={8}
                     style={styles.actionBtn}
                   >
-                    <Ionicons name="thumbs-up-outline" size={18} color="#4ade80" />
+                    <Ionicons name="thumbs-up-outline" size={14} color="#4ade80" />
                     <Text style={styles.actionBtnText}>Like</Text>
                   </TvFocusable>
 
                   <TvFocusable
                     onPress={() => feedbackMutation.mutate('down')}
-                    borderRadius={10}
+                    borderRadius={8}
                     style={styles.actionBtn}
                   >
-                    <Ionicons name="thumbs-down-outline" size={18} color="#f87171" />
+                    <Ionicons name="thumbs-down-outline" size={14} color="#f87171" />
                     <Text style={styles.actionBtnText}>Dislike</Text>
                   </TvFocusable>
 
                   <TvFocusable
                     onPress={() => feedbackMutation.mutate('seen')}
-                    borderRadius={10}
+                    borderRadius={8}
                     style={styles.actionBtn}
                   >
-                    <Ionicons name="checkmark-done-outline" size={18} color="#38bdf8" />
+                    <Ionicons name="checkmark-done-outline" size={14} color="#38bdf8" />
                     <Text style={styles.actionBtnText}>Watched</Text>
                   </TvFocusable>
 
                   <TvFocusable
                     onPress={() => feedbackMutation.mutate('dismissed')}
-                    borderRadius={10}
+                    borderRadius={8}
                     style={styles.actionBtn}
                   >
-                    <Ionicons name="eye-off-outline" size={18} color="#94a3b8" />
+                    <Ionicons name="eye-off-outline" size={14} color="#94a3b8" />
                     <Text style={styles.actionBtnText}>Dismiss</Text>
                   </TvFocusable>
                 </View>
@@ -301,7 +311,7 @@ export function MovieDetailModal({ item, visible, onClose }: MovieDetailModalPro
             {/* Details: Overview, Reasons, Credits */}
             {detailLoading ? (
               <View style={styles.loadingRow}>
-                <ActivityIndicator color="#818cf8" />
+                <ActivityIndicator size="small" color="#818cf8" />
                 <Text style={styles.loadingText}>Loading full details...</Text>
               </View>
             ) : null}
@@ -353,12 +363,13 @@ const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
     backgroundColor: 'rgba(5, 8, 16, 0.94)',
-    padding: 32,
+    paddingHorizontal: 22,
+    paddingVertical: 14,
   },
   panel: {
     flex: 1,
     backgroundColor: '#0f172a',
-    borderRadius: 20,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: '#1e293b',
     overflow: 'hidden',
@@ -367,174 +378,174 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 28,
-    paddingVertical: 16,
+    paddingHorizontal: 18,
+    paddingVertical: 9,
     backgroundColor: '#0b1120',
     borderBottomWidth: 1,
     borderBottomColor: '#1e293b',
   },
   topTitle: {
     color: '#94a3b8',
-    fontSize: 18,
+    fontSize: 13.5,
     fontWeight: '600',
     flex: 1,
-    marginRight: 16,
+    marginRight: 12,
   },
   closeBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 5,
     backgroundColor: '#1e293b',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderWidth: 2,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+    borderWidth: 1.5,
     borderColor: '#334155',
   },
   closeText: {
     color: '#f8fafc',
-    fontSize: 16,
+    fontSize: 12.5,
     fontWeight: '600',
   },
   scrollBody: {
-    padding: 32,
-    gap: 24,
+    padding: 18,
+    gap: 14,
   },
   heroRow: {
     flexDirection: 'row',
-    gap: 32,
+    gap: 18,
   },
   poster: {
-    width: 240,
-    height: 360,
-    borderRadius: 14,
+    width: 144,
+    height: 216,
+    borderRadius: 10,
     backgroundColor: '#1e293b',
   },
   posterFallback: {
-    width: 240,
-    height: 360,
-    borderRadius: 14,
+    width: 144,
+    height: 216,
+    borderRadius: 10,
     backgroundColor: '#1e293b',
     alignItems: 'center',
     justifyContent: 'center',
   },
   heroInfo: {
     flex: 1,
-    gap: 14,
+    gap: 8,
   },
   movieTitle: {
     color: '#f8fafc',
-    fontSize: 34,
+    fontSize: 22,
     fontWeight: '800',
   },
   originalTitle: {
     color: '#94a3b8',
-    fontSize: 18,
+    fontSize: 13,
     fontStyle: 'italic',
   },
   metaPills: {
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
-    gap: 12,
+    gap: 8,
   },
   matchPill: {
     backgroundColor: '#312e81',
     borderWidth: 1,
     borderColor: '#6366f1',
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    borderRadius: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 2.5,
   },
   matchPillText: {
     color: '#e0e7ff',
-    fontSize: 15,
+    fontSize: 11.5,
     fontWeight: '800',
   },
   imdbPill: {
     backgroundColor: 'rgba(245, 158, 11, 0.18)',
     borderWidth: 1,
     borderColor: '#f59e0b',
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    borderRadius: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 2.5,
   },
   imdbPillText: {
     color: '#fcd34d',
-    fontSize: 15,
+    fontSize: 11.5,
     fontWeight: '700',
   },
   metaText: {
     color: '#cbd5e1',
-    fontSize: 16,
+    fontSize: 12.5,
     fontWeight: '600',
   },
   certText: {
     color: '#e2e8f0',
-    fontSize: 14,
+    fontSize: 11,
     fontWeight: '700',
     borderWidth: 1,
     borderColor: '#475569',
-    borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
+    borderRadius: 5,
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
   },
   genresText: {
     color: '#94a3b8',
-    fontSize: 16,
+    fontSize: 12.5,
   },
   section: {
-    gap: 10,
-    marginTop: 4,
+    gap: 6,
+    marginTop: 2,
   },
   sectionLabel: {
     color: '#cbd5e1',
-    fontSize: 14,
+    fontSize: 11,
     fontWeight: '700',
     textTransform: 'uppercase',
-    letterSpacing: 0.8,
+    letterSpacing: 0.6,
   },
   serviceRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 12,
+    gap: 8,
   },
   launchBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 22,
-    paddingVertical: 14,
-    borderWidth: 2,
+    gap: 7,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderWidth: 1.5,
     borderColor: 'rgba(255,255,255,0.2)',
   },
   launchBtnText: {
     color: '#ffffff',
-    fontSize: 17,
+    fontSize: 13,
     fontWeight: '700',
   },
   noServiceText: {
     color: '#94a3b8',
-    fontSize: 15,
+    fontSize: 12.5,
   },
   noticeText: {
     color: '#a5b4fc',
-    fontSize: 15,
+    fontSize: 12,
     fontWeight: '600',
   },
   actionRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 10,
-    marginTop: 6,
+    gap: 7,
+    marginTop: 4,
   },
   actionBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 5,
     backgroundColor: '#1e293b',
-    paddingHorizontal: 16,
-    paddingVertical: 11,
-    borderWidth: 2,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderWidth: 1.5,
     borderColor: '#334155',
   },
   actionBtnActive: {
@@ -543,44 +554,44 @@ const styles = StyleSheet.create({
   },
   actionBtnText: {
     color: '#f8fafc',
-    fontSize: 15,
+    fontSize: 12,
     fontWeight: '600',
   },
   loadingRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 8,
   },
   loadingText: {
     color: '#94a3b8',
-    fontSize: 15,
+    fontSize: 12.5,
   },
   detailBlock: {
     backgroundColor: '#111827',
-    borderRadius: 14,
+    borderRadius: 10,
     borderWidth: 1,
     borderColor: '#1f2937',
-    padding: 20,
-    gap: 8,
+    padding: 13,
+    gap: 5,
   },
   blockTitle: {
     color: '#f8fafc',
-    fontSize: 18,
+    fontSize: 14,
     fontWeight: '700',
   },
   overviewText: {
     color: '#cbd5e1',
-    fontSize: 16,
-    lineHeight: 24,
+    fontSize: 12.5,
+    lineHeight: 18,
   },
   reasonItem: {
     color: '#a5b4fc',
-    fontSize: 15,
-    lineHeight: 22,
+    fontSize: 12,
+    lineHeight: 17,
   },
   creditLine: {
     color: '#cbd5e1',
-    fontSize: 15,
-    lineHeight: 22,
+    fontSize: 12,
+    lineHeight: 17,
   },
 })

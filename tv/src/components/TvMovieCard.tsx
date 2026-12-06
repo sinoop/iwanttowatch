@@ -12,13 +12,15 @@ interface TvMovieCardProps {
   onSelect: (item: TvMovieItem) => void
   hasTVPreferredFocus?: boolean
   cardWidth?: number
+  cardMargin?: number
 }
 
 export function TvMovieCard({
   item,
   onSelect,
   hasTVPreferredFocus = false,
-  cardWidth = 210,
+  cardWidth = 121,
+  cardMargin = 5,
 }: TvMovieCardProps) {
   const posterUrl = item.poster_path
     ? `https://image.tmdb.org/t/p/w342${item.poster_path}`
@@ -32,28 +34,28 @@ export function TvMovieCard({
   }
   for (const offer of item.availability.offers) {
     const brand = getProviderBrand(offer.name)
-    if (!seenProviders.has(brand.shortLabel) && badges.length < 3) {
+    if (!seenProviders.has(brand.shortLabel) && badges.length < 2) {
       seenProviders.add(brand.shortLabel)
       badges.push({ label: brand.shortLabel, color: brand.color })
     }
   }
 
-  const posterHeight = Math.round(cardWidth * 1.48)
+  const posterHeight = Math.round(cardWidth * 1.45)
 
   return (
     <TvFocusable
       onPress={() => onSelect(item)}
       hasTVPreferredFocus={hasTVPreferredFocus}
-      borderRadius={14}
+      borderRadius={10}
       focusScale={1.05}
-      style={[styles.card, { width: cardWidth }]}
+      style={[styles.card, { width: cardWidth, margin: cardMargin }]}
     >
       <View style={[styles.posterWrap, { height: posterHeight }]}>
         {posterUrl ? (
           <Image source={{ uri: posterUrl }} style={styles.poster} resizeMode="cover" />
         ) : (
           <View style={styles.posterPlaceholder}>
-            <Ionicons name="film-outline" size={44} color="#475569" />
+            <Ionicons name="film-outline" size={28} color="#475569" />
           </View>
         )}
 
@@ -63,13 +65,13 @@ export function TvMovieCard({
 
         {'shortlisted' in item && item.shortlisted ? (
           <View style={styles.shortlistBadge}>
-            <Ionicons name="bookmark" size={14} color="#fef08a" />
+            <Ionicons name="bookmark" size={11} color="#fef08a" />
           </View>
         ) : null}
 
         {item.imdb?.rating ? (
           <View style={styles.imdbBadge}>
-            <Text style={styles.imdbText}>IMDb {item.imdb.rating.toFixed(1)}</Text>
+            <Text style={styles.imdbText}>★ {item.imdb.rating.toFixed(1)}</Text>
           </View>
         ) : null}
       </View>
@@ -81,7 +83,6 @@ export function TvMovieCard({
         <Text style={styles.subtitle} numberOfLines={1}>
           {item.year ?? '—'}
           {item.runtime ? ` • ${item.runtime}m` : ''}
-          {item.genres.length > 0 ? ` • ${item.genres[0]}` : ''}
         </Text>
 
         {badges.length > 0 ? (
@@ -103,11 +104,10 @@ export function TvMovieCard({
 const styles = StyleSheet.create({
   card: {
     backgroundColor: '#111827',
-    borderRadius: 14,
-    borderWidth: 2,
+    borderRadius: 10,
+    borderWidth: 1.5,
     borderColor: '#1f2937',
     overflow: 'hidden',
-    margin: 10,
   },
   posterWrap: {
     width: '100%',
@@ -125,69 +125,72 @@ const styles = StyleSheet.create({
   },
   matchBadge: {
     position: 'absolute',
-    top: 10,
-    left: 10,
+    top: 6,
+    left: 6,
     backgroundColor: 'rgba(15, 23, 42, 0.9)',
     borderWidth: 1,
     borderColor: '#4f46e5',
-    borderRadius: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+    borderRadius: 5,
+    paddingHorizontal: 5,
+    paddingVertical: 2,
   },
   matchText: {
     color: '#c7d2fe',
-    fontSize: 13,
+    fontSize: 10,
     fontWeight: '800',
   },
   shortlistBadge: {
     position: 'absolute',
-    top: 10,
-    right: 10,
+    top: 6,
+    right: 6,
     backgroundColor: 'rgba(15, 23, 42, 0.9)',
-    borderRadius: 8,
-    padding: 5,
+    borderRadius: 5,
+    padding: 3,
   },
   imdbBadge: {
     position: 'absolute',
-    bottom: 8,
-    right: 8,
+    bottom: 5,
+    right: 5,
     backgroundColor: 'rgba(15, 23, 42, 0.88)',
-    borderRadius: 6,
-    paddingHorizontal: 6,
-    paddingVertical: 3,
+    borderRadius: 4,
+    paddingHorizontal: 5,
+    paddingVertical: 1.5,
   },
   imdbText: {
     color: '#fbbf24',
-    fontSize: 11,
+    fontSize: 9.5,
     fontWeight: '700',
   },
   meta: {
-    padding: 12,
-    gap: 4,
+    paddingHorizontal: 7,
+    paddingVertical: 6,
+    gap: 2,
   },
   title: {
     color: '#f8fafc',
-    fontSize: 16,
+    fontSize: 11.5,
     fontWeight: '700',
   },
   subtitle: {
     color: '#94a3b8',
-    fontSize: 13,
+    fontSize: 9.5,
   },
   badgeRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 5,
-    marginTop: 6,
+    flexWrap: 'nowrap',
+    gap: 3,
+    marginTop: 3,
+    overflow: 'hidden',
   },
   providerPill: {
-    borderRadius: 6,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
+    borderRadius: 4,
+    paddingHorizontal: 5,
+    paddingVertical: 1.5,
+    flexShrink: 1,
   },
   providerText: {
     color: '#ffffff',
-    fontSize: 11,
+    fontSize: 8.5,
     fontWeight: '700',
   },
 })

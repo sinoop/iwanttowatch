@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { useServer } from '../context/ServerContext'
 import { TvFocusable } from '../components/TvFocusable'
 import { TvMovieCard, type TvMovieItem } from '../components/TvMovieCard'
+import { useTvGridLayout } from '../utils/tvLayout'
 
 interface TogetherScreenProps {
   onSelectMovie: (item: TvMovieItem) => void
@@ -14,6 +15,7 @@ export function TogetherScreen({ onSelectMovie }: TogetherScreenProps) {
   const { client, isConnected, user } = useServer()
   const [selectedUsers, setSelectedUsers] = useState<number[]>([])
   const [selectedGuests, setSelectedGuests] = useState<number[]>([])
+  const { numColumns, cardWidth, cardMargin, horizontalPadding } = useTvGridLayout()
 
   const { data: options } = useQuery({
     queryKey: ['tv-together-options', user?.id],
@@ -66,9 +68,9 @@ export function TogetherScreen({ onSelectMovie }: TogetherScreenProps) {
   const items = picks?.items ?? []
 
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, { paddingHorizontal: horizontalPadding }]}>
       <View style={styles.peopleBar}>
-        <Text style={styles.label}>Who is watching tonight?</Text>
+        <Text style={styles.label}>Watching tonight:</Text>
         <View style={styles.chips}>
           {(options?.household ?? []).map((person) => {
             const active = selectedUsers.includes(person.id)
@@ -81,7 +83,7 @@ export function TogetherScreen({ onSelectMovie }: TogetherScreenProps) {
               >
                 <Ionicons
                   name={active ? 'checkmark-circle' : 'person-outline'}
-                  size={16}
+                  size={13}
                   color={active ? '#e0e7ff' : '#94a3b8'}
                 />
                 <Text style={[styles.chipText, active && styles.chipTextActive]}>
@@ -102,7 +104,7 @@ export function TogetherScreen({ onSelectMovie }: TogetherScreenProps) {
               >
                 <Ionicons
                   name={active ? 'checkmark-circle' : 'sparkles-outline'}
-                  size={16}
+                  size={13}
                   color={active ? '#e0e7ff' : '#94a3b8'}
                 />
                 <Text style={[styles.chipText, active && styles.chipTextActive]}>
@@ -116,7 +118,7 @@ export function TogetherScreen({ onSelectMovie }: TogetherScreenProps) {
 
       {selectedUsers.length + selectedGuests.length === 0 ? (
         <View style={styles.center}>
-          <Ionicons name="people-outline" size={48} color="#64748b" />
+          <Ionicons name="people-outline" size={36} color="#64748b" />
           <Text style={styles.statusText}>
             Select at least one person above to get group picks.
           </Text>
@@ -128,20 +130,23 @@ export function TogetherScreen({ onSelectMovie }: TogetherScreenProps) {
         </View>
       ) : items.length === 0 ? (
         <View style={styles.center}>
-          <Ionicons name="film-outline" size={48} color="#64748b" />
+          <Ionicons name="film-outline" size={36} color="#64748b" />
           <Text style={styles.statusText}>No playable group picks found.</Text>
         </View>
       ) : (
         <FlatList
+          key={`together-grid-${numColumns}`}
           data={items}
           keyExtractor={(item) => String(item.tmdb_id)}
-          numColumns={4}
+          numColumns={numColumns}
           contentContainerStyle={styles.grid}
           renderItem={({ item, index }) => (
             <TvMovieCard
               item={item}
               onSelect={onSelectMovie}
               hasTVPreferredFocus={index === 0}
+              cardWidth={cardWidth}
+              cardMargin={cardMargin}
             />
           )}
         />
@@ -153,32 +158,34 @@ export function TogetherScreen({ onSelectMovie }: TogetherScreenProps) {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    paddingHorizontal: 26,
-    paddingTop: 18,
+    paddingTop: 8,
   },
   peopleBar: {
-    paddingHorizontal: 10,
-    marginBottom: 14,
-    gap: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    paddingHorizontal: 5,
+    marginBottom: 8,
+    gap: 8,
   },
   label: {
     color: '#cbd5e1',
-    fontSize: 16,
+    fontSize: 12.5,
     fontWeight: '700',
   },
   chips: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 10,
+    gap: 6,
   },
   personChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 9,
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
     backgroundColor: '#111827',
-    borderWidth: 2,
+    borderWidth: 1.5,
     borderColor: '#1f2937',
   },
   personChipActive: {
@@ -187,7 +194,7 @@ const styles = StyleSheet.create({
   },
   chipText: {
     color: '#94a3b8',
-    fontSize: 15,
+    fontSize: 12,
     fontWeight: '600',
   },
   chipTextActive: {
@@ -195,16 +202,16 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   grid: {
-    paddingBottom: 40,
+    paddingBottom: 24,
   },
   center: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 12,
+    gap: 8,
   },
   statusText: {
     color: '#94a3b8',
-    fontSize: 18,
+    fontSize: 14,
   },
 })

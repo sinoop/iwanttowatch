@@ -11,6 +11,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { useServer } from '../context/ServerContext'
 import { TvFocusable } from '../components/TvFocusable'
 import { TvMovieCard, type TvMovieItem } from '../components/TvMovieCard'
+import { useTvGridLayout } from '../utils/tvLayout'
 
 type FilterMode = 'all' | 'jellyfin' | 'streaming' | 'top'
 
@@ -28,6 +29,7 @@ const FILTERS: Array<{ key: FilterMode; label: string }> = [
 export function DiscoverScreen({ onSelectMovie }: DiscoverScreenProps) {
   const { client, isConnected, user } = useServer()
   const [filter, setFilter] = useState<FilterMode>('all')
+  const { numColumns, cardWidth, cardMargin, horizontalPadding } = useTvGridLayout()
 
   const { data, isLoading, isRefetching, refetch, error } = useQuery({
     queryKey: ['tv-feed', user?.id],
@@ -50,7 +52,7 @@ export function DiscoverScreen({ onSelectMovie }: DiscoverScreenProps) {
   }, [data?.items, filter])
 
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, { paddingHorizontal: horizontalPadding }]}>
       <View style={styles.toolbar}>
         <View style={styles.filterRow}>
           {FILTERS.map((f) => {
@@ -72,12 +74,12 @@ export function DiscoverScreen({ onSelectMovie }: DiscoverScreenProps) {
 
         <TvFocusable
           onPress={() => refetch()}
-          borderRadius={10}
+          borderRadius={8}
           style={styles.refreshBtn}
         >
           <Ionicons
             name="refresh"
-            size={18}
+            size={14}
             color={isRefetching ? '#818cf8' : '#cbd5e1'}
           />
           <Text style={styles.refreshText}>Refresh</Text>
@@ -91,25 +93,28 @@ export function DiscoverScreen({ onSelectMovie }: DiscoverScreenProps) {
         </View>
       ) : error ? (
         <View style={styles.center}>
-          <Ionicons name="cloud-offline-outline" size={48} color="#f87171" />
+          <Ionicons name="cloud-offline-outline" size={36} color="#f87171" />
           <Text style={styles.statusText}>Could not load feed from server.</Text>
         </View>
       ) : filteredItems.length === 0 ? (
         <View style={styles.center}>
-          <Ionicons name="film-outline" size={48} color="#64748b" />
+          <Ionicons name="film-outline" size={36} color="#64748b" />
           <Text style={styles.statusText}>No matching movies found for this filter.</Text>
         </View>
       ) : (
         <FlatList
+          key={`discover-grid-${numColumns}`}
           data={filteredItems}
           keyExtractor={(item) => String(item.tmdb_id)}
-          numColumns={4}
+          numColumns={numColumns}
           contentContainerStyle={styles.grid}
           renderItem={({ item, index }) => (
             <TvMovieCard
               item={item}
               onSelect={onSelectMovie}
               hasTVPreferredFocus={index === 0}
+              cardWidth={cardWidth}
+              cardMargin={cardMargin}
             />
           )}
         />
@@ -121,25 +126,24 @@ export function DiscoverScreen({ onSelectMovie }: DiscoverScreenProps) {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    paddingHorizontal: 26,
-    paddingTop: 18,
+    paddingTop: 8,
   },
   toolbar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 10,
-    marginBottom: 14,
+    paddingHorizontal: 5,
+    marginBottom: 8,
   },
   filterRow: {
     flexDirection: 'row',
-    gap: 10,
+    gap: 8,
   },
   chip: {
-    paddingHorizontal: 18,
-    paddingVertical: 9,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
     backgroundColor: '#111827',
-    borderWidth: 2,
+    borderWidth: 1.5,
     borderColor: '#1f2937',
   },
   chipActive: {
@@ -148,7 +152,7 @@ const styles = StyleSheet.create({
   },
   chipText: {
     color: '#94a3b8',
-    fontSize: 15,
+    fontSize: 12,
     fontWeight: '600',
   },
   chipTextActive: {
@@ -158,29 +162,29 @@ const styles = StyleSheet.create({
   refreshBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 9,
+    gap: 6,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
     backgroundColor: '#111827',
-    borderWidth: 2,
+    borderWidth: 1.5,
     borderColor: '#1f2937',
   },
   refreshText: {
     color: '#cbd5e1',
-    fontSize: 15,
+    fontSize: 12,
     fontWeight: '600',
   },
   grid: {
-    paddingBottom: 40,
+    paddingBottom: 24,
   },
   center: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 12,
+    gap: 8,
   },
   statusText: {
     color: '#94a3b8',
-    fontSize: 18,
+    fontSize: 14,
   },
 })

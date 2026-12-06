@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Ionicons } from '@expo/vector-icons'
 import { useServer } from '../context/ServerContext'
 import { TvMovieCard, type TvMovieItem } from '../components/TvMovieCard'
+import { useTvGridLayout } from '../utils/tvLayout'
 
 interface ShortlistScreenProps {
   onSelectMovie: (item: TvMovieItem) => void
@@ -11,6 +12,7 @@ interface ShortlistScreenProps {
 
 export function ShortlistScreen({ onSelectMovie }: ShortlistScreenProps) {
   const { client, isConnected, user } = useServer()
+  const { numColumns, cardWidth, cardMargin, horizontalPadding } = useTvGridLayout()
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['tv-shortlist', user?.id],
@@ -38,7 +40,7 @@ export function ShortlistScreen({ onSelectMovie }: ShortlistScreenProps) {
   if (error) {
     return (
       <View style={styles.center}>
-        <Ionicons name="cloud-offline-outline" size={48} color="#f87171" />
+        <Ionicons name="cloud-offline-outline" size={36} color="#f87171" />
         <Text style={styles.statusText}>Could not load shortlist.</Text>
       </View>
     )
@@ -47,7 +49,7 @@ export function ShortlistScreen({ onSelectMovie }: ShortlistScreenProps) {
   if (items.length === 0) {
     return (
       <View style={styles.center}>
-        <Ionicons name="bookmark-outline" size={56} color="#64748b" />
+        <Ionicons name="bookmark-outline" size={40} color="#64748b" />
         <Text style={styles.emptyTitle}>Your Shortlist is Empty</Text>
         <Text style={styles.statusText}>
           Select any movie in Discover and choose Shortlist to save it for tonight.
@@ -57,17 +59,20 @@ export function ShortlistScreen({ onSelectMovie }: ShortlistScreenProps) {
   }
 
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, { paddingHorizontal: horizontalPadding }]}>
       <FlatList
+        key={`shortlist-grid-${numColumns}`}
         data={items}
         keyExtractor={(item) => String(item.tmdb_id)}
-        numColumns={4}
+        numColumns={numColumns}
         contentContainerStyle={styles.grid}
         renderItem={({ item, index }) => (
           <TvMovieCard
             item={item}
             onSelect={onSelectMovie}
             hasTVPreferredFocus={index === 0}
+            cardWidth={cardWidth}
+            cardMargin={cardMargin}
           />
         )}
       />
@@ -78,27 +83,26 @@ export function ShortlistScreen({ onSelectMovie }: ShortlistScreenProps) {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    paddingHorizontal: 26,
-    paddingTop: 18,
+    paddingTop: 8,
   },
   grid: {
-    paddingBottom: 40,
+    paddingBottom: 24,
   },
   center: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 12,
-    paddingHorizontal: 40,
+    gap: 8,
+    paddingHorizontal: 32,
   },
   emptyTitle: {
     color: '#f8fafc',
-    fontSize: 22,
+    fontSize: 17,
     fontWeight: '700',
   },
   statusText: {
     color: '#94a3b8',
-    fontSize: 17,
+    fontSize: 13.5,
     textAlign: 'center',
   },
 })
