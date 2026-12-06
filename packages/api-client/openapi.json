@@ -551,6 +551,45 @@
         }
       }
     },
+    "/api/v1/settings/llm/auto-analyze": {
+      "put": {
+        "summary": "Set Ai Auto Analyze",
+        "description": "Toggle automatic AI movie analysis when opening a film popup.",
+        "operationId": "set_ai_auto_analyze_api_v1_settings_llm_auto_analyze_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AutoAnalyzeUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerSettings"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/settings/compaction": {
       "put": {
         "summary": "Set Compaction",
@@ -6161,6 +6200,19 @@
           "why"
         ],
         "title": "AskPick"
+      },
+      "AutoAnalyzeUpdate": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "title": "AutoAnalyzeUpdate"
       },
       "AutoDownloadConfig": {
         "properties": {
@@ -12648,6 +12700,11 @@
           "profiling_enabled": {
             "type": "boolean",
             "title": "Profiling Enabled",
+            "default": false
+          },
+          "ai_auto_analyze": {
+            "type": "boolean",
+            "title": "Ai Auto Analyze",
             "default": false
           },
           "db_compact_enabled": {

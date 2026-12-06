@@ -479,6 +479,33 @@ function Details({
     },
     onSuccess: (data) => queryClient.setQueryData(['title', tmdbId], data),
   })
+  const autoAnalyzeEnabled = Boolean(settings.data?.ai_auto_analyze)
+  const autoTriggeredRef = useRef(false)
+  const mutateAiAnalysis = aiAnalysis.mutate
+  useEffect(() => {
+    const filmData = title.data
+    if (autoTriggeredRef.current || !autoAnalyzeEnabled || !llmConfigured || !filmData) return
+    if (filmData.tmdb_id !== tmdbId) return
+    const missingWhy = !filmData.explanation
+    const missingWatchability = !filmData.family_watchability
+    if (!missingWhy && !missingWatchability) return
+    if (aiAnalysis.isPending || aiAnalysis.isSuccess || aiAnalysis.isError) return
+    autoTriggeredRef.current = true
+    mutateAiAnalysis({
+      force: false,
+      needWhy: missingWhy,
+      needWatchability: missingWatchability,
+    })
+  }, [
+    autoAnalyzeEnabled,
+    llmConfigured,
+    title.data,
+    tmdbId,
+    aiAnalysis.isPending,
+    aiAnalysis.isSuccess,
+    aiAnalysis.isError,
+    mutateAiAnalysis,
+  ])
   const selectTab = (tab: TitleTab) => {
     setActiveTab(tab)
     bodyRef.current?.scrollTo({ top: 0 })

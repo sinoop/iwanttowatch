@@ -293,3 +293,29 @@ def test_llm_activity_pagination_and_24h_limit(client: TestClient) -> None:
     with Session(engine) as session:
         # 12 recent + 1 new = 13 calls; the 3 calls older than 24h were deleted!
         assert session.query(LlmCall).count() == 13
+
+
+def test_ai_auto_analyze_setting(client: TestClient) -> None:
+    """Admin can toggle automatic AI analysis on movie open; non-admins can read but not change."""
+    initial = client.get("/api/v1/settings")
+    assert initial.status_code == 200
+    assert initial.json()["ai_auto_analyze"] is False
+
+    invite = client.post("/api/v1/invites", json={"display_name": "Viewer"}).json()
+    guest = TestClient(client.app)
+    accepted = guest.post(
+        f"/api/v1/invites/{invite['token']}/accept",
+        json={"username": "viewer", "display_name": "Viewer", "password": "viewer-pass"},
+    )
+    assert accepted.status_code == 201
+    assert guest.put("/api/v1/settings/llm/auto-analyze", json={"enabled": True}).status_code == 403
+
+    enabled = client.put("/api/v1/settings/llm/auto-analyze", json={"enabled": True})
+    assert enabled.status_code == 200
+    assert enabled.json()["ai_auto_analyze"] is True
+    assert guest.get("/api/v1/settings").json()["ai_auto_analyze"] is True
+
+    disabled = client.put("/api/v1/settings/llm/auto-analyze", json={"enabled": False})
+    assert disabled.status_code == 200
+    assert disabled.json()["ai_auto_analyze"] is False
+    assert client.get("/api/v1/settings").json()["ai_auto_analyze"] is False

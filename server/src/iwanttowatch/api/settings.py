@@ -143,6 +143,8 @@ class ServerSettings(BaseModel):
     mcp_enabled: bool
     # Whether per-request timing logs are enabled for movie popup profiling.
     profiling_enabled: bool = False
+    # Automatically run AI movie analysis when opening a film popup if missing.
+    ai_auto_analyze: bool = False
     # Automatic daily orphan-pruning and SQLite VACUUM.
     db_compact_enabled: bool = False
     db_compact_days: int = DEFAULT_COMPACT_DAYS
@@ -318,6 +320,7 @@ def _radarr_out(session: Session, is_admin: bool) -> RadarrSettings:
 
 
 DEBUG_PROFILING_SETTING = "debug_profiling"
+AI_AUTO_ANALYZE_SETTING = "ai_auto_analyze"
 
 
 def _settings_out(session: Session, is_admin: bool) -> ServerSettings:
@@ -333,6 +336,7 @@ def _settings_out(session: Session, is_admin: bool) -> ServerSettings:
         tmdb_configured=get_setting(session, API_KEY_SETTING) is not None,
         mcp_enabled=get_setting(session, mcp.KEY_SETTING) is not None,
         profiling_enabled=get_setting(session, DEBUG_PROFILING_SETTING) == "on",
+        ai_auto_analyze=get_setting(session, AI_AUTO_ANALYZE_SETTING) == "on",
         db_compact_enabled=get_setting(session, DB_COMPACT_ENABLED_SETTING) == "on",
         db_compact_days=compact_days,
         db_compact_last_at=last_at,
@@ -633,6 +637,20 @@ def set_profiling(body: ProfilingUpdate, _admin: AdminUser, session: DbSession) 
         set_setting(session, DEBUG_PROFILING_SETTING, "on")
     else:
         set_setting(session, DEBUG_PROFILING_SETTING, None)
+    session.commit()
+    return _settings_out(session, True)
+
+
+class AutoAnalyzeUpdate(BaseModel):
+    enabled: bool
+
+
+@router.put("/llm/auto-analyze")
+def set_ai_auto_analyze(
+    body: AutoAnalyzeUpdate, _admin: AdminUser, session: DbSession
+) -> ServerSettings:
+    """Toggle automatic AI movie analysis when opening a film popup."""
+    set_setting(session, AI_AUTO_ANALYZE_SETTING, "on" if body.enabled else None)
     session.commit()
     return _settings_out(session, True)
 

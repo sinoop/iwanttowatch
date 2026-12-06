@@ -39,7 +39,12 @@ export function AiSettings({
   if (subsection === 'ai-activity') {
     return <LlmActivity />
   }
-  return <LlmSection me={me} settings={settings} />
+  return (
+    <div className="space-y-6">
+      <LlmSection me={me} settings={settings} />
+      <AutoAnalyzeSection me={me} settings={settings} />
+    </div>
+  )
 }
 
 function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
@@ -388,6 +393,69 @@ function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
         </>
       ) : (
         <p className="mt-4 text-sm text-white/50">Only an admin can change this.</p>
+      )}
+    </section>
+  )
+}
+
+function AutoAnalyzeSection({ me, settings }: { me: Me; settings: ServerSettings }) {
+  const queryClient = useQueryClient()
+  const save = useMutation({
+    mutationFn: async (enabled: boolean) => {
+      const { data, error } = await api.PUT('/api/v1/settings/llm/auto-analyze', {
+        body: { enabled },
+      })
+      if (error) throw new Error(errorMessage(error))
+      return data
+    },
+    onSuccess: (data) => {
+      queryClient.setQueryData(['settings'], data)
+    },
+  })
+  const enabled = save.isPending ? save.variables : settings.ai_auto_analyze
+
+  return (
+    <section className="rounded-xl border border-white/10 p-5">
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <h2 className="font-semibold text-white">Auto-analyze movies on open</h2>
+          <p className="mt-1 text-sm text-white/60">
+            Automatically run AI analysis when clicking a movie poster if that film has not been analyzed yet,
+            populating both its details fit note and Family Watchability scores.
+          </p>
+        </div>
+        {me.is_admin ? (
+          <label className="relative inline-flex shrink-0 cursor-pointer items-center">
+            <input
+              type="checkbox"
+              aria-label="Auto-analyze movies on open"
+              checked={enabled}
+              onChange={(e) => save.mutate(e.target.checked)}
+              disabled={save.isPending}
+              className="peer sr-only"
+            />
+            <div className="h-6 w-11 rounded-full bg-white/10 peer-checked:bg-accent peer-focus:ring-2 peer-focus:ring-accent/40 after:absolute after:top-0.5 after:left-[2px] after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-all peer-checked:after:translate-x-full peer-checked:after:border-white" />
+          </label>
+        ) : (
+          <span
+            className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs ${
+              enabled ? 'bg-emerald-500/15 text-emerald-300' : 'bg-white/10 text-white/60'
+            }`}
+          >
+            {enabled ? 'On' : 'Off'}
+          </span>
+        )}
+      </div>
+      {settings.llm.order.length === 0 && (
+        <p className="mt-3 text-xs text-amber-300/80">
+          Configure an AI provider above before automatic analysis can run.
+        </p>
+      )}
+      {!me.is_admin && <p className="mt-3 text-sm text-white/50">Only an admin can change this.</p>}
+      {save.error && (
+        <div className="mt-3">
+          <ErrorText>{save.error.message}</ErrorText>
+        </div>
       )}
     </section>
   )

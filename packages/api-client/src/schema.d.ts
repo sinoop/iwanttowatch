@@ -294,6 +294,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/llm/auto-analyze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Ai Auto Analyze
+         * @description Toggle automatic AI movie analysis when opening a film popup.
+         */
+        put: operations["set_ai_auto_analyze_api_v1_settings_llm_auto_analyze_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/compaction": {
         parameters: {
             query?: never;
@@ -2229,6 +2249,11 @@ export interface components {
             tmdb_id: number;
             /** Why */
             why: string;
+        };
+        /** AutoAnalyzeUpdate */
+        AutoAnalyzeUpdate: {
+            /** Enabled */
+            enabled: boolean;
         };
         /** AutoDownloadConfig */
         AutoDownloadConfig: {
@@ -4428,6 +4453,11 @@ export interface components {
              */
             profiling_enabled: boolean;
             /**
+             * Ai Auto Analyze
+             * @default false
+             */
+            ai_auto_analyze: boolean;
+            /**
              * Db Compact Enabled
              * @default false
              */
@@ -5234,6 +5264,39 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ProfilingUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerSettings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_ai_auto_analyze_api_v1_settings_llm_auto_analyze_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AutoAnalyzeUpdate"];
             };
         };
         responses: {
