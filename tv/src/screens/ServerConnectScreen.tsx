@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import {
   ActivityIndicator,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -48,10 +49,10 @@ export function ServerConnectScreen() {
   const displayError = localError || error
 
   return (
-    <View style={styles.root}>
+    <ScrollView contentContainerStyle={styles.root} keyboardShouldPersistTaps="handled">
       <View style={styles.card}>
         <View style={styles.header}>
-          <Ionicons name="tv" size={40} color="#818cf8" />
+          <Ionicons name="tv" size={28} color="#818cf8" />
           <View>
             <Text style={styles.title}>iWantToWatch TV</Text>
             <Text style={styles.subtitle}>
@@ -64,7 +65,7 @@ export function ServerConnectScreen() {
 
         {displayError ? (
           <View style={styles.errorBox}>
-            <Ionicons name="warning-outline" size={20} color="#fca5a5" />
+            <Ionicons name="warning-outline" size={16} color="#fca5a5" />
             <Text style={styles.errorText}>{displayError}</Text>
           </View>
         ) : null}
@@ -86,10 +87,11 @@ export function ServerConnectScreen() {
               onPress={handleConnect}
               hasTVPreferredFocus
               disabled={busy}
+              borderRadius={10}
               style={styles.primaryBtn}
             >
               {busy ? (
-                <ActivityIndicator color="#ffffff" />
+                <ActivityIndicator color="#ffffff" size="small" />
               ) : (
                 <Text style={styles.primaryBtnText}>Connect to Server</Text>
               )}
@@ -123,10 +125,11 @@ export function ServerConnectScreen() {
                 onPress={handleLogin}
                 hasTVPreferredFocus
                 disabled={busy}
+                borderRadius={10}
                 style={[styles.primaryBtn, { flex: 1 }]}
               >
                 {busy ? (
-                  <ActivityIndicator color="#ffffff" />
+                  <ActivityIndicator color="#ffffff" size="small" />
                 ) : (
                   <Text style={styles.primaryBtnText}>Sign In</Text>
                 )}
@@ -134,6 +137,7 @@ export function ServerConnectScreen() {
 
               <TvFocusable
                 onPress={() => setStep('server')}
+                borderRadius={10}
                 style={styles.secondaryBtn}
               >
                 <Text style={styles.secondaryBtnText}>Change Server</Text>
@@ -142,109 +146,109 @@ export function ServerConnectScreen() {
           </View>
         )}
       </View>
-    </View>
+    </ScrollView>
   )
 }
 
 const styles = StyleSheet.create({
   root: {
-    flex: 1,
+    flexGrow: 1,
     backgroundColor: '#090d16',
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 48,
+    padding: 20,
   },
   card: {
     width: '100%',
-    maxWidth: 640,
+    maxWidth: 480,
     backgroundColor: '#111827',
-    borderRadius: 20,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: '#1f2937',
-    padding: 36,
-    gap: 24,
+    padding: 22,
+    gap: 14,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 16,
+    gap: 12,
   },
   title: {
     color: '#f8fafc',
-    fontSize: 28,
+    fontSize: 20,
     fontWeight: '800',
   },
   subtitle: {
     color: '#94a3b8',
-    fontSize: 16,
-    marginTop: 4,
+    fontSize: 12.5,
+    marginTop: 2,
   },
   errorBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 8,
     backgroundColor: 'rgba(127, 29, 29, 0.4)',
     borderWidth: 1,
     borderColor: '#ef4444',
-    borderRadius: 12,
-    padding: 14,
+    borderRadius: 9,
+    padding: 10,
   },
   errorText: {
     color: '#fecaca',
-    fontSize: 15,
+    fontSize: 12.5,
     flex: 1,
   },
   form: {
-    gap: 14,
+    gap: 10,
   },
   label: {
     color: '#cbd5e1',
-    fontSize: 15,
+    fontSize: 12.5,
     fontWeight: '600',
   },
   input: {
     backgroundColor: '#0f172a',
-    borderWidth: 2,
+    borderWidth: 1.5,
     borderColor: '#334155',
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
+    borderRadius: 9,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
     color: '#f8fafc',
-    fontSize: 18,
+    fontSize: 14,
   },
   actions: {
     flexDirection: 'row',
-    gap: 14,
-    marginTop: 8,
+    gap: 10,
+    marginTop: 4,
   },
   primaryBtn: {
     backgroundColor: '#4f46e5',
-    borderRadius: 12,
-    paddingVertical: 16,
-    paddingHorizontal: 24,
+    borderRadius: 10,
+    paddingVertical: 11,
+    paddingHorizontal: 18,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 2,
+    borderWidth: 1.5,
     borderColor: '#6366f1',
   },
   primaryBtnText: {
     color: '#ffffff',
-    fontSize: 18,
+    fontSize: 14,
     fontWeight: '700',
   },
   secondaryBtn: {
     backgroundColor: '#1e293b',
-    borderRadius: 12,
-    paddingVertical: 16,
-    paddingHorizontal: 22,
+    borderRadius: 10,
+    paddingVertical: 11,
+    paddingHorizontal: 16,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 2,
+    borderWidth: 1.5,
     borderColor: '#334155',
   },
   secondaryBtnText: {
     color: '#e2e8f0',
-    fontSize: 16,
+    fontSize: 13,
     fontWeight: '600',
   },
 })

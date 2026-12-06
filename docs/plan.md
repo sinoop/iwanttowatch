@@ -290,7 +290,7 @@ Completed milestones (Phases 0–5d, 5f, 5g, 7, and completed Phase 6/Mobile v1 
 
 Detailed analysis and trade-offs are documented in [`docs/multi-device-architecture.md`](multi-device-architecture.md).
 
-- [x] **Phase 2a — Android TV 10-Foot Client (`tv/`):** Dedicated Expo Android TV / Google TV client (`tv/`) with Leanback launcher config, D-pad navigation, Discover, Shortlist, Watch Together, quick feedback, and direct service launching (Jellyfin, Netflix, Prime Video, Disney+/JioHotstar, Apple TV+, etc.) (2026-11-14).
+- [x] **Phase 2a — Android TV 10-Foot Client (`tv/`):** Dedicated Expo Android TV / Google TV client (`tv/`) with Leanback launcher config, responsive 7-column 10-foot poster grid (`960×540dp`), D-pad navigation, Discover, Shortlist, Watch Together, quick feedback, and native Android `PackageManager` intent launching (`TvAppLauncherModule`) for Jellyfin (`StartupActivity` `ItemId`) and streaming apps (Netflix, Prime Video, Disney+/JioHotstar, Hulu, Apple TV+, YouTube, etc.) without web browser fallbacks (2026-12-05).
 - [ ] **Phase 2b — Apple TV (tvOS) & Casting:** tvOS build target and mobile Cast/AirPlay receiver integration.
 - [ ] **Phase 3 — Desktop Standalone App (Windows / macOS):** Packaged local Python runtime + SQLite database (Tauri / PyInstaller) allowing zero-Docker local operation or connection to a remote server.
 - [ ] **Phase 4 — Standalone Mobile Engine (Local-First):** Lightweight client-side candidate gathering and ported scoring algorithm (TS/WASM) for standalone phone use without a server, with one-click export/migration to a self-hosted Docker instance.
