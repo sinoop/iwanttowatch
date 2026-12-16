@@ -297,6 +297,22 @@ Completed milestones (Phases 0–5d, 5f, 5g, 7, and completed Phase 6/Mobile v1 
 - [x] **Clash answers keep their tags:** answering a tag question in the model playground updates the rating's tags in the tag editor, so the next tag change no longer removes the answered tag.
 - [x] **Docs:** child profiles switch without a PIN, and the age limit is a Discover filter.
 
+#### Batch 7 — Code review follow-ups (2026-12-16)
+
+The "Fix next" findings from the v0.1.95 review. They change results, waste work, or break releases, but don't lose data.
+
+- [ ] **AI predictions on the label scale:** `ai_percentiles` in `feed.py` turns the LLM's /10 into a percentile of numeric ratings, so an AI "7" lands near 0.25 against a "liked" label of 0.70 and the top AI-reviewed films sink. Map AI scores through the reaction anchors (0.15 / 0.70 / 0.95), then re-run `eval-llm`.
+- [ ] **One release per version in CI:** the `publish` job has no `concurrency` group and tags after pushing images, so merges close together publish one version twice with the tag and image on different commits (v0.1.92, v0.1.94). Add a concurrency group and create the tag before building.
+- [ ] **Sign release APKs with a real key:** the mobile and TV APKs are signed with the public React Native debug key, so anyone can build an "update" that installs over a user's copy. Sign with a keystore from repository secrets; users reinstall once.
+- [ ] **Attach APKs to the right release:** `tv-apk.yml` falls back to the latest release when its commit has no tag and overwrites that release's APK. The mobile APK is never attached, because releases created with `GITHUB_TOKEN` don't trigger `release: published`.
+- [ ] **Compaction keeps guests' films:** compaction in `backups.py` doesn't protect titles in `Guest.labels`, so after 30 days a taste-card guest's ratings silently stop counting in Watch together.
+- [ ] **No model refit per request:** opening a title or person refits the user's model in the request (0.9 s on x64 with 2,000 ratings), and the cache clears after every rating. Cache the per-user blend and vectors until the labels change.
+- [ ] **VACUUM off the request path:** `POST /settings/compaction/run` and the hourly worker run VACUUM synchronously, holding the write lock for the whole rebuild. Return from the request at once and run VACUUM in the background at a quiet hour.
+- [ ] **No themes notes from hover on child profiles:** hovering search results prefetches `GET /titles/{id}`, which writes an LLM themes note per film for a child. Skip the prefetch for children.
+- [ ] **Auto-analyze stays quiet:** auto-analyze on open also runs on child profiles, and after a provider failure it retries on every open and shows an error nobody asked for. Skip it for children and back off after a failure.
+- [ ] **Mobile app works while the server is down:** the app never shows its offline cache when the server is unreachable at launch, and a 502 during a server restart shows "Please Sign In" though the session is valid.
+- [ ] **Real Home Assistant minimum (ha-iwanttowatch):** `hacs.json` claims Home Assistant 2024.1 but the integration uses APIs from 2024.12. Set the real minimum.
+
 ### After the Web App: mobile and multi-device roadmap
 
 Detailed analysis and trade-offs are documented in [`docs/multi-device-architecture.md`](multi-device-architecture.md).
