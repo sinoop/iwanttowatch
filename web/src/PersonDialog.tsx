@@ -280,10 +280,10 @@ export default function PersonDialog({ personId, onClose, onSelectFilm }: Person
     .map((f) => f.tmdb_id)
     .join(',')
   const activePersonId = person?.id ?? null
+  // Patching in the scores bumps the query's update time, so keying on it re-asked for
+  // films the server can't score, forever. Each set of films is asked about once.
   const matchAttemptKey =
-    activePersonId !== null && popularTargetCsv
-      ? `${activePersonId}:${personQuery.dataUpdatedAt}:${popularTargetCsv}`
-      : null
+    activePersonId !== null && popularTargetCsv ? `${activePersonId}:${popularTargetCsv}` : null
 
   useEffect(() => {
     if (
