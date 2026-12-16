@@ -5,7 +5,7 @@ from datetime import date
 from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
-from iwanttowatch.api.deps import AdultUser, CurrentUser, DbSession, Tmdb
+from iwanttowatch.api.deps import AdminUser, AdultUser, CurrentUser, DbSession, Tmdb
 from iwanttowatch.api.schemas import ImdbScore
 from iwanttowatch.radar import (
     DEFAULT_AUTO_MIN_FREE_GB,
@@ -210,7 +210,7 @@ def queue_candidates(
 
 @router.get("/auto-download", response_model=AutoDownloadStatusResponse)
 def get_auto_download_settings(
-    _user: CurrentUser,
+    _admin: AdminUser,
     session: DbSession,
 ) -> AutoDownloadStatusResponse:
     """Inspect background auto-downloader settings, remaining HDD space, and weekly quota."""
@@ -221,7 +221,7 @@ def get_auto_download_settings(
 @router.put("/auto-download", response_model=AutoDownloadStatusResponse)
 def update_auto_download_settings(
     body: AutoDownloadConfig,
-    _user: AdultUser,
+    _admin: AdminUser,
     session: DbSession,
 ) -> AutoDownloadStatusResponse:
     """Update background auto-downloader settings (match %, min free space GB, weekly cap)."""
@@ -241,7 +241,7 @@ def update_auto_download_settings(
 
 @router.post("/auto-download/run", response_model=AutoDownloadRunResponse)
 def trigger_auto_downloader(
-    user: AdultUser,
+    user: AdminUser,
     session: DbSession,
     tmdb: Tmdb,
 ) -> AutoDownloadRunResponse:

@@ -1,15 +1,26 @@
 import sqlite3
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import Engine
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from iwanttowatch import backups
 from iwanttowatch.api.auth import hasher
-from iwanttowatch.db import utcnow
-from iwanttowatch.models import ApiCache, Availability, Recommendation, Title, User, UserTitle
+from iwanttowatch.db import create_db_engine, upgrade_database, utcnow
+from iwanttowatch.models import (
+    ApiCache,
+    Availability,
+    Recommendation,
+    Title,
+    User,
+    UserTitle,
+    set_setting,
+)
 
 
 def test_admins_back_up_the_database_and_download_copies(client: TestClient) -> None:
@@ -105,3 +116,31 @@ def test_compaction_settings_and_manual_run(client: TestClient) -> None:
 
     settings = client.get("/api/v1/settings").json()
     assert settings["db_compact_last_at"] is not None
+
+
+def test_a_failing_compaction_neither_costs_the_backup_nor_stops_the_worker(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    engine = create_db_engine(f"sqlite:///{tmp_path / 'db.sqlite'}")
+    upgrade_database(engine)
+    with Session(engine) as session:
+        set_setting(session, backups.DB_COMPACT_ENABLED_SETTING, "on")
+        session.commit()
+    compactions: list[int] = []
+
+    def locked(engine: Engine, days: int) -> None:
+        compactions.append(days)
+        # What SQLAlchemy raises when another writer holds the lock past the timeout.
+        raise OperationalError("DELETE FROM titles", {}, sqlite3.OperationalError("locked"))
+
+    monkeypatch.setattr(backups, "compact_database", locked)
+    monkeypatch.setattr(backups, "EVERY", timedelta(0))  # due at every check
+    monkeypatch.setattr(backups, "CHECK_EVERY_SECONDS", 0.01)
+    folder = tmp_path / "backups"
+    backups.BackupWorker(engine, folder).start()
+    deadline = time.monotonic() + 5
+    while len(compactions) < 2 and time.monotonic() < deadline:
+        time.sleep(0.01)
+    # The worker kept going after the first failure, and backed up before compacting.
+    assert len(compactions) >= 2
+    assert backups.list_backups(folder)

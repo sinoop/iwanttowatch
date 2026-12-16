@@ -164,6 +164,12 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
         description: 'Enable daily public IMDb ratings and vote counts on film cards and scoring.',
         keywords: ['imdb', 'ratings', 'dataset', 'votes', 'public rating'],
       },
+      {
+        id: 'home-assistant',
+        label: 'Home Assistant',
+        description: 'Create or replace the key the Home Assistant integration signs in with.',
+        keywords: ['home assistant', 'hass', 'hacs', 'integration', 'api key', 'token', 'smart home'],
+      },
     ],
   },
   {

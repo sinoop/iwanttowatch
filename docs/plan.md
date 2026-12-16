@@ -287,6 +287,15 @@ Completed milestones (Phases 0–5d, 5f, 5g, 7, and completed Phase 6/Mobile v1 
 - [x] **Movie popup tabs, unified AI analysis & person portraits:** Reorganize `TitleDialog.tsx` into segmented tabs (**Details**, **Family Watchability**, **Where to Watch**) driven by a single unified **Analyze with AI** / **Re-analyze with AI** control that populates both fit/themes and structured `family_watchability` (1–10 score, recommended age, summary, and Sex & Nudity, Violence & Gore, Profanity, Substances, and Scary/Intense levels), and show TMDb portrait thumbnails (`PersonRef.profile_path`, with lazy backfill in `catalog.py`) for **Directed by** and **Starring** (`children.py`, `taste.py`, `api/feed.py`) (2026-12-04).
 - [x] **Auto-analyze movies on open & settings toggle:** Add an admin-controlled `ai_auto_analyze` toggle under **Settings → AI & LLM → AI Writing** (`PUT /api/v1/settings/llm/auto-analyze`, `ServerSettings.ai_auto_analyze`) and automatically run the unified AI analysis once on movie popup open (`TitleDialog.tsx`) when enabled and not previously analyzed (2026-12-06).
 
+#### Batch 6 — Code review fixes (2026-12-16)
+
+- [x] **No network calls under the SQLite write lock:** Jellyfin sync fetches missing film details before it starts writing, and the IMDb ratings index is built by the feed worker after it commits; requests only read an index that already exists.
+- [x] **Backups survive a failed compaction:** `BackupWorker` backs up before compacting and logs and carries on after any error instead of stopping for good.
+- [x] **Own key for Home Assistant:** **Settings → Integrations → Home Assistant** creates, replaces, or turns off a key (`POST`/`DELETE /api/v1/settings/home-assistant`) that only the Home Assistant endpoints accept; the MCP key no longer works there, and a child session acts as the child.
+- [x] **Auto-downloader is admin-only and more careful:** only admins see, change, or run it; it skips films already in Radarr but unmonitored, and treats unknown free space as too little when a floor is set.
+- [x] **Person dialog asks for match scores once:** `PersonDialog.tsx` no longer re-requests scores for films the server can't score.
+- [x] **Docs:** child profiles switch without a PIN, and the age limit is a Discover filter.
+
 ### After the Web App: mobile and multi-device roadmap
 
 Detailed analysis and trade-offs are documented in [`docs/multi-device-architecture.md`](multi-device-architecture.md).

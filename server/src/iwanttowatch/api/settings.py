@@ -9,7 +9,7 @@ from sqlalchemy import Engine, delete, func, select
 from sqlalchemy.orm import Session
 
 from iwanttowatch import __version__, imdb, radarr
-from iwanttowatch.api import mcp
+from iwanttowatch.api import integrations, mcp
 from iwanttowatch.api.deps import AdminUser, CurrentUser, DbSession
 from iwanttowatch.backups import (
     DB_COMPACT_DAYS_SETTING,
@@ -141,6 +141,8 @@ class ServerSettings(BaseModel):
     tmdb_configured: bool
     # Whether an admin created a key for the read-only debugging MCP server at /mcp.
     mcp_enabled: bool
+    # Whether an admin created a key for the Home Assistant integration.
+    home_assistant_enabled: bool = False
     # Whether per-request timing logs are enabled for movie popup profiling.
     profiling_enabled: bool = False
     # Automatically run AI movie analysis when opening a film popup if missing.
@@ -335,6 +337,7 @@ def _settings_out(session: Session, is_admin: bool) -> ServerSettings:
         version=__version__,
         tmdb_configured=get_setting(session, API_KEY_SETTING) is not None,
         mcp_enabled=get_setting(session, mcp.KEY_SETTING) is not None,
+        home_assistant_enabled=get_setting(session, integrations.KEY_SETTING) is not None,
         profiling_enabled=get_setting(session, DEBUG_PROFILING_SETTING) == "on",
         ai_auto_analyze=get_setting(session, AI_AUTO_ANALYZE_SETTING) == "on",
         db_compact_enabled=get_setting(session, DB_COMPACT_ENABLED_SETTING) == "on",
@@ -711,6 +714,27 @@ def create_mcp_key(_admin: AdminUser, session: DbSession) -> McpKey:
 def remove_mcp_key(_admin: AdminUser, session: DbSession) -> ServerSettings:
     """Turn the MCP server off by forgetting its key."""
     set_setting(session, mcp.KEY_SETTING, None)
+    session.commit()
+    return _settings_out(session, True)
+
+
+class HomeAssistantKey(BaseModel):
+    # Shown once; only its hash is stored.
+    key: str
+
+
+@router.post("/home-assistant")
+def create_home_assistant_key(_admin: AdminUser, session: DbSession) -> HomeAssistantKey:
+    """A key for the Home Assistant integration, replacing any earlier one."""
+    key = integrations.create_key(session)
+    session.commit()
+    return HomeAssistantKey(key=key)
+
+
+@router.delete("/home-assistant")
+def remove_home_assistant_key(_admin: AdminUser, session: DbSession) -> ServerSettings:
+    """Disconnect Home Assistant by forgetting its key."""
+    set_setting(session, integrations.KEY_SETTING, None)
     session.commit()
     return _settings_out(session, True)
 

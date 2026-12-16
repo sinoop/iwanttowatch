@@ -1,7 +1,7 @@
 import type { Me, ServerSettings } from '@iwanttowatch/api-client'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
-import { api, errorMessage } from '../api'
+import { api, copyToClipboard, errorMessage } from '../api'
 import { JellyfinServer } from '../JellyfinSettings'
 import { RadarrServer } from '../RadarrSettings'
 import { Button, ErrorText, Field } from '../ui'
@@ -29,6 +29,9 @@ export function IntegrationsSettings({
   }
   if (subsection === 'imdb') {
     return <ImdbSection me={me} settings={settings} />
+  }
+  if (subsection === 'home-assistant') {
+    return <HomeAssistantSection enabled={settings.home_assistant_enabled ?? false} />
   }
   return <TmdbSection me={me} settings={settings} />
 }
@@ -159,6 +162,97 @@ function ImdbSection({ me, settings }: { me: Me; settings: ServerSettings }) {
         </div>
       ) : (
         <p className="mt-4 text-sm text-white/50">Only an admin can change this.</p>
+      )}
+    </section>
+  )
+}
+
+/** The key the Home Assistant integration (ha-iwanttowatch) signs in with. */
+function HomeAssistantSection({ enabled }: { enabled: boolean }) {
+  const queryClient = useQueryClient()
+  const [key, setKey] = useState<string | null>(null)
+  const [copied, setCopied] = useState(false)
+  const create = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await api.POST('/api/v1/settings/home-assistant')
+      if (error) throw new Error(errorMessage(error))
+      return data
+    },
+    onSuccess: (data) => {
+      setKey(data.key)
+      setCopied(false)
+      queryClient.invalidateQueries({ queryKey: ['settings'] })
+    },
+  })
+  const remove = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await api.DELETE('/api/v1/settings/home-assistant')
+      if (error) throw new Error(errorMessage(error))
+      return data
+    },
+    onSuccess: (data) => {
+      setKey(null)
+      queryClient.setQueryData(['settings'], data)
+    },
+  })
+
+  return (
+    <section className="rounded-xl border border-white/10 p-5">
+      <div className="flex items-center justify-between gap-4">
+        <h2 className="font-semibold text-white">Home Assistant</h2>
+        <span
+          className={`rounded-full px-2.5 py-0.5 text-xs ${
+            enabled ? 'bg-emerald-500/15 text-emerald-300' : 'bg-white/10 text-white/60'
+          }`}
+        >
+          {enabled ? 'On' : 'Off'}
+        </span>
+      </div>
+      <p className="mt-2 text-sm text-white/60">
+        The{' '}
+        <a
+          href="https://github.com/sinoop/ha-iwanttowatch"
+          target="_blank"
+          rel="noreferrer"
+          className="text-accent underline-offset-2 hover:underline"
+        >
+          Home Assistant integration
+        </a>{' '}
+        signs in with this key. It acts for the member you name in Home Assistant, or for the
+        admin: it can rate films, change shortlists, request Radarr downloads, and ask the AI. Keep
+        it private, and replace it if it leaks.
+      </p>
+      {key && (
+        <div className="mt-4">
+          <p className="text-sm text-white/80">Paste this key into Home Assistant. It’s shown only now.</p>
+          <pre className="mt-2 overflow-x-auto rounded-lg bg-black/40 p-3 text-xs text-white/80">{key}</pre>
+          <Button
+            variant="ghost"
+            className="mt-2 border border-white/10 px-2 py-1 text-xs"
+            onClick={() => {
+              void copyToClipboard(key).then((ok) => {
+                if (ok) setCopied(true)
+              })
+            }}
+          >
+            {copied ? 'Copied' : 'Copy'}
+          </Button>
+        </div>
+      )}
+      <div className="mt-4 flex gap-2">
+        <Button onClick={() => create.mutate()} disabled={create.isPending}>
+          {enabled ? 'Replace key' : 'Create key'}
+        </Button>
+        {enabled && (
+          <Button variant="ghost" onClick={() => remove.mutate()} disabled={remove.isPending}>
+            Turn off
+          </Button>
+        )}
+      </div>
+      {(create.error ?? remove.error) && (
+        <div className="mt-3">
+          <ErrorText>{(create.error ?? remove.error)!.message}</ErrorText>
+        </div>
       )}
     </section>
   )

@@ -175,6 +175,7 @@ export function SettingsLayout({
   const imdbEnabled = settings.data?.imdb.enabled ?? false
   const llmActive = (settings.data?.llm.order.length ?? 0) > 0
   const mcpEnabled = settings.data?.mcp_enabled ?? false
+  const homeAssistantEnabled = settings.data?.home_assistant_enabled ?? false
 
   const subBadge = (sectionId: string, subId: string): ReactNode | undefined => {
     if (sectionId === 'integrations') {
@@ -189,6 +190,9 @@ export function SettingsLayout({
       }
       if (subId === 'imdb') {
         return <StatusBadge status={imdbEnabled ? 'On' : 'Off'} variant={imdbEnabled ? 'green' : 'neutral'} />
+      }
+      if (subId === 'home-assistant') {
+        return <StatusBadge status={homeAssistantEnabled ? 'On' : 'Off'} variant={homeAssistantEnabled ? 'green' : 'neutral'} />
       }
     }
     if (sectionId === 'ai' && subId === 'ai-writing') {

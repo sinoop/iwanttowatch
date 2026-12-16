@@ -78,7 +78,13 @@ Prompts carry films and an aggregated taste summary, never usernames or server d
 
 ## 8. Invite your household
 
-**Settings → Household** creates a one-time invite link, valid for a week. **Settings → Child profiles** adds parent-managed profiles with an age limit by certificate and a parent PIN. **Watch together** finds films for everyone in the room, including guests voting from their phones.
+**Settings → Household** creates a one-time invite link, valid for a week. **Settings → Child profiles** adds profiles with their own taste and an age limit by certificate. Any adult can switch to a child profile and back from the profile menu, without a PIN, so the age limit filters what Discover suggests rather than locking anything. **Watch together** finds films for everyone in the room, including guests voting from their phones.
+
+## 9. Connect Home Assistant (optional)
+
+The [Home Assistant integration](https://github.com/sinoop/ha-iwanttowatch) shows your feed and shortlist on Home Assistant dashboards. In **Settings → Integrations → Home Assistant**, create a key and paste it into the integration. iWantToWatch shows the key only once. The key can rate films, change shortlists, request Radarr downloads, and ask the AI, so keep it private; **Replace key** or **Turn off** revokes it.
+
+Home Assistant used to sign in with the MCP key. It no longer accepts that key, so an existing setup stops updating until you create a Home Assistant key, remove the integration in Home Assistant, and add it again with the new key.
 
 ## Install as an app & HTTPS / Tailscale
 

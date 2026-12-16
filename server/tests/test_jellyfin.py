@@ -1,7 +1,10 @@
 import json
+import sqlite3
 import uuid
-from datetime import date
-from typing import Any
+from collections.abc import Iterator
+from datetime import date, timedelta
+from pathlib import Path
+from typing import Any, cast
 
 import httpx
 import pytest
@@ -11,7 +14,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from test_imports import KEY
 
-from iwanttowatch.models import Recommendation, ShortlistItem, Title, UserTitle
+from iwanttowatch.db import create_db_engine, upgrade_database, utcnow
+from iwanttowatch.jellyfin import JellyfinClient, sync_user
+from iwanttowatch.models import LibraryItem, Recommendation, ShortlistItem, Title, User, UserTitle
+from iwanttowatch.tmdb import TmdbClient
 
 JELLYFIN = "http://jellyfin.test:8096"
 API_KEY = "jellyfin-api-key"
@@ -440,3 +446,48 @@ def test_sync_shortlist_playlist(client: TestClient, jellyfin: FakeJellyfin) -> 
     assert res2.status_code == 200
     assert res2.json()["synced_count"] == 1
     assert playlist["Ids"] == [drishyam]
+
+
+def test_sync_refreshes_stale_titles_without_holding_the_write_lock(tmp_path: Path) -> None:
+    # Titles from the first sync go stale together, so one sync may refetch the whole
+    # watched library; ratings saved meanwhile must not wait on SQLite's write lock.
+    engine = create_db_engine(f"sqlite:///{tmp_path / 'db.sqlite'}")
+    upgrade_database(engine)
+    with Session(engine) as session:
+        user = User(username="riya", display_name="Riya", jellyfin_user_id="j1", region="IN")
+        session.add(user)
+        session.add(Title(tmdb_id=1, title="Old", original_title="Old", original_language="ml",
+                          fetched_at=utcnow() - timedelta(days=31)))  # fmt: skip
+        session.flush()
+        session.add(
+            LibraryItem(user_id=user.id, item_id="a" * 32, tmdb_id=1, name="Old", played=True)
+        )
+        session.commit()
+    blocked: list[str] = []
+
+    class Tmdb:
+        def get(self, path: str, params: Any = None, cache_for: Any = None) -> dict[str, Any]:
+            other = sqlite3.connect(tmp_path / "db.sqlite", timeout=0)
+            try:
+                other.execute("UPDATE users SET display_name = 'R'")
+                other.commit()
+            except sqlite3.OperationalError:
+                blocked.append(path)
+            finally:
+                other.close()
+            return {"id": 1, "title": "Old", "original_title": "Old", "original_language": "ml"}
+
+    class Library:
+        def movies(self, user_id: str, item_ids: Any) -> Iterator[dict[str, Any]]:
+            yield {"Id": "a" * 32, "Name": "Old", "ProviderIds": {"Tmdb": "1"},
+                   "UserData": {"Played": True}}  # fmt: skip
+            # A newly added film gives the sync something to write before it merges history.
+            yield {"Id": "b" * 32, "Name": "New", "ProviderIds": {"Tmdb": "1"},
+                   "UserData": {"IsFavorite": True}}  # fmt: skip
+
+    with Session(engine) as session:
+        user = session.scalars(select(User)).one()
+        sync_user(session, cast(JellyfinClient, Library()), cast(TmdbClient, Tmdb()), user)
+        session.commit()
+        assert session.get(Title, 1).fetched_at.date() == utcnow().date()  # type: ignore[union-attr]
+    assert blocked == []

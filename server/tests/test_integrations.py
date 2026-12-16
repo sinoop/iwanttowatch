@@ -7,7 +7,6 @@ from sqlalchemy.orm import Session
 
 from iwanttowatch import radarr
 from iwanttowatch.api import integrations
-from iwanttowatch.api.mcp import KEY_SETTING as MCP_KEY_SETTING
 from iwanttowatch.models import (
     Availability,
     LibraryItem,
@@ -21,7 +20,6 @@ from iwanttowatch.tmdb import API_KEY_SETTING as TMDB_KEY_SETTING
 
 def test_home_assistant_integration_session_and_bearer(client: TestClient) -> None:
     with Session(client.app.state.engine) as session:  # type: ignore[attr-defined]
-        set_setting(session, MCP_KEY_SETTING, hashlib.sha256(b"ha-secret-key").hexdigest())
         set_setting(session, TMDB_KEY_SETTING, "test-tmdb-key")
         session.add_all(
             [
@@ -96,6 +94,17 @@ def test_home_assistant_integration_session_and_bearer(client: TestClient) -> No
     assert sl["in_shortlist"] is True
     assert sl["streaming_services"] == ["Amazon Prime Video"]
 
+    # On a child profile, a signed-in session acts as the child, not the parent.
+    child = client.post("/api/v1/children", json={"name": "Kabir", "birth_year": 2018}).json()
+    client.post(f"/api/v1/children/{child['id']}/switch")
+    assert client.get("/api/v1/integrations/home-assistant").json()["user"] == "Kabir"
+    client.post("/api/v1/children/exit")
+
+    # Home Assistant has its own key; the read-only debugging (MCP) key doesn't work here.
+    ha_key = client.post("/api/v1/settings/home-assistant").json()["key"]
+    mcp_key = client.post("/api/v1/settings/mcp").json()["key"]
+    assert client.get("/api/v1/settings").json()["home_assistant_enabled"] is True
+
     # Unauthenticated request without session or Bearer key is rejected
     client.post("/api/v1/auth/logout")
     unauth = client.get("/api/v1/integrations/home-assistant")
@@ -108,10 +117,15 @@ def test_home_assistant_integration_session_and_bearer(client: TestClient) -> No
     )
     assert bad.status_code == 401
 
+    mcp = client.get(
+        "/api/v1/integrations/home-assistant", headers={"Authorization": f"Bearer {mcp_key}"}
+    )
+    assert mcp.status_code == 401
+
     # Valid Bearer key succeeds
     ok = client.get(
         "/api/v1/integrations/home-assistant",
-        headers={"Authorization": "Bearer ha-secret-key"},
+        headers={"Authorization": f"Bearer {ha_key}"},
         params={"username": "riya"},
     )
     assert ok.status_code == 200
@@ -123,7 +137,7 @@ def test_home_assistant_search_shortlist_and_radarr(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     with Session(client.app.state.engine) as session:  # type: ignore[attr-defined]
-        set_setting(session, MCP_KEY_SETTING, hashlib.sha256(b"ha-secret-key").hexdigest())
+        set_setting(session, integrations.KEY_SETTING, hashlib.sha256(b"ha-secret-key").hexdigest())
         set_setting(session, TMDB_KEY_SETTING, "test-tmdb-key")
         session.add(
             Title(
@@ -241,7 +255,7 @@ def test_home_assistant_detail_reaction_and_ask(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     with Session(client.app.state.engine) as session:  # type: ignore[attr-defined]
-        set_setting(session, MCP_KEY_SETTING, hashlib.sha256(b"ha-secret-key").hexdigest())
+        set_setting(session, integrations.KEY_SETTING, hashlib.sha256(b"ha-secret-key").hexdigest())
         set_setting(session, TMDB_KEY_SETTING, "test-tmdb-key")
         session.add(
             Title(
