@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from statistics import mean
 from typing import Any
 
+import numpy as np
 from sqlalchemy import Subquery, func, select
 from sqlalchemy.orm import Session
 
@@ -228,6 +229,19 @@ REACTION_PERCENTILES = {"disliked": 0.15, "liked": 0.70, "loved": 0.95}
 # Nominal 0–10 scores for divergence and persona summaries:
 REACTION_FALLBACK = {"disliked": 3.0, "liked": 8.0, "loved": 9.5}
 MIN_RATINGS_FOR_DISTRIBUTION = 10
+_REACTIONS = ("disliked", "liked", "loved")
+
+
+def rating_label(rating: float) -> float:
+    """A predicted 0–10 rating on the recommender's label scale: each reaction's nominal
+    score lands on that reaction's label, and ratings in between fall in between."""
+    return float(
+        np.interp(
+            rating,
+            [REACTION_FALLBACK[r] for r in _REACTIONS],
+            [REACTION_PERCENTILES[r] for r in _REACTIONS],
+        )
+    )
 
 
 def numeric_ratings(session: Session, user_id: int) -> list[float]:

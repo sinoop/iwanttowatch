@@ -48,11 +48,12 @@ from iwanttowatch.models import (
     UserTitle,
 )
 from iwanttowatch.moods import moods_for, tag_moods
-from iwanttowatch.recommender import Label, Scored, percentile_of, score, score_rated
+from iwanttowatch.recommender import Label, Scored, score, score_rated
 from iwanttowatch.taste import (
     REACTION_PERCENTILES,
     clash_model_signals,
     effective_ratings,
+    rating_label,
     rating_to_reaction,
     review_films,
 )
@@ -880,14 +881,10 @@ def _playable(session: Session, user: User, ids: list[int]) -> set[int]:
     return {i for i in library if i is not None} | offers
 
 
-def ai_percentiles(session: Session, user_id: int, picks: dict[int, AiPick]) -> dict[int, float]:
-    """The LLM's predicted ratings as percentiles of the user's own imported ratings, the
-    same scale `user_labels` reads reactions against."""
-    effective = effective_ratings(user_id)
-    ratings = list(
-        session.scalars(select(effective.c.rating).where(effective.c.rating.is_not(None)))
-    )
-    return {i: percentile_of(ratings, p.rating) for i, p in picks.items() if p.rating is not None}
+def ai_labels(picks: dict[int, AiPick]) -> dict[int, float]:
+    """The LLM's predicted ratings on the scale `user_labels` puts the user's own on, so an
+    expected 8/10 counts like the user's own "liked", however generously they rate."""
+    return {i: rating_label(p.rating) for i, p in picks.items() if p.rating is not None}
 
 
 def stored_picks(session: Session, user_id: int) -> dict[int, AiPick]:
@@ -995,7 +992,7 @@ def build_feed(
                     labels,
                     ids,
                     user.birth_year,
-                    ai_percentiles(session, user_id, picks),
+                    ai_labels(picks),
                     child=user.is_child,
                     family_picks=family,
                     favorite_people=fav_people,
@@ -1134,7 +1131,7 @@ def build_scoped_feed(
                     labels,
                     rank_ids,
                     user.birth_year,
-                    ai_percentiles(session, user_id, picks),
+                    ai_labels(picks),
                     child=user.is_child,
                     family_picks=family,
                     favorite_people=fav_people,
@@ -1243,7 +1240,7 @@ def score_films(
         labels,
         ids,
         user.birth_year,
-        ai_percentiles(session, user.id, stored_picks(session, user.id)),
+        ai_labels(stored_picks(session, user.id)),
         child=user.is_child,
         family_picks=family,
         favorite_people=fav_people,

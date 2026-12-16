@@ -9,7 +9,7 @@ import pytest
 import respx
 import test_imports
 from fastapi.testclient import TestClient
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 from test_imports import KEY
 from test_persona import FILMS, GEMINI, add_ratings, gemini_reply
@@ -18,6 +18,7 @@ from iwanttowatch import feed as feed_module
 from iwanttowatch import imdb
 from iwanttowatch.feed import ASK_SYSTEM
 from iwanttowatch.models import (
+    AiPick,
     Availability,
     Feedback,
     FeedBuild,
@@ -218,6 +219,22 @@ def test_the_ai_reviews_the_feed_and_its_ratings_join_the_match(
     again = {i["tmdb_id"]: i for i in feed(client, available_only=False)["items"]}
     assert again[402]["reasons"][0] == by_id[402]["reasons"][0]
     assert again[401]["match"] < again[402]["match"]
+
+
+def test_the_ais_predictions_share_the_scale_of_the_users_own_ratings(client: TestClient) -> None:
+    # This user rates generously, so 8/10 is among their lowest ratings, yet their own 8
+    # counts as "liked". An AI expecting 8/10 must count the same, not near the bottom.
+    add_ratings(client, FILMS)
+    with Session(client.app.state.engine) as session:  # type: ignore[attr-defined]
+        joji = session.scalars(select(Title.tmdb_id).where(Title.title == "Joji")).one()
+        own = {label.tmdb_id: label.value for label in feed_module.user_labels(session, 1)}
+    predicted = feed_module.ai_labels(
+        {i: AiPick(user_id=1, tmdb_id=i, rating=r, why="") for i, r in
+         [(joji, 8.0), (1, 2.0), (2, 6.0), (3, 7.0), (4, 9.5)]}
+    )  # fmt: skip
+    assert predicted[joji] == own[joji]
+    # Between reactions, a higher prediction still scores higher.
+    assert predicted[1] < predicted[2] < predicted[3] < predicted[joji] < predicted[4]
 
 
 # About 250 characters: two fit in what the app keeps of a "Why this?" answer, three don't.

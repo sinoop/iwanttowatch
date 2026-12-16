@@ -17,8 +17,8 @@ from iwanttowatch.feed import user_labels
 from iwanttowatch.llm import LlmError, provider_from_settings
 from iwanttowatch.main import create_app
 from iwanttowatch.models import Title, User
-from iwanttowatch.recommender import evaluate, percentile_of, percentiles, score, spearman
-from iwanttowatch.taste import effective_ratings, review_films
+from iwanttowatch.recommender import evaluate, score, spearman
+from iwanttowatch.taste import effective_ratings, rating_label, review_films
 
 
 def main() -> None:
@@ -79,7 +79,7 @@ def _evaluate(settings: Settings, username: str) -> None:
 def _evaluate_llm(settings: Settings, username: str, films: int, seed: int) -> None:
     """Hide some of the user's ratings from both the recommender and the LLM, have each
     predict them, and report how well each, and blends of the two, match the truth:
-    Spearman correlation (1.0 is perfect) and mean error in percentile points."""
+    Spearman correlation (1.0 is perfect) and mean error in label points (0–100)."""
     engine = create_db_engine(settings.database_url)
     with Session(engine) as session:
         user = session.scalar(select(User).where(User.username == username))
@@ -109,10 +109,10 @@ def _evaluate_llm(settings: Settings, username: str, films: int, seed: int) -> N
             sys.exit(str(error))
         if review is None:
             sys.exit("Too few ratings for the LLM")
-    rest = [r for i, r in ratings.items() if i not in held]
-    truth = percentiles(ratings)
+    # Judge both on the scale the recommender learns: each rating's reaction label.
+    truth = {label.tmdb_id: label.value for label in labels if label.explicit}
     answered = [i for i in held if i in review.ratings]
-    ai = {i: percentile_of(rest, review.ratings[i].rating) for i in answered}
+    ai = {i: rating_label(review.ratings[i].rating) for i in answered}
     actual = np.array([truth[i] for i in answered])
 
     def report(predicted: list[float]) -> dict[str, float]:

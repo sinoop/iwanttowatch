@@ -65,13 +65,15 @@ OUTLIER_DAMPEN_WEIGHT = 0.4
 TAG_FEATURE_BONUS = 0.04
 ERA_WINDOW = 10
 ERA_LIKED_HALF = 3
-# Share of a film's match taken from the configured LLM's predicted rating, as a
-# percentile of the user's own ratings, when it gave one. The LLM reads what the user
-# said they liked or disliked about films, which the features here can't see. Chosen
-# with `iwanttowatch eval-llm` on two samples of 30 held-out ratings (2026-11-08,
-# Gemini Flash). Average Spearman: 0.46 for the recommender alone, 0.54 for the LLM
-# alone, 0.50 at 0.25, 0.56 at 0.5, 0.57 at 0.75; 0.5 had the lowest error and never
-# fell far below the recommender, while 0.75 was the worst blend on one sample.
+# Share of a film's match taken from the configured LLM's predicted rating, on the
+# labels' reaction scale, when it gave one. The LLM reads what the user said they liked
+# or disliked about films, which the features here can't see. Chosen with
+# `iwanttowatch eval-llm` on two samples of 30 held-out ratings (2026-11-08, Gemini
+# Flash, then on a percentile scale): average Spearman 0.46 for the recommender alone,
+# 0.54 for the LLM alone, 0.50 at 0.25, 0.56 at 0.5, 0.57 at 0.75; 0.5 had the lowest
+# error and never fell far below the recommender, while 0.75 was the worst blend on one
+# sample. Rechecked on the reaction scale (2026-12-16, Flash-Lite, a synthetic
+# 112-film taste): 0.72 alone, 0.76 at 0.5, 0.74 at 0.75, with 0.5 lowest in error.
 AI_WEIGHT = 0.5
 # Family-positive signals for child profiles: keywords, genres, and parents'
 # "Great with family" tags.
@@ -328,7 +330,7 @@ def score(
     rated_tags: Mapping[int, Collection[str]] = {},  # noqa: B006 (read-only)
 ) -> list[Scored]:
     """Score candidates for a user, most promising first, diversified at the top. `ai`
-    holds the LLM's predictions as percentiles of the user's ratings.
+    holds the LLM's predictions on the same scale as the labels.
 
     When `only_candidates` is given, `candidates` still defines the full scoring pool
     (IDF vocabulary and language quality percentiles), while predictions, reasons, and
