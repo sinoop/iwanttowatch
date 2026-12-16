@@ -213,19 +213,22 @@ class BackupWorker:
     def _loop(self) -> None:
         while True:
             try:
-                newest = next(iter(list_backups(self._folder)), None)
-                if newest is None or utcnow() - newest.created_at >= EVERY:
-                    with Session(self._engine) as session:
-                        auto_compact = get_setting(session, DB_COMPACT_ENABLED_SETTING) == "on"
-                        raw_days = get_setting(session, DB_COMPACT_DAYS_SETTING)
-                        days = (
-                            int(raw_days)
-                            if raw_days and raw_days.isdigit()
-                            else DEFAULT_COMPACT_DAYS
-                        )
-                    if auto_compact:
-                        compact_database(self._engine, days)
-                    back_up(self._engine, self._folder)
-            except (OSError, sqlite3.Error):
-                log.exception("Couldn't back up the database to %s", self._folder)
+                self._back_up_when_due()
+            except Exception:
+                # Anything, such as a locked database during compaction, must not stop
+                # tomorrow's backup: this thread is the only one that takes them.
+                log.exception("Couldn't back up or compact the database in %s", self._folder)
             time.sleep(CHECK_EVERY_SECONDS)
+
+    def _back_up_when_due(self) -> None:
+        newest = next(iter(list_backups(self._folder)), None)
+        if newest is not None and utcnow() - newest.created_at < EVERY:
+            return
+        # Back up first, so a failing compaction never costs the day's backup.
+        back_up(self._engine, self._folder)
+        with Session(self._engine) as session:
+            auto_compact = get_setting(session, DB_COMPACT_ENABLED_SETTING) == "on"
+            raw_days = get_setting(session, DB_COMPACT_DAYS_SETTING)
+        if auto_compact:
+            days = int(raw_days) if raw_days and raw_days.isdigit() else DEFAULT_COMPACT_DAYS
+            compact_database(self._engine, days)
