@@ -25,6 +25,7 @@ from iwanttowatch.catalog import (
     LOOKUP_CACHE,
     clean_media_title_and_year,
     ensure_title,
+    ensure_titles,
     find_by_title,
 )
 from iwanttowatch.db import utcnow
@@ -288,6 +289,27 @@ def sync_user(
                 )
             ):
                 newly_played.add(item.tmdb_id)
+    # Fetch the details of films with history before writing anything: the first write
+    # holds SQLite's write lock until the caller commits, and titles stored by the first
+    # sync go stale together, so one sync may refresh the whole watched library.
+    with_history = {
+        item.tmdb_id
+        for item_id, item in known.items()
+        if item_id in seen
+        and item.tmdb_id is not None
+        and (
+            item.played
+            or item.favorite
+            or item.playback_position_ticks > 0
+            or item.playback_percentage > 0
+        )
+    }
+    with session.no_autoflush:
+        titles = ensure_titles(session, tmdb, sorted(with_history))
+    for item in known.values():
+        if item.tmdb_id in with_history and item.tmdb_id not in titles:
+            item.tmdb_id = None  # TMDb doesn't have this film.
+    touched -= with_history - titles.keys()
     if item_ids is None:
         for item_id, item in known.items():
             if item_id not in seen:

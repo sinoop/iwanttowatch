@@ -100,16 +100,24 @@ def _ensure_index(data_dir: Path) -> Path | None:
         return idx
 
 
-def lookup_ratings(data_dir: Path, imdb_ids: Sequence[str]) -> dict[str, tuple[float, int]]:
-    """Look up ratings and vote counts for many IMDb IDs from the indexed IMDb dataset."""
+def _current_index(data_dir: Path) -> Path | None:
+    """The ratings index, if it's built from the current ratings file."""
+    src, idx = ratings_file(data_dir), index_file(data_dir)
+    if src.exists() and idx.exists() and idx.stat().st_mtime >= src.stat().st_mtime:
+        return idx
+    return None
+
+
+def lookup_ratings(data_dir: Path, imdb_ids: Sequence[str]) -> dict[str, tuple[float, int]] | None:
+    """Look up ratings and vote counts for many IMDb IDs from the indexed IMDb dataset,
+    or None while the index isn't built. Requests call this, so it never downloads or
+    builds anything: update_ratings does that in the feed worker."""
+    idx = _current_index(data_dir)
+    if idx is None:
+        return None
     unique_ids = list(dict.fromkeys(i for i in imdb_ids if i))
-    if not unique_ids:
-        return {}
+    out: dict[str, tuple[float, int]] = {}
     try:
-        idx = _ensure_index(data_dir)
-        if idx is None:
-            return {}
-        out: dict[str, tuple[float, int]] = {}
         conn = sqlite3.connect(idx)
         try:
             for start in range(0, len(unique_ids), 500):
@@ -123,20 +131,15 @@ def lookup_ratings(data_dir: Path, imdb_ids: Sequence[str]) -> dict[str, tuple[f
                     out[str(row[0])] = (float(row[1]), int(row[2]))
         finally:
             conn.close()
-        return out
     except (OSError, ValueError, sqlite3.Error) as error:
         log.warning("Reading IMDb ratings index failed: %s", error)
-    return {}
-
-
-def lookup_rating(data_dir: Path, imdb_id: str) -> tuple[float, int] | None:
-    """Look up a single title's rating and votes from the indexed IMDb ratings dataset."""
-    return lookup_ratings(data_dir, [imdb_id]).get(imdb_id)
+        return None
+    return out
 
 
 def ensure_title_rating(session: Session, data_dir: Path, title: Title) -> None:
     """If IMDb ratings are enabled and this title has an imdb_id but no rating yet,
-    look it up in the dataset and store it on the title."""
+    look it up in the indexed dataset and store it on the title."""
     if (
         not enabled(session)
         or not title.imdb_id
@@ -144,21 +147,12 @@ def ensure_title_rating(session: Session, data_dir: Path, title: Title) -> None:
         or title.imdb_votes is not None
     ):
         return
-    path = ratings_file(data_dir)
-    if not path.exists():
-        try:
-            _download(path)
-        except (httpx.HTTPError, OSError) as error:
-            log.warning("Downloading IMDb ratings failed: %s", error)
-            return
-    rating_info = lookup_rating(data_dir, title.imdb_id)
-    if rating_info is not None:
-        title.imdb_rating, title.imdb_votes = rating_info
-        session.commit()
-    else:
-        # Mark as checked (0 votes) so we don't scan repeatedly for missing films.
-        title.imdb_votes = 0
-        session.commit()
+    found = lookup_ratings(data_dir, [title.imdb_id])
+    if found is None:
+        return  # Not indexed yet; the next feed build fills it in.
+    # Films IMDb doesn't rate are marked checked (0 votes) so they aren't looked up again.
+    title.imdb_rating, title.imdb_votes = found.get(title.imdb_id, (None, 0))
+    session.commit()
 
 
 def update_ratings(session: Session, data_dir: Path) -> None:
@@ -175,8 +169,9 @@ def update_ratings(session: Session, data_dir: Path) -> None:
         except (httpx.HTTPError, OSError) as error:
             log.warning("Downloading IMDb ratings failed: %s", error)
             state.error = "Couldn't download IMDb's ratings; using the last copy"
+    # Commit the status before reading the file, so the scan doesn't hold the write lock.
+    session.commit()
     if not path.exists():
-        session.commit()
         return
 
     wanted = dict(
@@ -196,6 +191,11 @@ def update_ratings(session: Session, data_dir: Path) -> None:
     if found:
         session.execute(update(Title), found)
     session.commit()
+    # Index the file for requests that look up one film, which never build it themselves.
+    try:
+        _ensure_index(data_dir)
+    except (OSError, ValueError, sqlite3.Error) as error:
+        log.warning("Indexing IMDb ratings failed: %s", error)
 
 
 def forget_ratings(session: Session, data_dir: Path) -> None:

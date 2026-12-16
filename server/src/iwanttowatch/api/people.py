@@ -102,6 +102,8 @@ def _enrich_imdb_credits(
         return
 
     found = imdb.lookup_ratings(data_dir, list(pending_tmdb_to_imdb.values()))
+    if found is None:
+        return
     for mid, imdb_id in pending_tmdb_to_imdb.items():
         if imdb_id in found:
             imdb_map[mid] = found[imdb_id]
@@ -672,8 +674,12 @@ def compute_person_matches(
             for t in titles.values()
             if t.imdb_id and t.imdb_rating is None and t.imdb_votes is None
         ]
-        if need_imdb:
-            found = imdb.lookup_ratings(data_dir, [t.imdb_id for t in need_imdb if t.imdb_id])
+        found = (
+            imdb.lookup_ratings(data_dir, [t.imdb_id for t in need_imdb if t.imdb_id])
+            if need_imdb
+            else None
+        )
+        if found is not None:
             for t in need_imdb:
                 if t.imdb_id and t.imdb_id in found:
                     t.imdb_rating, t.imdb_votes = found[t.imdb_id]

@@ -136,7 +136,7 @@ def test_searched_title_populates_imdb_rating_on_demand_when_enabled(
     client: TestClient, mock: respx.MockRouter
 ) -> None:
     ratings = "tconst\taverageRating\tnumVotes\ntt0110413\t8.5\t1100000\n"
-    mock.get(imdb.RATINGS_URL).respond(content=gzip.compress(ratings.encode()))
+    download = mock.get(imdb.RATINGS_URL).respond(content=gzip.compress(ratings.encode()))
     client.put("/api/v1/settings/tmdb", json={"api_key": KEY})
     client.put("/api/v1/settings/imdb", json={"enabled": True})
     idle(client)
@@ -144,6 +144,14 @@ def test_searched_title_populates_imdb_rating_on_demand_when_enabled(
     # Film 101 (Léon) has never been loaded or added to the feed yet.
     detail = client.get("/api/v1/titles/101").json()
     assert detail["imdb"] == {"id": "tt0110413", "rating": 8.5, "votes": 1100000}
+
+    # Requests only read what the feed build indexed: they never download the dataset,
+    # which would hold the database's write lock for minutes.
+    data_dir = client.app.state.data_dir  # type: ignore[attr-defined]
+    imdb.ratings_file(data_dir).unlink(missing_ok=True)
+    imdb.index_file(data_dir).unlink(missing_ok=True)
+    assert client.get("/api/v1/titles/301").json()["imdb"] is None
+    assert download.call_count == 1
 
 
 def test_the_ai_reviews_the_feed_and_its_ratings_join_the_match(
