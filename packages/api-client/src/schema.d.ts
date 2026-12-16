@@ -378,6 +378,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/home-assistant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Home Assistant Key
+         * @description A key for the Home Assistant integration, replacing any earlier one.
+         */
+        post: operations["create_home_assistant_key_api_v1_settings_home_assistant_post"];
+        /**
+         * Remove Home Assistant Key
+         * @description Disconnect Home Assistant by forgetting its key.
+         */
+        delete: operations["remove_home_assistant_key_api_v1_settings_home_assistant_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/llm/calls": {
         parameters: {
             query?: never;
@@ -3130,6 +3154,11 @@ export interface components {
             /** Considered */
             considered: number;
         };
+        /** HomeAssistantKey */
+        HomeAssistantKey: {
+            /** Key */
+            key: string;
+        };
         /** HomeAssistantMovie */
         HomeAssistantMovie: {
             /** Tmdb Id */
@@ -4448,6 +4477,11 @@ export interface components {
             /** Mcp Enabled */
             mcp_enabled: boolean;
             /**
+             * Home Assistant Enabled
+             * @default false
+             */
+            home_assistant_enabled: boolean;
+            /**
              * Profiling Enabled
              * @default false
              */
@@ -5394,6 +5428,46 @@ export interface operations {
         };
     };
     remove_mcp_key_api_v1_settings_mcp_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerSettings"];
+                };
+            };
+        };
+    };
+    create_home_assistant_key_api_v1_settings_home_assistant_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeAssistantKey"];
+                };
+            };
+        };
+    };
+    remove_home_assistant_key_api_v1_settings_home_assistant_delete: {
         parameters: {
             query?: never;
             header?: never;

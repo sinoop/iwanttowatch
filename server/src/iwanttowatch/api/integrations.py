@@ -1,13 +1,15 @@
 import hashlib
 import hmac
+import secrets
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from iwanttowatch import radarr
-from iwanttowatch.api.deps import DbSession, Tmdb
+from iwanttowatch.api.deps import DbSession, Tmdb, get_current_user
 from iwanttowatch.api.feed import (
     AskBody,
     RadarrMovieStatus,
@@ -15,7 +17,6 @@ from iwanttowatch.api.feed import (
     _title_detail,
     ask_feed,
 )
-from iwanttowatch.api.mcp import KEY_SETTING as MCP_KEY_SETTING
 from iwanttowatch.api.reactions import (
     ReactionUpdate,
     TitleReaction,
@@ -36,9 +37,26 @@ from iwanttowatch.models import (
     Title,
     User,
     get_setting,
+    set_setting,
 )
 
 router = APIRouter(prefix="/api/v1")
+
+# The Home Assistant key's hash. It's separate from the debugging MCP key, which only
+# reads: this one rates, shortlists, requests downloads, and asks the AI for any member.
+KEY_SETTING = "home_assistant_key_sha256"
+
+
+def _hash(key: str) -> str:
+    return hashlib.sha256(key.encode()).hexdigest()
+
+
+def create_key(session: Session) -> str:
+    """A new Home Assistant key, replacing any earlier one; only its hash is stored."""
+    key = "iwtw_ha_" + secrets.token_urlsafe(32)
+    set_setting(session, KEY_SETTING, _hash(key))
+    return key
+
 
 TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p/w500"
 
@@ -75,31 +93,28 @@ class HomeAssistantPayload(BaseModel):
 
 
 def _resolve_user(request: Request, session: DbSession, username: str | None) -> User:
+    """The member Home Assistant acts for: with its key, the named user or the first
+    admin; otherwise whoever is signed in, as their current (possibly child) profile."""
     auth_header = request.headers.get("authorization", "")
-    if auth_header.lower().startswith("bearer "):
-        token = auth_header[7:].strip()
-        expected_hash = get_setting(session, MCP_KEY_SETTING)
-        token_hash = hashlib.sha256(token.encode()).hexdigest()
-        if not expected_hash or not hmac.compare_digest(token_hash, expected_hash):
-            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid API key")
-        if username:
-            user = session.scalar(select(User).where(User.username == username))
-            if user is None:
-                raise HTTPException(status.HTTP_404_NOT_FOUND, f"Unknown user: {username}")
-            return user
-        user = session.scalar(select(User).where(User.is_admin.is_(True)).order_by(User.id))
+    if not auth_header.lower().startswith("bearer "):
+        return get_current_user(request, session)
+    expected_hash = get_setting(session, KEY_SETTING)
+    if not expected_hash or not hmac.compare_digest(_hash(auth_header[7:].strip()), expected_hash):
+        raise HTTPException(
+            status.HTTP_401_UNAUTHORIZED,
+            "Invalid API key; create a Home Assistant key in Settings → Integrations",
+        )
+    if username:
+        user = session.scalar(select(User).where(User.username == username))
         if user is None:
-            user = session.scalar(select(User).order_by(User.id))
-        if user is None:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "No users configured")
+            raise HTTPException(status.HTTP_404_NOT_FOUND, f"Unknown user: {username}")
         return user
-
-    user_id = request.session.get("user_id")
-    if isinstance(user_id, int):
-        user = session.get(User, user_id)
-        if user is not None:
-            return user
-    raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Sign in or provide a Bearer API key")
+    user = session.scalar(select(User).where(User.is_admin.is_(True)).order_by(User.id))
+    if user is None:
+        user = session.scalar(select(User).order_by(User.id))
+    if user is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No users configured")
+    return user
 
 
 def _load_context(

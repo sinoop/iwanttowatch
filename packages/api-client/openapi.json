@@ -684,6 +684,42 @@
         }
       }
     },
+    "/api/v1/settings/home-assistant": {
+      "post": {
+        "summary": "Create Home Assistant Key",
+        "description": "A key for the Home Assistant integration, replacing any earlier one.",
+        "operationId": "create_home_assistant_key_api_v1_settings_home_assistant_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeAssistantKey"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Remove Home Assistant Key",
+        "description": "Disconnect Home Assistant by forgetting its key.",
+        "operationId": "remove_home_assistant_key_api_v1_settings_home_assistant_delete",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerSettings"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/settings/llm/calls": {
       "get": {
         "summary": "Read Llm Calls",
@@ -8769,6 +8805,19 @@
         ],
         "title": "HomeAssistantAskResponse"
       },
+      "HomeAssistantKey": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "title": "HomeAssistantKey"
+      },
       "HomeAssistantMovie": {
         "properties": {
           "tmdb_id": {
@@ -12696,6 +12745,11 @@
           "mcp_enabled": {
             "type": "boolean",
             "title": "Mcp Enabled"
+          },
+          "home_assistant_enabled": {
+            "type": "boolean",
+            "title": "Home Assistant Enabled",
+            "default": false
           },
           "profiling_enabled": {
             "type": "boolean",
