@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from test_imports import KEY
 from test_radarr import API_KEY, RADARR, FakeRadarr
 
+from iwanttowatch.api.auth import hasher
 from iwanttowatch.models import (
     Availability,
     LibraryItem,
@@ -381,3 +382,16 @@ def test_radar_auto_downloader_config_and_guardrails(
     assert second_data["status"]["downloads_this_week"] == 2
     assert second_data["status"]["remaining_weekly_quota"] == 1
     assert 401 in fake_radarr.movies
+
+    # The downloader spends the server's disk, so only admins see, change, or run it.
+    with Session(engine) as session:
+        session.add(User(id=2, username="anu", display_name="Anu", region="IN",
+                         password_hash=hasher.hash("password1")))  # fmt: skip
+        session.commit()
+    client.post("/api/v1/auth/login", json={"username": "anu", "password": "password1"})
+    assert client.get("/api/v1/library/radar/auto-download").status_code == 403
+    assert (
+        client.put("/api/v1/library/radar/auto-download", json={"enabled": False}).status_code
+        == 403
+    )
+    assert client.post("/api/v1/library/radar/auto-download/run").status_code == 403

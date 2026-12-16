@@ -884,6 +884,8 @@ def run_auto_downloader(
         item
         for item in missing["items"]
         if item["radarr_status"] == "to_request"
+        # A film already in Radarr but unmonitored was most likely unmonitored on purpose.
+        and item["radarr_movie_id"] is None
         and int(item["tmdb_id"]) not in previously_queued_ids
     ]
 
@@ -945,7 +947,8 @@ def run_auto_downloader(
             matched_folder_key = min(folder_free_map, key=lambda k: folder_free_map[k])
             avail_bytes = folder_free_map[matched_folder_key]
 
-        if min_free_bytes > 0 and avail_bytes is not None and avail_bytes < min_free_bytes:
+        # With a free-space floor set, unknown free space (Radarr didn't say) counts as low.
+        if min_free_bytes > 0 and (avail_bytes is None or avail_bytes < min_free_bytes):
             skipped_low_space += 1
             continue
 
@@ -990,7 +993,7 @@ def run_auto_downloader(
     else:
         parts.append("No new movies queued")
     if skipped_low_space:
-        parts.append(f"{skipped_low_space} skipped (low disk space)")
+        parts.append(f"{skipped_low_space} skipped (low or unknown disk space)")
     if skipped_weekly_cap:
         parts.append(f"{skipped_weekly_cap} skipped (weekly cap)")
     if skipped_votes:
