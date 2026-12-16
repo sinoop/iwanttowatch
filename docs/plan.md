@@ -294,6 +294,7 @@ Completed milestones (Phases 0–5d, 5f, 5g, 7, and completed Phase 6/Mobile v1 
 - [x] **Own key for Home Assistant:** **Settings → Integrations → Home Assistant** creates, replaces, or turns off a key (`POST`/`DELETE /api/v1/settings/home-assistant`) that only the Home Assistant endpoints accept; the MCP key no longer works there, and a child session acts as the child.
 - [x] **Auto-downloader is admin-only and more careful:** only admins see, change, or run it; it skips films already in Radarr but unmonitored, and treats unknown free space as too little when a floor is set.
 - [x] **Person dialog asks for match scores once:** `PersonDialog.tsx` no longer re-requests scores for films the server can't score.
+- [x] **Clash answers keep their tags:** answering a tag question in the model playground updates the rating's tags in the tag editor, so the next tag change no longer removes the answered tag.
 - [x] **Docs:** child profiles switch without a PIN, and the age limit is a Discover filter.
 
 ### After the Web App: mobile and multi-device roadmap

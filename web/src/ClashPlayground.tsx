@@ -1,4 +1,4 @@
-import type { components } from '@iwanttowatch/api-client'
+import type { components, TitleReaction } from '@iwanttowatch/api-client'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { api, errorMessage } from './api'
@@ -52,7 +52,13 @@ export function ClashPlayground({
       if (error) throw new Error(errorMessage(error))
       return data
     },
-    onSuccess: () => {
+    onSuccess: (data) => {
+      // A tag answer adds or removes the tag on the rating. The tag editor saves its whole
+      // list, so it must see the new one or its next save undoes the answer.
+      queryClient.setQueryData<TitleReaction>(['reaction', tmdbId], (old) =>
+        old && data ? { ...old, tags: data.tags } : old,
+      )
+      queryClient.invalidateQueries({ queryKey: ['ratings'] })
       queryClient.invalidateQueries({ queryKey: ['title', tmdbId] })
       queryClient.invalidateQueries({ queryKey: ['against-the-grain'] })
       queryClient.invalidateQueries({ queryKey: ['divergent-ratings'] })
