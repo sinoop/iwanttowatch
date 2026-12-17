@@ -206,11 +206,10 @@ def test_the_ai_reviews_the_feed_and_its_ratings_join_the_match(
     # Its addition joins with its reason, a seen film doesn't, and an invented one can't.
     assert by_id[402]["reasons"][0] == "AI pick, expects 9.5/10: A gentle Telugu remake."
     assert 201 not in by_id
-    # Its predictions count for half of each match, so the Malayalam Premam it expects
+    # Its predictions count for a quarter of each match, so the Malayalam Premam it expects
     # the user to rate 2/10 falls below the Telugu one it expects 9.5 for.
     assert by_id[401]["reasons"][0] == "AI, expects 2/10: About Premam."
     assert by_id[402]["match"] > by_id[401]["match"]
-    assert by_id[401]["match"] <= 50 <= by_id[402]["match"]
 
     # Feedback rescores the feed without asking the AI again, keeping its view.
     client.put("/api/v1/titles/302/feedback", json={"kind": "up"})

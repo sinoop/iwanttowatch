@@ -68,13 +68,12 @@ ERA_LIKED_HALF = 3
 # Share of a film's match taken from the configured LLM's predicted rating, on the
 # labels' reaction scale, when it gave one. The LLM reads what the user said they liked
 # or disliked about films, which the features here can't see. Chosen with
-# `iwanttowatch eval-llm` on two samples of 30 held-out ratings (2026-11-08, Gemini
-# Flash, then on a percentile scale): average Spearman 0.46 for the recommender alone,
-# 0.54 for the LLM alone, 0.50 at 0.25, 0.56 at 0.5, 0.57 at 0.75; 0.5 had the lowest
-# error and never fell far below the recommender, while 0.75 was the worst blend on one
-# sample. Rechecked on the reaction scale (2026-12-16, Flash-Lite, a synthetic
-# 112-film taste): 0.72 alone, 0.76 at 0.5, 0.74 at 0.75, with 0.5 lowest in error.
-AI_WEIGHT = 0.5
+# `iwanttowatch eval-llm` on nine samples of 30 held-out ratings from one real user's
+# 800-film history (2026-12-16, Gemini Flash-Lite). Average Spearman: 0.44 for the
+# recommender alone, 0.28 for the LLM alone, 0.45 at 0.25, 0.42 at 0.5, 0.37 at 0.75.
+# 0.25 also had the lowest error and fell least below the recommender on its worst
+# sample (by 0.09, against 0.15 at 0.5).
+AI_WEIGHT = 0.25
 # Family-positive signals for child profiles: keywords, genres, and parents'
 # "Great with family" tags.
 FAMILY_KEYWORDS = frozenset(

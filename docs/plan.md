@@ -24,7 +24,7 @@ flowchart LR
 
     ingest --> match --> cands --> score --> filter --> feed
     score -.->|top 40| llm
-    llm -.->|half of each match| score
+    llm -.->|a quarter of each match| score
     imdb -.->|quality prior| score
     filter -->|excluded| dropped
     feed -->|you react| feedback
@@ -38,7 +38,7 @@ flowchart LR
 - **Ingest:** Jellyfin webhooks plus a 30-minute reconcile poll record plays, favourites, and the library with no manual logging. IMDb and Letterboxd CSV imports add historical ratings, and in-app ratings add a reaction, up to three tags for what you liked or didn't, and an optional note.
 - **Match IDs:** every source resolves to one TMDb movie ID. Jellyfin carries provider IDs, IMDb rows map through TMDb `/find`, and Letterboxd rows match on title and year, with a review queue for ambiguous rows.
 - **Candidates:** unwatched Jellyfin films, TMDb Discover per subscribed service and region, TMDb recommendations of your top-rated films, and per-language discovery so Malayalam or Korean films aren't crowded out. Films the LLM added at the last build stay among them.
-- **Taste score:** a per-user model predicts where each film would land among your own ratings: nearest neighbours blended with a ridge model on cast, crew, keywords, language, and decade, plus a quality prior from IMDb (or TMDb) votes judged within each language. An optional birth year lowers films from before it. With an LLM configured, it then reviews the top 40 (playable ones first) without seeing their match: it predicts the rating you'd give each, from your taste summary and what you said about films, and may add up to 5 films of its own, which are matched to TMDb and scored the same way. Its predicted rating goes on the same reaction scale as your own ratings (3/10 at "didn't like", 8/10 at "liked", 9.5/10 at "loved", and ratings between them in between) and makes up half of the match, a weight checked against held-out ratings with `iwanttowatch eval-llm`. Match % is that predicted percentile.
+- **Taste score:** a per-user model predicts where each film would land among your own ratings: nearest neighbours blended with a ridge model on cast, crew, keywords, language, and decade, plus a quality prior from IMDb (or TMDb) votes judged within each language. An optional birth year lowers films from before it. With an LLM configured, it then reviews the top 40 (playable ones first) without seeing their match: it predicts the rating you'd give each, from your taste summary and what you said about films, and may add up to 5 films of its own, which are matched to TMDb and scored the same way. Its predicted rating goes on the same reaction scale as your own ratings (3/10 at "didn't like", 8/10 at "liked", 9.5/10 at "loved", and ratings between them in between) and makes up a quarter of the match, a weight checked against held-out ratings with `iwanttowatch eval-llm`. Match % is that predicted percentile.
 - **Filter:** drops anything watched or rated in any source, dismissed or snoozed, and anything not on the platforms picked with the chips: by default, anything neither on your Jellyfin server nor on a service you subscribe to (or a free one) in your region.
 - **Feed:** re-ranked for variety and shown as cards with match %, where to watch, IMDb rating, genre and mood tags, and a reason such as "Like Kumbalangi Nights, which you rated highly" or the AI's own reason.
 - **Feedback:** ratings and thumbs become training labels; dismissing or snoozing hides a film. The feed is rescored about 15 seconds after you stop.
@@ -302,7 +302,7 @@ Completed milestones (Phases 0–5d, 5f, 5g, 7, and completed Phase 6/Mobile v1 
 The "Fix next" findings from the v0.1.95 review. They change results, waste work, or break releases, but don't lose data.
 
 - [x] **AI predictions on the label scale:** `ai_labels` in `feed.py` puts the LLM's /10 on the reaction scale the user's own ratings use, instead of a percentile of their numeric ratings, which put a generous rater's expected 8/10 near 0.54 against their own "liked" at 0.70; `eval-llm` judges both models on that scale too (2026-12-16).
-- [ ] **Recheck `AI_WEIGHT` on real ratings:** run `iwanttowatch eval-llm <user>` on an instance with imported IMDb ratings; the recheck so far used a synthetic taste.
+- [x] **Recheck `AI_WEIGHT` on real ratings:** nine `eval-llm` samples on a real user's ratings put the AI alone well below the recommender (Spearman 0.28 against 0.44), and a 25% share ranked best (0.45) with the lowest error, so `AI_WEIGHT` drops from 0.5 to 0.25 (2026-12-16).
 - [ ] **One release per version in CI:** the `publish` job has no `concurrency` group and tags after pushing images, so merges close together publish one version twice with the tag and image on different commits (v0.1.92, v0.1.94). Add a concurrency group and create the tag before building.
 - [ ] **Sign release APKs with a real key:** the mobile and TV APKs are signed with the public React Native debug key, so anyone can build an "update" that installs over a user's copy. Sign with a keystore from repository secrets; users reinstall once.
 - [ ] **Attach APKs to the right release:** `tv-apk.yml` falls back to the latest release when its commit has no tag and overwrites that release's APK. The mobile APK is never attached, because releases created with `GITHUB_TOKEN` don't trigger `release: published`.
@@ -334,7 +334,7 @@ Detailed analysis and trade-offs are documented in [`docs/multi-device-architect
 | Embedding model RAM spikes on small NAS | Load only during jobs, batch size limits, configurable smaller model |
 | API terms (TMDb non-commercial, JustWatch attribution, IMDb datasets non-commercial) | Each user brings their own key; IMDb ratings are off until an admin turns them on; attribution built into the UI |
 | Gemini cost, quota, and privacy | Optional and off by default; minimal prompts with no personal identifiers; DB caching of results; Ollama or no LLM remain full alternatives |
-| LLM suggests films that don't exist or don't fit | Its at most 5 additions must match a TMDb film, are scored by the recommender like any other, and are dropped if seen or unavailable; its predicted ratings make up at most half of a match |
+| LLM suggests films that don't exist or don't fit | Its at most 5 additions must match a TMDb film, are scored by the recommender like any other, and are dropped if seen or unavailable; its predicted ratings make up at most a quarter of a match |
 | Gemini's free tier allows about 20 requests a day per model | One review per feed build; feeds rebuild once a day; failures keep the last review |
 | Radarr auto-download storage exhaustion | Strict weekly download budget, minimum vote floor, released-only filter, and manual/shortlist confirmation before autonomous triggers |
 
