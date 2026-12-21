@@ -134,6 +134,8 @@ class Title(Base):
     imdb_rating: Mapped[float | None]
     imdb_votes: Mapped[int | None]
     poster_path: Mapped[str | None]
+    # YouTube video key from TMDb videos; None = not fetched yet, "" = fetched with none found.
+    trailer_key: Mapped[str | None] = mapped_column(String(32))
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 

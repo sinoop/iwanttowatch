@@ -1249,3 +1249,79 @@ def test_feed_theatrical_includes_user_and_rated_languages(
 
     ml_only = client.get("/api/v1/feed?theatrical=true&language=ml").json()
     assert 991 in {item["tmdb_id"] for item in ml_only["items"]}
+
+
+def test_title_detail_trailer_url_selection_and_backfill(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    movie_with_videos: dict[str, object] = {
+        "title": "Trailer Film",
+        "original_title": "Trailer Film",
+        "lang": "ta",
+        "date": "2026-12-11",
+        "imdb": None,
+        "certs": {},
+        "videos": [
+            {
+                "site": "Vimeo",
+                "key": "vimeo123",
+                "type": "Trailer",
+                "official": True,
+                "published_at": "2026-11-01T00:00:00.000Z",
+            },
+            {
+                "site": "YouTube",
+                "key": "teaserKey1",
+                "type": "Teaser",
+                "official": True,
+                "published_at": "2026-11-02T00:00:00.000Z",
+            },
+            {
+                "site": "YouTube",
+                "key": "unofficialKey",
+                "type": "Trailer",
+                "official": False,
+                "published_at": "2026-11-05T00:00:00.000Z",
+            },
+            {
+                "site": "YouTube",
+                "key": "officialTrailer",
+                "type": "Trailer",
+                "official": True,
+                "published_at": "2026-11-03T00:00:00.000Z",
+            },
+        ],
+    }
+    movie_without_videos: dict[str, object] = {
+        "title": "No Trailer Film",
+        "original_title": "No Trailer Film",
+        "lang": "ta",
+        "date": "2026-12-11",
+        "imdb": None,
+        "certs": {},
+        "videos": [],
+    }
+    monkeypatch.setitem(test_imports.MOVIES, 994, movie_with_videos)
+    monkeypatch.setitem(test_imports.MOVIES, 995, movie_without_videos)
+
+    client.put("/api/v1/settings/tmdb", json={"api_key": KEY})
+
+    detail = client.get("/api/v1/titles/994").json()
+    assert detail["trailer_url"] == "https://www.youtube.com/watch?v=officialTrailer"
+
+    no_trailer = client.get("/api/v1/titles/995").json()
+    assert no_trailer["trailer_url"] is None
+
+    # Simulate a legacy cached Title with trailer_key=None and verify backfill populates it.
+    with Session(client.app.state.engine) as session:  # type: ignore[attr-defined]
+        stored = session.get(Title, 994)
+        assert stored is not None
+        stored.trailer_key = None
+        session.commit()
+
+    refreshed = client.get("/api/v1/titles/994").json()
+    assert refreshed["trailer_url"] == "https://www.youtube.com/watch?v=officialTrailer"
+    with Session(client.app.state.engine) as session:  # type: ignore[attr-defined]
+        stored_995 = session.get(Title, 995)
+        assert stored_995 is not None
+        assert stored_995.trailer_key == ""

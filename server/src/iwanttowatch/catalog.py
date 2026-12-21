@@ -20,7 +20,7 @@ from iwanttowatch.tmdb import TmdbClient, TmdbError, TmdbNotFound
 
 TITLE_REFRESH_AFTER = timedelta(days=30)
 LOOKUP_CACHE = timedelta(days=30)
-DETAIL_APPENDS = "credits,keywords,translations,alternative_titles,release_dates"
+DETAIL_APPENDS = "credits,keywords,translations,alternative_titles,release_dates,videos"
 PARALLEL_REQUESTS = 8
 
 
@@ -138,7 +138,39 @@ def _title_fields(d: dict[str, Any]) -> dict[str, Any]:
         "vote_count": d.get("vote_count"),
         "popularity": d.get("popularity"),
         "poster_path": d.get("poster_path"),
+        "trailer_key": _trailer_key(d.get("videos")),
     }
+
+
+def _trailer_key(videos: dict[str, Any] | None) -> str:
+    """Pick the best YouTube trailer (or teaser) key from TMDb's videos payload."""
+    results = (videos or {}).get("results") or []
+    candidates = [
+        v
+        for v in results
+        if isinstance(v, dict)
+        and (v.get("site") or "").lower() == "youtube"
+        and isinstance(v.get("key"), str)
+        and v["key"].strip()
+        and v.get("type") in ("Trailer", "Teaser")
+    ]
+    if not candidates:
+        return ""
+    best = max(
+        candidates,
+        key=lambda v: (
+            v.get("type") == "Trailer",
+            bool(v.get("official")),
+            str(v.get("published_at") or ""),
+        ),
+    )
+    return str(best["key"]).strip()
+
+
+def trailer_url_for(title: Title) -> str | None:
+    """Direct YouTube watch URL for the film's trailer, if TMDb had one."""
+    key = (title.trailer_key or "").strip()
+    return f"https://www.youtube.com/watch?v={key}" if key else None
 
 
 def _certifications(results: list[dict[str, Any]]) -> dict[str, str]:
@@ -175,32 +207,39 @@ def _people(credits: list[dict[str, Any]], limit: int | None = None) -> list[dic
     return list(seen.values())[:limit]
 
 
-def backfill_person_profiles(session: Session, tmdb: TmdbClient, title: Title) -> None:
-    """Populate missing profile_path keys on cached director/cast/writer entries once from TMDb."""
+def backfill_title_metadata(session: Session, tmdb: TmdbClient, title: Title) -> None:
+    """Populate missing profile_path keys and trailer_key on cached Title rows once from TMDb."""
     people_lists = (title.directors, title.cast[:8])
-    if not any("profile_path" not in p for lst in people_lists for p in lst if isinstance(p, dict)):
+    needs_profiles = any(
+        "profile_path" not in p for lst in people_lists for p in lst if isinstance(p, dict)
+    )
+    needs_trailer = title.trailer_key is None
+    if not needs_profiles and not needs_trailer:
         return
     try:
         details = _details(tmdb, title.tmdb_id)
     except TmdbError:
         return
-    credits = details.get("credits") or {}
-    by_id: dict[int, str | None] = {}
-    for entry in (*(credits.get("crew") or []), *(credits.get("cast") or [])):
-        if isinstance(entry, dict) and entry.get("id") is not None:
-            by_id.setdefault(int(entry["id"]), entry.get("profile_path") or None)
+    if needs_profiles:
+        credits = details.get("credits") or {}
+        by_id: dict[int, str | None] = {}
+        for entry in (*(credits.get("crew") or []), *(credits.get("cast") or [])):
+            if isinstance(entry, dict) and entry.get("id") is not None:
+                by_id.setdefault(int(entry["id"]), entry.get("profile_path") or None)
 
-    def with_profiles(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        return [
-            {**p, "profile_path": by_id.get(int(p["id"]), p.get("profile_path"))}
-            if isinstance(p, dict) and p.get("id") is not None
-            else p
-            for p in entries
-        ]
+        def with_profiles(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+            return [
+                {**p, "profile_path": by_id.get(int(p["id"]), p.get("profile_path"))}
+                if isinstance(p, dict) and p.get("id") is not None
+                else p
+                for p in entries
+            ]
 
-    title.directors = with_profiles(title.directors)
-    title.cast = with_profiles(title.cast)
-    title.writers = with_profiles(title.writers)
+        title.directors = with_profiles(title.directors)
+        title.cast = with_profiles(title.cast)
+        title.writers = with_profiles(title.writers)
+    if needs_trailer:
+        title.trailer_key = _trailer_key(details.get("videos"))
     session.commit()
 
 

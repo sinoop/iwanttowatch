@@ -4837,6 +4837,8 @@ export interface components {
             availability: components["schemas"]["TitleAvailability"];
             /** Jellyfin Url */
             jellyfin_url: string | null;
+            /** Trailer Url */
+            trailer_url?: string | null;
             imdb: components["schemas"]["ImdbScore"] | null;
             /** Themes Note */
             themes_note?: string | null;

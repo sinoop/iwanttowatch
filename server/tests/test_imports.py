@@ -168,6 +168,7 @@ def _details(tmdb_id: int) -> dict[str, Any]:
                 for country, cert in m.get("certs", {}).items()
             ]
         },
+        "videos": {"results": m.get("videos", [])},
     }
 
 

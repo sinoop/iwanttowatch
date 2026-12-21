@@ -60,6 +60,10 @@ const AMBER_400 = '#fbbf24'
 const ROSE_300 = '#fda4af'
 const ROSE_400 = '#fb7185'
 const SKY_200 = '#bae6fd'
+const RED_400 = '#f87171'
+
+const YOUTUBE_PATH =
+  'M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.5 12 3.5 12 3.5s-7.5 0-9.4.6A3 3 0 0 0 .5 6.2 31.4 31.4 0 0 0 0 12a31.4 31.4 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.6 9.4.6 9.4.6s7.5 0 9.4-.6a3 3 0 0 0 2.1-2.1A31.4 31.4 0 0 0 24 12a31.4 31.4 0 0 0-.5-5.8ZM9.6 15.6V8.4l6.3 3.6-6.3 3.6Z'
 
 const CLOSE_PATH =
   'M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z'
@@ -256,6 +260,17 @@ function CloseDialogButton({ onPress }: { onPress: () => void }) {
       <Icon d={CLOSE_PATH} viewBox="0 0 20 20" size={16} fill="rgba(255,255,255,0.5)" />
     </Tap>
   )
+}
+
+function trailerHref(film: TitleDetail): { url: string; direct: boolean } {
+  if (film.trailer_url) {
+    return { url: film.trailer_url, direct: true }
+  }
+  const query = [film.title, film.year, 'trailer'].filter(Boolean).join(' ')
+  return {
+    url: `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`,
+    direct: false,
+  }
 }
 
 function StreamingDock({
@@ -485,6 +500,7 @@ function Details({
 }) {
   const queryClient = useQueryClient()
   const wide = useWindowDimensions().width >= 640
+  const { openUrl } = usePlatform()
   const me = queryClient.getQueryData<Me>(['me'])
   const children = useChildren(!me?.is_child)
   const settings = useServerSettings()
@@ -623,6 +639,7 @@ function Details({
     shortlistOverride.data !== null && shortlistOverride.data !== undefined
       ? { ...baseFilm, shortlisted: shortlistOverride.data }
       : baseFilm
+  const trailer = trailerHref(film)
   const watchOptionCount =
     (film.availability.on_jellyfin ? 1 : 0) +
     new Set(film.availability.offers.map((offer) => offer.provider_id)).size
@@ -746,9 +763,25 @@ function Details({
               <Poster path={film.poster_path} title={film.title} />
             </View>
             <View style={tw`min-w-0 flex-1`}>
-              <T accessibilityRole="header" numberOfLines={2} style={tw`text-base font-bold leading-tight text-white sm:text-xl`}>
-                {film.title}
-              </T>
+              <View style={tw`flex-row flex-wrap items-center gap-2`}>
+                <T accessibilityRole="header" numberOfLines={2} style={tw`shrink text-base font-bold leading-tight text-white sm:text-xl`}>
+                  {film.title}
+                </T>
+                <Tap
+                  onPress={() => void openUrl(trailer.url)}
+                  accessibilityRole="link"
+                  accessibilityLabel={
+                    trailer.direct
+                      ? `Watch ${film.title} trailer on YouTube`
+                      : `Search ${film.title} trailer on YouTube`
+                  }
+                  style={tw`shrink-0 flex-row items-center gap-1 rounded-full border border-red-500/35 bg-red-500/15 px-2.5 py-0.5`}
+                  activeStyle={tw`bg-red-500/25`}
+                >
+                  <Icon d={YOUTUBE_PATH} viewBox="0 0 24 24" size={14} fill={RED_400} />
+                  <T style={tw`text-xs font-medium text-red-200`}>Trailer</T>
+                </Tap>
+              </View>
               <T style={tw`mt-1 text-xs text-white/55 sm:text-sm`}>{facts(film).join(' · ')}</T>
               {(film.match !== null || film.imdb || film.directors.length > 0) && (
                 <View style={tw`mt-2.5 flex-row flex-wrap items-center gap-2`}>
@@ -2126,6 +2159,7 @@ export function DeclutterMarkButton({
 }) {
   const queryClient = useQueryClient()
   const wide = useWindowDimensions().width >= 640
+  const { openUrl } = usePlatform()
   const me = queryClient.getQueryData<Me>(['me'])
   const canMark = Boolean(me && !me.is_child)
   const markedIds = useDeclutterMarked(canMark)

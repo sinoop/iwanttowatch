@@ -13715,6 +13715,17 @@
             ],
             "title": "Jellyfin Url"
           },
+          "trailer_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trailer Url"
+          },
           "imdb": {
             "anyOf": [
               {

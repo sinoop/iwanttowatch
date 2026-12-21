@@ -129,6 +129,25 @@ export default function TitleDialog({ tmdbId, onClose }: { tmdbId: number | null
   )
 }
 
+function trailerHref(film: TitleDetail): { url: string; direct: boolean } {
+  if (film.trailer_url) {
+    return { url: film.trailer_url, direct: true }
+  }
+  const query = [film.title, film.year, 'trailer'].filter(Boolean).join(' ')
+  return {
+    url: `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`,
+    direct: false,
+  }
+}
+
+function YouTubeIcon({ className = 'size-4' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+      <path d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.5 12 3.5 12 3.5s-7.5 0-9.4.6A3 3 0 0 0 .5 6.2 31.4 31.4 0 0 0 0 12a31.4 31.4 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.6 9.4.6 9.4.6s7.5 0 9.4-.6a3 3 0 0 0 2.1-2.1A31.4 31.4 0 0 0 24 12a31.4 31.4 0 0 0-.5-5.8ZM9.6 15.6V8.4l6.3 3.6-6.3 3.6Z" />
+    </svg>
+  )
+}
+
 function StreamingDock({
   film,
   onNavigateToWhereToWatch,
@@ -548,6 +567,7 @@ function Details({
     shortlistOverride.data !== null && shortlistOverride.data !== undefined
       ? { ...baseFilm, shortlisted: shortlistOverride.data }
       : baseFilm
+  const trailer = trailerHref(film)
   const watchOptionCount =
     (film.availability.on_jellyfin ? 1 : 0) +
     new Set(film.availability.offers.map((offer) => offer.provider_id)).size
@@ -637,9 +657,26 @@ function Details({
               <Poster path={film.poster_path} title={film.title} />
             </div>
             <div className="min-w-0">
-              <h2 className="line-clamp-2 text-base font-bold leading-tight text-white sm:text-xl">
-                {film.title}
-              </h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="line-clamp-2 text-base font-bold leading-tight text-white sm:text-xl">
+                  {film.title}
+                </h2>
+                <a
+                  href={trailer.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  title={trailer.direct ? 'Watch trailer on YouTube' : 'Search trailer on YouTube'}
+                  aria-label={
+                    trailer.direct
+                      ? `Watch ${film.title} trailer on YouTube`
+                      : `Search ${film.title} trailer on YouTube`
+                  }
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-red-500/35 bg-red-500/15 px-2.5 py-0.5 text-xs font-medium text-red-200 transition-colors hover:bg-red-500/25 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+                >
+                  <YouTubeIcon className="size-3.5 text-red-400" />
+                  <span>Trailer</span>
+                </a>
+              </div>
               <p className="mt-1 text-xs text-white/55 sm:text-sm">
                 {facts(film).join(' · ')}
               </p>

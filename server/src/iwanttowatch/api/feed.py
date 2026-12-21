@@ -29,7 +29,7 @@ from iwanttowatch.api.streaming import (
     title_availability,
 )
 from iwanttowatch.availability import availability
-from iwanttowatch.catalog import backfill_person_profiles, ensure_titles
+from iwanttowatch.catalog import backfill_title_metadata, ensure_titles, trailer_url_for
 from iwanttowatch.children import (
     allowed_certificates,
     allowed_for,
@@ -698,6 +698,8 @@ class TitleDetail(BaseModel):
     availability: TitleAvailability
     # Opens the film in the Jellyfin web app, when it's in the user's libraries.
     jellyfin_url: str | None
+    # Direct YouTube watch URL for the film's trailer when TMDb has one.
+    trailer_url: str | None = None
     imdb: ImdbScore | None
     # Optional AI-written note on the film's themes and values for parents.
     themes_note: str | None = None
@@ -822,6 +824,7 @@ def _title_detail(
             title.tmdb_id, offers, item_id is not None, user.subscriptions, with_others=True
         ),
         jellyfin_url=f"{jellyfin}/web/#/details?id={item_id}" if jellyfin and item_id else None,
+        trailer_url=trailer_url_for(title),
         imdb=imdb_score(title),
         themes_note=title.themes_note,
         family_watchability=family_watchability_out(title.family_watchability),
@@ -885,7 +888,7 @@ def read_title(
     title = load_title_and_availability(
         session, request, tmdb, tmdb_id, user.region, timings=timings
     )
-    backfill_person_profiles(session, tmdb, title)
+    backfill_title_metadata(session, tmdb, title)
     if user.is_child:
         ensure_themes_note_quietly(session, title, user.id)
     detail = _title_detail(
