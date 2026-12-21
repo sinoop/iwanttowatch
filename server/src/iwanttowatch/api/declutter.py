@@ -3,8 +3,9 @@
 from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
-from iwanttowatch.api.deps import AdminUser, CurrentUser, DbSession, Tmdb
+from iwanttowatch.api.deps import AdminUser, AdultUser, CurrentUser, DbSession, Tmdb
 from iwanttowatch.declutter import (
+    clear_marks,
     delete_declutter_candidates,
     get_marked_tmdb_ids,
     inspect_declutter_candidates,
@@ -43,6 +44,7 @@ class DeclutterCandidateItem(BaseModel):
     streaming_offers: list[str]
     is_ignored: bool
     is_marked: bool = False
+    marked_by: list[str] = Field(default_factory=list)
 
 
 class DeclutterInspection(BaseModel):
@@ -84,6 +86,8 @@ class DeclutterIgnoreResponse(BaseModel):
 class DeclutterMarkRequest(BaseModel):
     tmdb_id: int
     marked: bool = True
+    # Admin only: unmarking removes every household member's mark.
+    for_everyone: bool = False
 
 
 class DeclutterMarked(BaseModel):
@@ -148,17 +152,24 @@ def ignore_candidate(
 
 
 @router.get("/marked", response_model=DeclutterMarked)
-def read_marked(_admin: AdminUser, session: DbSession) -> DeclutterMarked:
-    """Films marked for deletion in the next declutter."""
-    return DeclutterMarked(tmdb_ids=sorted(get_marked_tmdb_ids(session)))
+def read_marked(user: AdultUser, session: DbSession) -> DeclutterMarked:
+    """Films you marked for deletion, for an admin to review in Declutter."""
+    return DeclutterMarked(tmdb_ids=sorted(get_marked_tmdb_ids(session, user.id)))
 
 
 @router.post("/mark", response_model=DeclutterMarked)
 def mark_candidate(
     body: DeclutterMarkRequest,
-    _admin: AdminUser,
+    user: AdultUser,
     session: DbSession,
 ) -> DeclutterMarked:
-    """Mark or unmark a film for deletion so it can be removed with the others in Declutter."""
-    set_marked_tmdb_id(session, body.tmdb_id, marked=body.marked)
-    return DeclutterMarked(tmdb_ids=sorted(get_marked_tmdb_ids(session)))
+    """Mark or unmark a film for deletion; an admin reviews marked films in Declutter."""
+    if body.for_everyone:
+        if not user.is_admin:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Only admins can clear others' marks")
+        if body.marked:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "for_everyone only unmarks")
+        clear_marks(session, body.tmdb_id)
+    else:
+        set_marked_tmdb_id(session, user.id, body.tmdb_id, marked=body.marked)
+    return DeclutterMarked(tmdb_ids=sorted(get_marked_tmdb_ids(session, user.id)))

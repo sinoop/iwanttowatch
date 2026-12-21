@@ -1905,7 +1905,7 @@ export interface paths {
         };
         /**
          * Read Marked
-         * @description Films marked for deletion in the next declutter.
+         * @description Films you marked for deletion, for an admin to review in Declutter.
          */
         get: operations["read_marked_api_v1_library_declutter_marked_get"];
         put?: never;
@@ -1927,7 +1927,7 @@ export interface paths {
         put?: never;
         /**
          * Mark Candidate
-         * @description Mark or unmark a film for deletion so it can be removed with the others in Declutter.
+         * @description Mark or unmark a film for deletion; an admin reviews marked films in Declutter.
          */
         post: operations["mark_candidate_api_v1_library_declutter_mark_post"];
         delete?: never;
@@ -2743,6 +2743,8 @@ export interface components {
              * @default false
              */
             is_marked: boolean;
+            /** Marked By */
+            marked_by?: string[];
         };
         /** DeclutterDeleteRequest */
         DeclutterDeleteRequest: {
@@ -2824,6 +2826,11 @@ export interface components {
              * @default true
              */
             marked: boolean;
+            /**
+             * For Everyone
+             * @default false
+             */
+            for_everyone: boolean;
         };
         /** DeclutterMarked */
         DeclutterMarked: {
@@ -4425,6 +4432,11 @@ export interface components {
              * @default 0
              */
             has_notes_count: number;
+            /**
+             * Marked Count
+             * @default 0
+             */
+            marked_count: number;
         };
         /** ReactionUpdate */
         ReactionUpdate: {
@@ -5842,6 +5854,7 @@ export interface operations {
                 watch_on?: string | null;
                 has_note?: boolean | null;
                 favorite?: boolean | null;
+                marked?: boolean | null;
                 sort?: string;
             };
             header?: never;

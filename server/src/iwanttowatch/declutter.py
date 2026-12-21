@@ -9,8 +9,9 @@ safe deletion based on:
 5. Unplayable in Jellyfin: present in Radarr with non-zero disk occupied, but missing from
    Jellyfin library.
 
-Films an admin marks for deletion from a title's pop-up or My Taste always appear, in a
-"marked" category, so they can be removed together.
+Films any household member marks for deletion from a title's pop-up or My Taste always
+appear, in a "marked" category with who marked them, so an admin can review and remove them
+together.
 
 Includes Household Protection Guardrails to avoid pruning films shortlisted, favorited,
 or highly matched for other household members.
@@ -23,7 +24,7 @@ from collections import defaultdict
 from datetime import date
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from iwanttowatch.availability import availability, watchable
@@ -40,6 +41,7 @@ from iwanttowatch.jellyfin import (
 )
 from iwanttowatch.models import (
     ConnectorStatus,
+    DeclutterMark,
     Feedback,
     GroupShortlistItem,
     LibraryItem,
@@ -56,7 +58,6 @@ from iwanttowatch.radarr import RadarrError, client_from_settings
 log = logging.getLogger(__name__)
 
 DECLUTTER_IGNORED_SETTING = "declutter_ignored_tmdb_ids"
-DECLUTTER_MARKED_SETTING = "declutter_marked_tmdb_ids"
 DECLUTTER_CATEGORIES = (
     "marked",
     "low_quality",
@@ -186,24 +187,44 @@ def get_ignored_tmdb_ids(session: Session) -> set[int]:
     return _get_id_set(session, DECLUTTER_IGNORED_SETTING)
 
 
-def get_marked_tmdb_ids(session: Session) -> set[int]:
-    """TMDb IDs the admin marked for deletion."""
-    return _get_id_set(session, DECLUTTER_MARKED_SETTING)
+def get_marked_tmdb_ids(session: Session, user_id: int) -> set[int]:
+    """TMDb IDs this user marked for deletion."""
+    return set(
+        session.scalars(select(DeclutterMark.tmdb_id).where(DeclutterMark.user_id == user_id))
+    )
+
+
+def _clear_marks(session: Session, tmdb_id: int) -> None:
+    session.execute(delete(DeclutterMark).where(DeclutterMark.tmdb_id == tmdb_id))
 
 
 def set_ignored_tmdb_id(session: Session, tmdb_id: int, ignored: bool = True) -> None:
-    """Add or remove a TMDb ID from the declutter ignore list; keeping a film unmarks it."""
+    """Add or remove a TMDb ID from the declutter ignore list; keeping a film clears its marks."""
     _set_id(session, DECLUTTER_IGNORED_SETTING, tmdb_id, ignored)
     if ignored:
-        _set_id(session, DECLUTTER_MARKED_SETTING, tmdb_id, False)
+        _clear_marks(session, tmdb_id)
     session.commit()
 
 
-def set_marked_tmdb_id(session: Session, tmdb_id: int, marked: bool = True) -> None:
-    """Add or remove a TMDb ID from the marked-for-deletion list; marking un-whitelists it."""
-    _set_id(session, DECLUTTER_MARKED_SETTING, tmdb_id, marked)
+def set_marked_tmdb_id(session: Session, user_id: int, tmdb_id: int, marked: bool = True) -> None:
+    """Add or remove this user's mark on a film; a new mark takes it off the whitelist so an
+    admin sees the request."""
     if marked:
+        if session.get(DeclutterMark, (user_id, tmdb_id)) is None:
+            session.add(DeclutterMark(user_id=user_id, tmdb_id=tmdb_id))
         _set_id(session, DECLUTTER_IGNORED_SETTING, tmdb_id, False)
+    else:
+        session.execute(
+            delete(DeclutterMark).where(
+                DeclutterMark.user_id == user_id, DeclutterMark.tmdb_id == tmdb_id
+            )
+        )
+    session.commit()
+
+
+def clear_marks(session: Session, tmdb_id: int) -> None:
+    """Remove every household member's mark on a film, as when an admin turns the request down."""
+    _clear_marks(session, tmdb_id)
     session.commit()
 
 
@@ -312,7 +333,9 @@ def inspect_declutter_candidates(
             all_candidate_ids.add(tmdb_id)
 
     ignored_ids = get_ignored_tmdb_ids(session)
-    marked_ids = get_marked_tmdb_ids(session)
+    marked_by: dict[int, list[int]] = defaultdict(list)
+    for mark in session.scalars(select(DeclutterMark).order_by(DeclutterMark.marked_at)):
+        marked_by[mark.tmdb_id].append(mark.user_id)
     ignored_candidates = all_candidate_ids & ignored_ids
 
     def _size_of(tid: int) -> int:
@@ -591,10 +614,13 @@ def inspect_declutter_candidates(
         matching_categories: list[str] = []
         all_reasons: list[str] = []
 
-        is_marked = tmdb_id in marked_ids
+        marked_names = [
+            user_map[uid].display_name for uid in marked_by.get(tmdb_id, []) if uid in user_map
+        ]
+        is_marked = bool(marked_names)
         if is_marked:
             matching_categories.append("marked")
-            all_reasons.append("Marked for deletion")
+            all_reasons.append(f"Marked for deletion by {', '.join(marked_names)}")
         if unplayable:
             matching_categories.append("unplayable")
             all_reasons.extend(unplayable_reasons)
@@ -718,6 +744,7 @@ def inspect_declutter_candidates(
                 "streaming_offers": streaming_offers,
                 "is_ignored": is_ignored,
                 "is_marked": is_marked,
+                "marked_by": marked_names,
             }
         )
 
@@ -792,7 +819,7 @@ def delete_declutter_candidates(
             )
             deleted_count += 1
             freed_bytes += size
-            _set_id(session, DECLUTTER_MARKED_SETTING, tmdb_id, False)
+            _clear_marks(session, tmdb_id)
         except RadarrError as err:
             failed_count += 1
             errors.append(f"Failed deleting TMDb {tmdb_id}: {err}")

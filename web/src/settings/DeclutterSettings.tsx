@@ -412,7 +412,7 @@ export function DeclutterSettings() {
                 variant="ghost"
                 onClick={() => setSelectedIds(markedIds)}
                 className="px-3 py-1.5 text-xs text-red-300 hover:bg-red-500/15 hover:text-red-100"
-                title="Select every film marked for deletion from My Taste or a film's pop-up"
+                title="Select every film household members marked for deletion from My Taste or a film's pop-up"
               >
                 Select marked ({markedIds.length})
               </Button>
@@ -450,7 +450,7 @@ export function DeclutterSettings() {
             {whitelistFilter === 'only'
               ? 'No whitelisted movies found. Movies you choose to "Keep / Whitelist" will be preserved here and excluded from deletion suggestions.'
               : selectedCategories.length === 1 && selectedCategories[0] === 'marked'
-                ? 'No films are marked for deletion. Use "Delete later" in a film\'s pop-up or the trash button on My Taste to mark films you want removed together.'
+                ? 'No films are marked for deletion. Anyone in the household can mark films with "Delete later" in a film\'s pop-up or the trash button on My Taste, and they show up here for you to review.'
                 : selectedCategories.length > 1
                 ? `No movies match the combined filter (${selectedCategories.map((c) => CATEGORY_OPTIONS.find((o) => o.id === c)?.label ?? c).join(categoriesMode === 'all' ? ' + ' : ' or ')}).`
                 : selectedCategories.length === 1 && selectedCategories[0] === 'low_quality'
@@ -603,7 +603,10 @@ export function DeclutterSettings() {
                         <button
                           type="button"
                           disabled={markMutation.isPending}
-                          onClick={() => markMutation.mutate({ tmdbId: item.tmdb_id, marked: false })}
+                          onClick={() =>
+                            markMutation.mutate({ tmdbId: item.tmdb_id, marked: false, forEveryone: true })
+                          }
+                          title={`Turn down the request from ${item.marked_by?.join(', ')}`}
                           className="text-white/50 underline-offset-2 hover:text-white hover:underline transition-colors"
                         >
                           Unmark

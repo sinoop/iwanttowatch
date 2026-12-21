@@ -15,6 +15,7 @@ from iwanttowatch.feed import clear_user_rated_matches_cache, user_rated_matches
 from iwanttowatch.llm import LlmError, llm_order, provider_from_settings
 from iwanttowatch.models import (
     Availability,
+    DeclutterMark,
     LibraryItem,
     OutlierReview,
     Persona,
@@ -71,6 +72,7 @@ class RatingsPage(BaseModel):
     reactions: dict[str, int] = {}
     top_people: list[str] = []
     has_notes_count: int = 0
+    marked_count: int = 0
 
 
 @router.get("/ratings")
@@ -91,6 +93,7 @@ def list_ratings(
     watch_on: str | None = None,
     has_note: bool | None = None,
     favorite: bool | None = None,
+    marked: bool | None = None,
     sort: str = "newest",
 ) -> RatingsPage:
     """The user's ratings with rich filtering and sorting."""
@@ -107,8 +110,11 @@ def list_ratings(
             effective.c.reaction,
             effective.c.tags,
             effective.c.note,
+            effective.c.tmdb_id,
         ).join(Title, Title.tmdb_id == effective.c.tmdb_id)
     ).all()
+    my_marks = select(DeclutterMark.tmdb_id).where(DeclutterMark.user_id == user.id)
+    marked_ids = set(session.scalars(my_marks))
 
     total_unfiltered = len(all_rated)
     lang_counter: Counter[str] = Counter()
@@ -118,8 +124,11 @@ def list_ratings(
     reaction_counter: Counter[str] = Counter()
     people_counter: Counter[str] = Counter()
     has_notes_count = 0
+    marked_count = 0
 
     for row in all_rated:
+        if row.tmdb_id in marked_ids:
+            marked_count += 1
         if row.original_language:
             lang_counter[row.original_language] += 1
         if row.genres:
@@ -186,6 +195,8 @@ def list_ratings(
         stmt = stmt.where(effective.c.note.is_not(None), effective.c.note != "")
     if favorite:
         stmt = stmt.where(effective.c.favorite.is_(True))
+    if marked:
+        stmt = stmt.where(Title.tmdb_id.in_(my_marks))
 
     if watch_on == "jellyfin":
         owners = library_owners(session, user)
@@ -264,6 +275,7 @@ def list_ratings(
         reactions=dict(reaction_counter),
         top_people=top_people,
         has_notes_count=has_notes_count,
+        marked_count=marked_count,
     )
 
 

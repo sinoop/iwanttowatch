@@ -11,6 +11,7 @@ import OutlierReviewDialog from './OutlierReviewDialog'
 import { FilmSearch } from './Search'
 import { WatchBadges } from './Streaming'
 import TitleDialog, { DeclutterMarkButton, MatchBadge } from './TitleDialog'
+import { TrashIcon } from './settings/SettingsLayout'
 import { segmentedBadgeClass, segmentedTabClass } from './tabs'
 import { Button, ErrorText, Poster, SegmentedCapsule } from './ui'
 import { YearFilter } from './YearFilter'
@@ -95,6 +96,7 @@ function Ratings({
   const [debouncedPerson, setDebouncedPerson] = useState('')
   const [watchOnFilter, setWatchOnFilter] = useState<string | null>(null)
   const [hasNoteFilter, setHasNoteFilter] = useState(false)
+  const [markedFilter, setMarkedFilter] = useState(false)
   const [sortOrder, setSortOrder] = useState<string>('newest')
 
   useEffect(() => {
@@ -119,6 +121,7 @@ function Ratings({
       personFilter.trim() ||
       watchOnFilter ||
       hasNoteFilter ||
+      markedFilter ||
       sortOrder !== 'newest',
   )
 
@@ -136,6 +139,7 @@ function Ratings({
     setDebouncedPerson('')
     setWatchOnFilter(null)
     setHasNoteFilter(false)
+    setMarkedFilter(false)
     setSortOrder('newest')
   }
 
@@ -160,6 +164,7 @@ function Ratings({
       debouncedPerson,
       watchOnFilter,
       hasNoteFilter,
+      markedFilter,
       sortOrder,
     ],
     initialPageParam: 0,
@@ -181,6 +186,7 @@ function Ratings({
               person: debouncedPerson.trim() || undefined,
               watch_on: watchOnFilter || undefined,
               has_note: hasNoteFilter || undefined,
+              marked: markedFilter || undefined,
               sort: sortOrder,
             },
           },
@@ -196,6 +202,7 @@ function Ratings({
         reactions: {},
         top_people: [],
         has_notes_count: 0,
+        marked_count: 0,
       },
     getNextPageParam: (last, pages) => {
       const loaded = pages.reduce((sum, page) => sum + page.items.length, 0)
@@ -411,6 +418,26 @@ function Ratings({
                       <span>📝 With notes</span>
                       <span className={hasNoteFilter ? 'text-amber-200' : 'text-white/40'}>
                         {first.has_notes_count}
+                      </span>
+                    </button>
+                  )}
+
+                  {(first.marked_count > 0 || markedFilter) && (
+                    <button
+                      type="button"
+                      aria-pressed={markedFilter}
+                      onClick={() => setMarkedFilter(!markedFilter)}
+                      title="Films you marked for deletion from the server"
+                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                        markedFilter
+                          ? 'border border-rose-500/50 bg-rose-500/20 text-rose-300'
+                          : 'bg-white/5 text-white/70 hover:bg-white/10 hover:text-white'
+                      }`}
+                    >
+                      <TrashIcon className="size-3.5" />
+                      <span>Marked for deletion</span>
+                      <span className={markedFilter ? 'text-rose-200' : 'text-white/40'}>
+                        {first.marked_count}
                       </span>
                     </button>
                   )}

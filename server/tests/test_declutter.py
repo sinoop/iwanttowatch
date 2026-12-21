@@ -1,6 +1,7 @@
 """Tests for Declutter Assistant: inspection, household protection, whitelisting, and deletion."""
 
 from datetime import date, timedelta
+from typing import Any
 
 import pytest
 import respx
@@ -12,6 +13,7 @@ from test_jellyfin import API_KEY as JELLYFIN_API_KEY
 from test_jellyfin import JELLYFIN, FakeJellyfin
 from test_radarr import API_KEY, RADARR, FakeRadarr
 
+from iwanttowatch.api.auth import hasher
 from iwanttowatch.models import (
     Availability,
     LibraryItem,
@@ -922,7 +924,7 @@ def test_declutter_low_interest_candidates(client: TestClient, fake_radarr: Fake
 
 def test_declutter_marked_for_deletion(client: TestClient, fake_radarr: FakeRadarr) -> None:
     _setup_radarr(client)
-    # Nothing but the mark makes these candidates: no ratings, feedback, or recommendations.
+    # Nothing but marks makes these candidates: no ratings, feedback, or recommendations.
     for tmdb_id, movie_id in ((301, 30), (302, 31)):
         fake_radarr.movies[tmdb_id] = {
             "id": movie_id,
@@ -933,27 +935,63 @@ def test_declutter_marked_for_deletion(client: TestClient, fake_radarr: FakeRada
             "sizeOnDisk": 2_000_000_000,
         }
     assert client.get("/api/v1/library/declutter").json()["items"] == []
+    engine = client.app.state.engine  # type: ignore[attr-defined]
+    with Session(engine) as session:
+        session.add(User(id=2, username="anu", display_name="Anu", region="IN",
+                         password_hash=hasher.hash("password1")))  # fmt: skip
+        session.commit()
 
-    marked = client.post("/api/v1/library/declutter/mark", json={"tmdb_id": 301})
-    assert marked.json() == {"tmdb_ids": [301]}
-    client.post("/api/v1/library/declutter/mark", json={"tmdb_id": 302})
-    assert client.get("/api/v1/library/declutter/marked").json() == {"tmdb_ids": [301, 302]}
+    def login(username: str) -> None:
+        client.post("/api/v1/auth/login", json={"username": username, "password": "password1"})
 
+    def mark(tmdb_id: int, marked: bool = True, **extra: bool) -> Any:
+        body = {"tmdb_id": tmdb_id, "marked": marked, **extra}
+        return client.post("/api/v1/library/declutter/mark", json=body)
+
+    def marked_by() -> dict[int, list[str]]:
+        items = client.get("/api/v1/library/declutter?category=marked").json()["items"]
+        return {i["tmdb_id"]: i["marked_by"] for i in items}
+
+    # A household member marks films for an admin to review, and finds them on My Taste.
+    login("anu")
+    client.put("/api/v1/titles/301/reaction", json={"reaction": "disliked"})
+    client.put("/api/v1/titles/201/reaction", json={"reaction": "liked"})
+    assert mark(301).json() == {"tmdb_ids": [301]}
+    assert mark(302).json() == {"tmdb_ids": [301, 302]}
+    ratings = client.get("/api/v1/ratings?marked=true").json()
+    assert [r["tmdb_id"] for r in ratings["items"]] == [301]
+    assert ratings["marked_count"] == 1
+    assert mark(301, False, for_everyone=True).status_code == 403
+
+    # The admin sees who marked each film; their own marks are theirs alone.
+    login("riya")
+    assert client.get("/api/v1/library/declutter/marked").json() == {"tmdb_ids": []}
+    assert marked_by() == {301: ["Anu"], 302: ["Anu"]}
+    mark(301)
+    assert marked_by() == {301: ["Anu", "Riya Menon"], 302: ["Anu"]}
     insp = client.get("/api/v1/library/declutter?category=marked").json()
-    assert {i["tmdb_id"] for i in insp["items"]} == {301, 302}
-    assert all(i["is_marked"] and i["categories"] == ["marked"] for i in insp["items"])
     assert insp["categories_summary"]["marked"]["count"] == 2
+    leon = next(i for i in insp["items"] if i["tmdb_id"] == 301)
+    assert leon["categories"] == ["marked", "disliked"]
+    assert leon["reasons"][0] == "Marked for deletion by Anu, Riya Menon"
 
-    # Keeping a marked film unmarks it; marking it again takes it off the whitelist.
+    # Unmarking their own mark leaves Anu's request; unmarking for everyone turns it down.
+    mark(301, False)
+    assert marked_by() == {301: ["Anu"], 302: ["Anu"]}
+    mark(301, False, for_everyone=True)
+    assert marked_by() == {302: ["Anu"]}
+
+    # Keeping a film clears its marks; a new mark takes it off the whitelist again.
     client.post("/api/v1/library/declutter/ignore", json={"tmdb_id": 302, "ignored": True})
-    assert client.get("/api/v1/library/declutter/marked").json() == {"tmdb_ids": [301]}
-    client.post("/api/v1/library/declutter/mark", json={"tmdb_id": 302})
-    insp = client.get("/api/v1/library/declutter").json()
-    assert [i["is_ignored"] for i in insp["items"]] == [False, False]
+    assert marked_by() == {}
+    login("anu")
+    mark(302)
+    login("riya")
+    insp = client.get("/api/v1/library/declutter?category=marked").json()
+    assert [(i["tmdb_id"], i["is_ignored"]) for i in insp["items"]] == [(302, False)]
 
-    client.post("/api/v1/library/declutter/mark", json={"tmdb_id": 302, "marked": False})
-    assert client.get("/api/v1/library/declutter/marked").json() == {"tmdb_ids": [301]}
-
-    deleted = client.post("/api/v1/library/declutter/delete", json={"tmdb_ids": [301]})
+    # Deleting a film clears its marks.
+    deleted = client.post("/api/v1/library/declutter/delete", json={"tmdb_ids": [302]})
     assert deleted.json()["deleted_count"] == 1
+    login("anu")
     assert client.get("/api/v1/library/declutter/marked").json() == {"tmdb_ids": []}

@@ -324,6 +324,18 @@ class ShortlistItem(Base):
     added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class DeclutterMark(Base):
+    """A household member's request to delete a film from the server, for an admin to review."""
+
+    __tablename__ = "declutter_marks"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    tmdb_id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    marked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class GroupShortlistItem(Base):
     """A film someone saved for the household to choose from on Watch together."""
 

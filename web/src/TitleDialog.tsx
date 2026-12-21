@@ -2091,8 +2091,9 @@ export function Chips({
 
 /** A bookmark: outlined, or filled once the film is on the shortlist. */
 /**
- * Admin toggle that marks a film on the server for deletion, so Declutter can remove all
- * marked films together. Hidden for films not on the server unless already marked.
+ * Marks a film on the server for deletion. An admin reviews every household member's marks
+ * in Declutter and removes them together. Hidden for child profiles, and for films not on the
+ * server unless already marked.
  */
 export function DeclutterMarkButton({
   tmdbId,
@@ -2107,13 +2108,15 @@ export function DeclutterMarkButton({
 }) {
   const queryClient = useQueryClient()
   const me = queryClient.getQueryData<Me>(['me'])
-  const markedIds = useDeclutterMarked(Boolean(me?.is_admin))
+  const canMark = Boolean(me && !me.is_child)
+  const markedIds = useDeclutterMarked(canMark)
   const mark = useMarkForDeclutter()
   const marked = markedIds.data?.has(tmdbId) ?? false
-  if (!me?.is_admin || !markedIds.data || (!onServer && !marked)) return null
+  if (!canMark || !markedIds.data || (!onServer && !marked)) return null
+  const reviewer = me?.is_admin ? 'in Declutter' : 'for an admin to review'
   const label = marked
-    ? `${title} is marked for deletion in Declutter. Click to unmark.`
-    : `Mark ${title} for deletion in Declutter`
+    ? `${title} is marked for deletion ${reviewer}. Click to unmark.`
+    : `Mark ${title} for deletion ${reviewer}`
   return (
     <button
       type="button"

@@ -1299,6 +1299,22 @@
             }
           },
           {
+            "name": "marked",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Marked"
+            }
+          },
+          {
             "name": "sort",
             "in": "query",
             "required": false,
@@ -5088,7 +5104,7 @@
           "declutter"
         ],
         "summary": "Read Marked",
-        "description": "Films marked for deletion in the next declutter.",
+        "description": "Films you marked for deletion, for an admin to review in Declutter.",
         "operationId": "read_marked_api_v1_library_declutter_marked_get",
         "responses": {
           "200": {
@@ -5110,7 +5126,7 @@
           "declutter"
         ],
         "summary": "Mark Candidate",
-        "description": "Mark or unmark a film for deletion so it can be removed with the others in Declutter.",
+        "description": "Mark or unmark a film for deletion; an admin reviews marked films in Declutter.",
         "operationId": "mark_candidate_api_v1_library_declutter_mark_post",
         "requestBody": {
           "content": {
@@ -7423,6 +7439,13 @@
             "type": "boolean",
             "title": "Is Marked",
             "default": false
+          },
+          "marked_by": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Marked By"
           }
         },
         "type": "object",
@@ -7615,6 +7638,11 @@
             "type": "boolean",
             "title": "Marked",
             "default": true
+          },
+          "for_everyone": {
+            "type": "boolean",
+            "title": "For Everyone",
+            "default": false
           }
         },
         "type": "object",
@@ -12465,6 +12493,11 @@
           "has_notes_count": {
             "type": "integer",
             "title": "Has Notes Count",
+            "default": 0
+          },
+          "marked_count": {
+            "type": "integer",
+            "title": "Marked Count",
             "default": 0
           }
         },
