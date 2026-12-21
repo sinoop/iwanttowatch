@@ -96,8 +96,12 @@ The server automatically makes a database backup before applying migrations on s
 | `server/` | Python API server (FastAPI, SQLAlchemy 2, Alembic, SQLite, APScheduler) |
 | `web/` | Web application (React 19, TypeScript, Vite, Tailwind CSS, TanStack Query) |
 | `mobile/` | Native companion app for Android and iOS (React Native, Expo, OpenAPI client) |
+| `tv/` | Native Android TV / Google TV 10-foot client (React Native, Expo, OpenAPI client) |
+| `packages/native/` | Shared React Native UI and screens ported from the web app (in progress) to keep mobile and TV aligned with it |
 | `packages/api-client/` | Shared TypeScript API client generated from server OpenAPI schema |
 | `Dockerfile`, `docker-compose.yml` | Multi-architecture container deployment (amd64, arm64) |
+
+**Cross-platform parity:** Keep all platforms (web, mobile, and TV) aligned as close as possible in features and appearance. Changes to `web/` should be mirrored in `packages/native/` (and vice versa), leaving only true platform differences such as TV D-pad focus and native app launching.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md) for local development workflows.
 

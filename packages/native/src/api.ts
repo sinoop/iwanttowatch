@@ -1,0 +1,873 @@
+import { createApiClient, type FeedPage, type Reaction, type TitleDetail, type TitleReaction } from '@iwanttowatch/api-client'
+import { useMutation, useQueries, useQuery, useQueryClient, type InfiniteData, type QueryClient } from '@tanstack/react-query'
+import * as Clipboard from 'expo-clipboard'
+import { useEffect, useState } from 'react'
+import { languageName } from './intl'
+
+type ApiClient = ReturnType<typeof createApiClient>
+
+let client: ApiClient = createApiClient('')
+let baseUrl = ''
+
+/** Points every request at the iWantToWatch server the app is connected to. */
+export function configureApi(url: string) {
+  baseUrl = url
+  client = createApiClient(url)
+}
+
+/** The connected server's URL, without a trailing slash. */
+export function serverUrl() {
+  return baseUrl
+}
+
+/** The same typed client the web app uses, following the server chosen with configureApi. */
+export const api: ApiClient = new Proxy({} as ApiClient, {
+  get: (_, key) => client[key as keyof ApiClient],
+})
+
+/** Debounce a search input value for search-as-you-type, with immediate flush on submit. */
+export function useDebouncedSearch(
+  value: string,
+  delayMs = 300,
+  minAutoLength = 2,
+): [string, () => void, () => void] {
+  const trimmed = value.trim()
+  const [debounced, setDebounced] = useState('')
+
+  useEffect(() => {
+    const next = trimmed.length >= minAutoLength ? trimmed : ''
+    const timer = setTimeout(() => setDebounced(next), next ? delayMs : 0)
+    return () => clearTimeout(timer)
+  }, [trimmed, delayMs, minAutoLength])
+
+  const flush = () => setDebounced(trimmed)
+  const reset = () => setDebounced('')
+  return [trimmed ? debounced : '', flush, reset]
+}
+
+/** Turns a FastAPI error body into a sentence for the user. */
+export function errorMessage(error: unknown): string {
+  const detail = (error as { detail?: unknown } | undefined)?.detail
+  if (typeof detail === 'string') return detail
+  if (Array.isArray(detail) && detail[0]?.msg) return String(detail[0].msg)
+  return 'Something went wrong. Please try again.'
+}
+
+/** Copy text to the clipboard. */
+export async function copyToClipboard(text: string): Promise<boolean> {
+  try {
+    await Clipboard.setStringAsync(text)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Save a film to the shortlist, or take it off. */
+export function useShortlist() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ tmdbId, save }: { tmdbId: number; save: boolean }) => {
+      const params = { params: { path: { tmdb_id: tmdbId } } }
+      const { error } = save
+        ? await api.PUT('/api/v1/titles/{tmdb_id}/shortlist', params)
+        : await api.DELETE('/api/v1/titles/{tmdb_id}/shortlist', params)
+      if (error) throw new Error(errorMessage(error))
+    },
+    onMutate: ({ tmdbId, save }) => {
+      const previousTitle = queryClient.getQueryData<TitleDetail>(['title', tmdbId])
+      const previousOverride = queryClient.getQueryData<boolean | null>(['shortlist-override', tmdbId])
+      queryClient.setQueryData<boolean | null>(['shortlist-override', tmdbId], save)
+      queryClient.setQueryData<TitleDetail>(['title', tmdbId], (old) =>
+        old ? { ...old, shortlisted: save } : old,
+      )
+      queryClient.setQueriesData<InfiniteData<FeedPage>>({ queryKey: ['feed'] }, (old) => {
+        if (!old) return old
+        const hadShortlisted = old.pages.some((p) =>
+          p.items.some((item) => item.tmdb_id === tmdbId && item.shortlisted),
+        )
+        const hasItem = old.pages.some((p) => p.items.some((item) => item.tmdb_id === tmdbId))
+        const delta = hasItem ? (save && !hadShortlisted ? 1 : !save && hadShortlisted ? -1 : 0) : save ? 1 : 0
+        return {
+          ...old,
+          pages: old.pages.map((page) => ({
+            ...page,
+            shortlist_count: Math.max(0, page.shortlist_count + delta),
+            items: page.items.map((item) =>
+              item.tmdb_id === tmdbId ? { ...item, shortlisted: save } : item,
+            ),
+          })),
+        }
+      })
+      return { previousTitle, previousOverride }
+    },
+    onSuccess: (_, { tmdbId, save }) => {
+      queryClient.setQueryData<TitleDetail>(['title', tmdbId], (old) =>
+        old ? { ...old, shortlisted: save } : old,
+      )
+    },
+    onError: (_, { tmdbId }, context) => {
+      queryClient.setQueryData<boolean | null>(
+        ['shortlist-override', tmdbId],
+        context?.previousOverride ?? null,
+      )
+      if (context?.previousTitle) {
+        queryClient.setQueryData<TitleDetail>(['title', tmdbId], context.previousTitle)
+      } else {
+        queryClient.invalidateQueries({ queryKey: ['title', tmdbId] })
+      }
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ['feed'] })
+      queryClient.invalidateQueries({ queryKey: ['radarr', 'shortlist'] })
+    },
+  })
+}
+
+/** The household's child profiles. */
+export function useChildren(enabled = true) {
+  return useQuery({
+    queryKey: ['children'],
+    queryFn: async () => (await api.GET('/api/v1/children')).data ?? [],
+    enabled,
+  })
+}
+
+/** The user's ratings import jobs. */
+export function useImports() {
+  return useQuery({
+    queryKey: ['imports'],
+    queryFn: async () => (await api.GET('/api/v1/imports')).data ?? [],
+    refetchInterval: (query) =>
+      query.state.data?.some((job) => job.status === 'pending' || job.status === 'running')
+        ? 1500
+        : false,
+  })
+}
+
+/** Assign a film to a child profile's shortlist, or take it off. */
+export function useAssignToChild() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ childId, tmdbId, save }: { childId: number; tmdbId: number; save: boolean }) => {
+      const params = { params: { path: { child_id: childId, tmdb_id: tmdbId } } }
+      const { error } = save
+        ? await api.PUT('/api/v1/children/{child_id}/shortlist/{tmdb_id}', params)
+        : await api.DELETE('/api/v1/children/{child_id}/shortlist/{tmdb_id}', params)
+      if (error) throw new Error(errorMessage(error))
+    },
+    onMutate: ({ childId, tmdbId, save }) => {
+      const updateAssigned = (assigned: number[] = []) =>
+        save
+          ? assigned.includes(childId)
+            ? assigned
+            : [...assigned, childId].sort((a, b) => a - b)
+          : assigned.filter((id) => id !== childId)
+
+      const previousTitle = queryClient.getQueryData<TitleDetail>(['title', tmdbId])
+      queryClient.setQueryData<TitleDetail>(['title', tmdbId], (old) =>
+        old ? { ...old, assigned_children: updateAssigned(old.assigned_children) } : old,
+      )
+      queryClient.setQueriesData<InfiniteData<FeedPage>>({ queryKey: ['feed'] }, (old) =>
+        old
+          ? {
+              ...old,
+              pages: old.pages.map((page) => ({
+                ...page,
+                items: page.items.map((item) =>
+                  item.tmdb_id === tmdbId
+                    ? { ...item, assigned_children: updateAssigned(item.assigned_children) }
+                    : item,
+                ),
+              })),
+            }
+          : old,
+      )
+      return { previousTitle }
+    },
+    onError: (_, { tmdbId }, context) => {
+      if (context?.previousTitle) {
+        queryClient.setQueryData<TitleDetail>(['title', tmdbId], context.previousTitle)
+      } else {
+        queryClient.invalidateQueries({ queryKey: ['title', tmdbId] })
+      }
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ['feed'] })
+      queryClient.invalidateQueries({ queryKey: ['together', 'picks'] })
+    },
+  })
+}
+
+export function useServerSettings() {
+  return useQuery({
+    queryKey: ['settings'],
+    queryFn: async () => (await api.GET('/api/v1/settings')).data ?? null,
+    // Until a newly connected Jellyfin finishes its first sync.
+    refetchInterval: (query) => {
+      const jellyfin = query.state.data?.jellyfin
+      return jellyfin?.url && !jellyfin.synced_at && !jellyfin.error ? 2000 : false
+    },
+  })
+}
+
+export const REACTIONS: { value: Reaction; label: string }[] = [
+  { value: 'disliked', label: 'Didn’t like' },
+  { value: 'liked', label: 'Liked' },
+  { value: 'loved', label: 'Loved' },
+]
+
+/** Converts a numeric 0–10 rating to the 3-point reaction scale. */
+export function ratingToReaction(rating: number): Reaction {
+  if (rating >= 9.0) return 'loved'
+  if (rating >= 6.0) return 'liked'
+  return 'disliked'
+}
+
+export const TAG_LABELS: Record<string, string> = {
+  great_story: 'Great story',
+  great_acting: 'Great acting',
+  great_direction: 'Great direction',
+  beautiful_visuals: 'Beautiful visuals',
+  great_music: 'Great music',
+  sharp_dialogue: 'Sharp dialogue',
+  exciting: 'Exciting',
+  great_action: 'Great action scenes',
+  unexpected_suspense: 'Unexpected suspense',
+  clever_twist: 'Clever twist',
+  great_villain: 'Great villain performance',
+  genuinely_scary: 'Genuinely scary',
+  made_me_laugh: 'Made me laugh',
+  feel_good: 'Feel-good',
+  moved_me: 'Moved me',
+  lovely_romance: 'Lovely romance',
+  relatable_characters: 'Relatable characters',
+  slice_of_life: 'Slice of life',
+  felt_real: 'Felt real',
+  thought_provoking: 'Thought-provoking',
+  mind_bending: 'Mind-bending',
+  world_building: 'Great world-building',
+  epic_scale: 'Epic scale',
+  great_with_family: 'Great with family',
+  learned_something: 'Learned something',
+  great_cinematography: 'Stunning cinematography',
+  great_pacing: 'Great pacing',
+  creative_original: 'Original concept',
+  great_chemistry: 'Great chemistry',
+  atmospheric: 'Atmospheric',
+  cozy_comfort: 'Cozy & comfort watch',
+  dark_intense: 'Dark & intense',
+  rewatchable: 'Highly rewatchable',
+  weak_story: 'Weak story',
+  predictable: 'Predictable',
+  too_slow: 'Too slow',
+  too_long: 'Too long',
+  unconvincing_acting: 'Unconvincing acting',
+  disappointing_ending: 'Disappointing ending',
+  cliched: 'Clichéd',
+  too_violent: 'Too violent',
+  not_funny: 'Not funny',
+  not_scary: 'Not scary',
+  confusing: 'Confusing',
+  overhyped: 'Overhyped',
+  pacing_issues: 'Pacing issues / Drags',
+  flat_characters: 'Flat characters',
+  plot_holes: 'Plot holes / Illogical',
+  cringe_dialogue: 'Awkward dialogue',
+  poor_cgi: 'Poor CGI / effects',
+  wasted_potential: 'Wasted potential',
+  boring: 'Boring',
+  inconsistent_tone: 'Inconsistent tone',
+}
+
+export const NEGATIVE_TAG_IDS: ReadonlySet<string> = new Set([
+  'weak_story',
+  'predictable',
+  'too_slow',
+  'too_long',
+  'unconvincing_acting',
+  'disappointing_ending',
+  'cliched',
+  'too_violent',
+  'not_funny',
+  'not_scary',
+  'confusing',
+  'overhyped',
+  'pacing_issues',
+  'flat_characters',
+  'plot_holes',
+  'cringe_dialogue',
+  'poor_cgi',
+  'wasted_potential',
+  'boring',
+  'inconsistent_tone',
+])
+
+const reactionKey = (tmdbId: number) => ['reaction', tmdbId]
+
+/** A rating changes what the user has seen, their taste, and what the feed and group picks offer. */
+export function refreshAfterReaction(queryClient: QueryClient, tmdbId: number) {
+  queryClient.invalidateQueries({ queryKey: ['ratings'] })
+  queryClient.invalidateQueries({ queryKey: ['persona'] })
+  // Rated films leave the feed and group picks.
+  queryClient.invalidateQueries({ queryKey: ['feed'] })
+  queryClient.invalidateQueries({ queryKey: ['together'] })
+  queryClient.invalidateQueries({ queryKey: ['title', tmdbId] })
+  queryClient.invalidateQueries({ queryKey: ['jellyfin', 'rating-prompts'] })
+  queryClient.invalidateQueries({ queryKey: ['jellyfin', 'in-progress'] })
+}
+
+/** A film's reaction, tags and note, with saving and removing; rating a film also marks it watched. */
+export function useReaction(tmdbId: number) {
+  const queryClient = useQueryClient()
+  const key = reactionKey(tmdbId)
+  const state = useQuery({
+    queryKey: key,
+    queryFn: async () => {
+      const { data, error } = await api.GET('/api/v1/titles/{tmdb_id}/reaction', {
+        params: { path: { tmdb_id: tmdbId } },
+      })
+      if (error) throw new Error(errorMessage(error))
+      return data
+    },
+  })
+  const save = useMutation({
+    mutationFn: async (body: { reaction?: Reaction | null; watched?: boolean; tags?: string[]; note?: string }) => {
+      const { data, error } = await api.PUT('/api/v1/titles/{tmdb_id}/reaction', {
+        params: { path: { tmdb_id: tmdbId } },
+        body: {
+          reaction: body.reaction ?? null,
+          watched: body.watched ?? true,
+          tags: body.tags ?? [],
+          note: body.note ?? '',
+        },
+      })
+      if (error) throw new Error(errorMessage(error))
+      return data
+    },
+    // Show the choice at once; the server's answer replaces it.
+    onMutate: (body) =>
+      queryClient.setQueryData<TitleReaction>(key, (old) =>
+        old
+          ? {
+              ...old,
+              reaction: body.reaction !== undefined ? body.reaction : old.reaction,
+              watched: body.watched !== undefined ? body.watched : true,
+              tags: body.tags ?? old.tags,
+              note: body.note !== undefined ? (body.note || null) : old.note,
+            }
+          : undefined,
+      ),
+    onSuccess: (data) => {
+      queryClient.setQueryData(key, data)
+      refreshAfterReaction(queryClient, tmdbId)
+    },
+    onError: () => queryClient.invalidateQueries({ queryKey: key }),
+  })
+  const remove = useMutation({
+    mutationFn: () => api.DELETE('/api/v1/titles/{tmdb_id}/reaction', { params: { path: { tmdb_id: tmdbId } } }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: key })
+      refreshAfterReaction(queryClient, tmdbId)
+    },
+  })
+  return { film: state.data, error: state.error, save, remove }
+}
+
+/** Rate a film or mark as watched in one click, without tags or a note, as from a card in a list. */
+export function useQuickRate() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({
+      tmdbId,
+      reaction,
+      watched = true,
+    }: {
+      tmdbId: number
+      reaction?: Reaction | null
+      watched?: boolean
+    }) => {
+      const { data, error } = await api.PUT('/api/v1/titles/{tmdb_id}/reaction', {
+        params: { path: { tmdb_id: tmdbId } },
+        body: { reaction: reaction ?? null, watched, tags: [], note: '' },
+      })
+      if (error) throw new Error(errorMessage(error))
+      return data
+    },
+    onSuccess: (data) => {
+      queryClient.setQueryData(reactionKey(data.tmdb_id), data)
+      refreshAfterReaction(queryClient, data.tmdb_id)
+    },
+  })
+}
+
+const AVAILABILITY_CHUNK = 48
+
+/** Where the signed-in user can watch each title; refetched when their services change. */
+export function useAvailability(tmdbIds: number[]) {
+  const chunks: number[][] = []
+  for (let i = 0; i < tmdbIds.length; i += AVAILABILITY_CHUNK) chunks.push(tmdbIds.slice(i, i + AVAILABILITY_CHUNK))
+  return useQueries({
+    queries: chunks.map((ids) => ({
+      queryKey: ['availability', ids.join()],
+      queryFn: async () => (await api.GET('/api/v1/availability', { params: { query: { ids } } })).data ?? [],
+      staleTime: 10 * 60 * 1000,
+    })),
+    combine: (results) => new Map(results.flatMap((r) => r.data ?? []).map((a) => [a.tmdb_id, a])),
+  })
+}
+
+const releaseDateFormat = new Intl.DateTimeFormat(undefined, {
+  dateStyle: 'medium',
+  timeZone: 'UTC',
+})
+
+/** Format an ISO YYYY-MM-DD release date, falling back to year when absent. */
+export function formatReleaseDate(
+  releaseDate?: string | null,
+  year?: number | null,
+): string | number | null {
+  if (releaseDate) {
+    const parsed = new Date(`${releaseDate}T00:00:00Z`)
+    if (!Number.isNaN(parsed.getTime())) {
+      return releaseDateFormat.format(parsed)
+    }
+  }
+  return year ?? null
+}
+
+/** Release date (or year), status, certificate, language, and running time. */
+export function facts(film: {
+  year: number | null
+  release_date?: string | null
+  status?: string | null
+  certificate?: string | null
+  original_language: string
+  runtime: number | null
+}) {
+  return [
+    formatReleaseDate(film.release_date, film.year),
+    film.status,
+    film.certificate,
+    languageName(film.original_language),
+    film.runtime ? `${Math.floor(film.runtime / 60)}h ${film.runtime % 60}m` : null,
+  ].filter(Boolean) as (string | number)[]
+}
+
+/** Where films must be playable: anywhere the user can watch, on chosen platforms
+ * ("jellyfin" or TMDb provider IDs), everything including films on none of them,
+ * in theatres, or only films unavailable to the user. */
+export type WatchOn = 'anywhere' | 'everything' | 'unavailable' | 'theatrical' | 'recently_added' | string[]
+
+export function watchOnQuery(watchOn: WatchOn) {
+  return {
+    available_only:
+      watchOn !== 'everything' &&
+      watchOn !== 'unavailable' &&
+      watchOn !== 'theatrical' &&
+      watchOn !== 'recently_added',
+    unavailable_only: watchOn === 'unavailable' || undefined,
+    theatrical: watchOn === 'theatrical' || undefined,
+    recently_added: watchOn === 'recently_added' || undefined,
+    platforms: Array.isArray(watchOn) ? watchOn : undefined,
+  }
+}
+
+/** Films recently added to streaming services in the user's region in the past N days. */
+export function useRecentlyAddedStreaming(days = 7, enabled = true) {
+  return useQuery({
+    queryKey: ['streaming', 'recently-added', days],
+    queryFn: async () => {
+      const { data, error } = await api.GET('/api/v1/streaming/recently-added', {
+        params: { query: { days } },
+      })
+      if (error) throw new Error(errorMessage(error))
+      return data
+    },
+    enabled,
+    staleTime: 5 * 60 * 1000,
+  })
+}
+
+/** Inspect streaming availability and Radarr status of shortlisted films. */
+export function useRadarrShortlist(scope: 'user' | 'group' | 'all' = 'user', enabled = true) {
+  return useQuery({
+    queryKey: ['radarr', 'shortlist', scope],
+    queryFn: async () => {
+      const { data, error } = await api.GET('/api/v1/titles/shortlist/radarr', {
+        params: { query: { scope } },
+      })
+      if (error) throw new Error(errorMessage(error))
+      return data
+    },
+    enabled,
+  })
+}
+
+/** Batch request unstreamable shortlisted films into Radarr. */
+export function useRadarrBatchSync() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (variables?: { scope?: 'user' | 'group' | 'all'; tmdbIds?: number[] }) => {
+      const scope = variables?.scope ?? 'user'
+      const body = {
+        scope,
+        tmdb_ids: variables?.tmdbIds ?? null,
+      }
+      const { data, error } = await api.POST('/api/v1/titles/shortlist/radarr', {
+        body,
+      })
+      if (error) throw new Error(errorMessage(error))
+      return data
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ['radarr', 'shortlist'] })
+      queryClient.invalidateQueries({ queryKey: ['title'] })
+      queryClient.invalidateQueries({ queryKey: ['feed'] })
+      queryClient.invalidateQueries({ queryKey: ['together'] })
+    },
+  })
+}
+
+/** Declutter inspection: fetch library prune candidates and storage metrics. */
+export type DeclutterWhitelistFilter = 'hide' | 'only' | 'all'
+export type DeclutterCategoriesMode = 'all' | 'any'
+
+export function useDeclutterCandidates(
+  category?: string | string[],
+  whitelistFilter: DeclutterWhitelistFilter = 'hide',
+  categoriesMode: DeclutterCategoriesMode = 'all',
+  enabled = true,
+) {
+  const categoryParam = Array.isArray(category)
+    ? category.filter((c) => c && c !== 'all').join(',')
+    : category && category !== 'all'
+      ? category
+      : undefined
+
+  return useQuery({
+    queryKey: ['declutter', categoryParam, whitelistFilter, categoriesMode],
+    queryFn: async () => {
+      const { data, error } = await api.GET('/api/v1/library/declutter', {
+        params: {
+          query: {
+            category: categoryParam || undefined,
+            categories_mode: categoriesMode,
+            whitelist: whitelistFilter,
+            include_ignored: whitelistFilter !== 'hide',
+          },
+        },
+      })
+      if (error) throw new Error(errorMessage(error))
+      return data
+    },
+    enabled,
+  })
+}
+
+/** Batch delete prune candidates from Radarr. */
+export function useDeleteDeclutterCandidates() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({
+      tmdbIds,
+      deleteFiles = true,
+      addImportExclusion = false,
+    }: {
+      tmdbIds: number[]
+      deleteFiles?: boolean
+      addImportExclusion?: boolean
+    }) => {
+      const { data, error } = await api.POST('/api/v1/library/declutter/delete', {
+        body: {
+          tmdb_ids: tmdbIds,
+          delete_files: deleteFiles,
+          add_import_exclusion: addImportExclusion,
+        },
+      })
+      if (error) throw new Error(errorMessage(error))
+      return data
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ['declutter'] })
+      queryClient.invalidateQueries({ queryKey: ['feed'] })
+      queryClient.invalidateQueries({ queryKey: ['title'] })
+    },
+  })
+}
+
+/** Whitelist/ignore or unignore a prune candidate. */
+export function useIgnoreDeclutterCandidate() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ tmdbId, ignored }: { tmdbId: number; ignored: boolean }) => {
+      const { data, error } = await api.POST('/api/v1/library/declutter/ignore', {
+        body: { tmdb_id: tmdbId, ignored },
+      })
+      if (error) throw new Error(errorMessage(error))
+      return data
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ['declutter'] })
+    },
+  })
+}
+
+/** Radar: inspect unwatched high-match recommendations missing from streaming. */
+export function useRadarMissing(minMatch = 70, scope: 'user' | 'group' = 'user', enabled = true) {
+  return useQuery({
+    queryKey: ['radar', 'missing', minMatch, scope],
+    queryFn: async () => {
+      const { data, error } = await api.GET('/api/v1/library/radar/missing', {
+        params: {
+          query: {
+            min_match: minMatch,
+            scope,
+          },
+        },
+      })
+      if (error) throw new Error(errorMessage(error))
+      return data
+    },
+    enabled,
+  })
+}
+
+/** Radar: discover high-taste theatrical releases and check Radarr tracking status. */
+export function useRadarTheatrical(minMatch = 50, region?: string, enabled = true) {
+  return useQuery({
+    queryKey: ['radar', 'theatrical', minMatch, region],
+    queryFn: async () => {
+      const { data, error } = await api.GET('/api/v1/library/radar/theatrical', {
+        params: {
+          query: {
+            min_match: minMatch,
+            region: region || undefined,
+          },
+        },
+      })
+      if (error) throw new Error(errorMessage(error))
+      return data
+    },
+    enabled,
+  })
+}
+
+/** Radar: queue or track titles in Radarr. */
+export function useRadarQueue() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({
+      tmdbIds,
+      minimumAvailability,
+    }: {
+      tmdbIds: number[]
+      minimumAvailability?: string
+    }) => {
+      const { data, error } = await api.POST('/api/v1/library/radar/queue', {
+        body: {
+          tmdb_ids: tmdbIds,
+          minimum_availability: minimumAvailability,
+        },
+      })
+      if (error) throw new Error(errorMessage(error))
+      return data
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ['radar'] })
+      queryClient.invalidateQueries({ queryKey: ['radarr'] })
+      queryClient.invalidateQueries({ queryKey: ['title'] })
+    },
+  })
+}
+
+/** Radar: fetch background auto-downloader config, remaining HDD space, and weekly quota. */
+export function useRadarAutoDownload(enabled = true) {
+  return useQuery({
+    queryKey: ['radar', 'auto-download'],
+    queryFn: async () => {
+      const { data, error } = await api.GET('/api/v1/library/radar/auto-download')
+      if (error) throw new Error(errorMessage(error))
+      return data
+    },
+    enabled,
+  })
+}
+
+/** Radar: update background auto-downloader settings. */
+export function useUpdateRadarAutoDownload() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (body: {
+      enabled: boolean
+      min_match: number
+      min_free_space_gb: number
+      weekly_limit: number
+      min_votes: number
+      released_only: boolean
+    }) => {
+      const { data, error } = await api.PUT('/api/v1/library/radar/auto-download', {
+        body,
+      })
+      if (error) throw new Error(errorMessage(error))
+      return data
+    },
+    onSuccess: (data) => {
+      queryClient.setQueryData(['radar', 'auto-download'], data)
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ['radar'] })
+    },
+  })
+}
+
+/** Radar: trigger the background auto-downloader on demand. */
+export function useRunRadarAutoDownload() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async () => {
+      const { data, error } = await api.POST('/api/v1/library/radar/auto-download/run')
+      if (error) throw new Error(errorMessage(error))
+      return data
+    },
+    onSuccess: (data) => {
+      if (data?.status) {
+        queryClient.setQueryData(['radar', 'auto-download'], data.status)
+      }
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ['radar'] })
+      queryClient.invalidateQueries({ queryKey: ['radarr'] })
+    },
+  })
+}
+
+/** Lightweight title metadata used as an instant placeholder while full details load. */
+export interface TitlePreview {
+  title: string
+  year?: number | null
+  release_date?: string | null
+  status?: string | null
+  poster_path?: string | null
+  match?: number | null
+  imdb?: TitleDetail['imdb']
+  shortlisted?: boolean
+}
+
+/** Fetch full title details without blocking on Radarr status. */
+export async function fetchTitleDetail(tmdbId: number): Promise<TitleDetail> {
+  const { data, error } = await api.GET('/api/v1/titles/{tmdb_id}', {
+    params: { path: { tmdb_id: tmdbId }, query: { include_radarr: false } },
+  })
+  if (error) throw new Error(errorMessage(error))
+  return data
+}
+
+/** A person's biography, credits, and affinity. */
+export function usePerson(personId: number | null) {
+  return useQuery({
+    queryKey: ['person', personId],
+    queryFn: async () => {
+      if (!personId) return null
+      const { data, error } = await api.GET('/api/v1/people/{person_id}', {
+        params: { path: { person_id: personId } },
+      })
+      if (error) throw new Error(errorMessage(error))
+      return data
+    },
+    enabled: personId !== null,
+  })
+}
+
+/** Toggle favorite status for a person. */
+export function useFavoritePerson() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({
+      personId,
+      favorite,
+      name,
+      role,
+      profilePath,
+    }: {
+      personId: number
+      favorite: boolean
+      name?: string
+      role?: string
+      profilePath?: string | null
+    }) => {
+      const params = { params: { path: { person_id: personId } } }
+      const { error } = favorite
+        ? await api.PUT('/api/v1/people/{person_id}/favorite', {
+            ...params,
+            body: { name, role, profile_path: profilePath },
+          })
+        : await api.DELETE('/api/v1/people/{person_id}/favorite', params)
+      if (error) throw new Error(errorMessage(error))
+    },
+    onSettled: (_, __, { personId }) => {
+      queryClient.invalidateQueries({ queryKey: ['person', personId] })
+      queryClient.invalidateQueries({ queryKey: ['people', 'favorites'] })
+      queryClient.invalidateQueries({ queryKey: ['people', 'taste'] })
+    },
+  })
+}
+
+/** The user's favorited people. */
+export function useFavoritePeople() {
+  return useQuery({
+    queryKey: ['people', 'favorites'],
+    queryFn: async () => (await api.GET('/api/v1/people/favorites')).data ?? [],
+  })
+}
+
+/** The user's people taste overview: favorites + top learned directors and actors. */
+export function usePeopleTaste() {
+  return useQuery({
+    queryKey: ['people', 'taste'],
+    queryFn: async () =>
+      (await api.GET('/api/v1/people/taste')).data ?? {
+        favorites: [],
+        top_directors: [],
+        top_actors: [],
+      },
+  })
+}
+
+/** Movies the user is currently watching on Jellyfin (in progress / resume). */
+export function useInProgress(enabled = true) {
+  return useQuery({
+    queryKey: ['jellyfin', 'in-progress'],
+    queryFn: async () => (await api.GET('/api/v1/me/in-progress')).data ?? [],
+    enabled,
+    refetchInterval: enabled ? 30_000 : false,
+  })
+}
+
+/** Prompts to rate movies recently finished on Jellyfin. */
+export function useRatingPrompts() {
+  return useQuery({
+    queryKey: ['jellyfin', 'rating-prompts'],
+    queryFn: async () => (await api.GET('/api/v1/me/rating-prompts')).data ?? [],
+    refetchInterval: 30_000,
+  })
+}
+
+/** Dismiss a rating prompt without rating the movie. */
+export function useDismissRatingPrompt() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (tmdbId: number) => {
+      const { error } = await api.POST('/api/v1/me/rating-prompts/{tmdb_id}/dismiss', {
+        params: { path: { tmdb_id: tmdbId } },
+      })
+      if (error) throw new Error(errorMessage(error))
+    },
+    onSuccess: (_, tmdbId) => {
+      queryClient.setQueryData<Array<{ tmdb_id: number }>>(['jellyfin', 'rating-prompts'], (prev) =>
+        prev ? prev.filter((p) => p.tmdb_id !== tmdbId) : []
+      )
+      queryClient.invalidateQueries({ queryKey: ['jellyfin', 'rating-prompts'] })
+    },
+  })
+}
