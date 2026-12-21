@@ -2182,9 +2182,13 @@ function WhatPeopleSayTab({
       )}
 
       <T style={tw`text-[11px] leading-4 text-white/40`}>
-        {reviewCount > 0
-          ? `Spoiler-free AI summary grounded in ${reviewCount} TMDb ${reviewCount === 1 ? 'review' : 'reviews'}.`
-          : 'Spoiler-free AI summary of general audience and critic reception.'}
+        {reviewCount > 0 && reception.web_grounded
+          ? `Spoiler-free AI summary grounded in ${reviewCount} TMDb ${reviewCount === 1 ? 'review' : 'reviews'} and web search (IMDb & audience reception).`
+          : reviewCount > 0
+            ? `Spoiler-free AI summary grounded in ${reviewCount} TMDb ${reviewCount === 1 ? 'review' : 'reviews'}.`
+            : reception.web_grounded
+              ? 'Spoiler-free AI summary grounded in web search (IMDb & audience reception).'
+              : 'Spoiler-free AI summary of general audience and critic reception.'}
       </T>
     </View>
   )

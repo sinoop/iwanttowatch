@@ -34,7 +34,7 @@ def test_audience_reception_endpoint_reviews_and_caching(
         ],
     )
 
-    prompts: list[tuple[str, str, bool]] = []
+    prompts: list[tuple[str, str, bool, list[dict[str, object]]]] = []
     payload = {
         "consensus": "acclaimed",
         "summary": (
@@ -58,7 +58,8 @@ def test_audience_reception_endpoint_reviews_and_caching(
         if "what people say" not in system.lower():
             return gemini_reply("OK")
         json_mode = body.get("generationConfig", {}).get("responseMimeType") == "application/json"
-        prompts.append((system, prompt, json_mode))
+        tools = body.get("tools") or []
+        prompts.append((system, prompt, json_mode, tools))
         return gemini_reply(json.dumps(payload))
 
     mock.post(GEMINI).mock(side_effect=gemini)
@@ -68,13 +69,15 @@ def test_audience_reception_endpoint_reviews_and_caching(
     assert initial["audience_reception"] is None
 
     analyzed = client.post("/api/v1/titles/201/reception").json()
-    expected = {**payload, "review_count": 2}
+    expected = {**payload, "review_count": 2, "web_grounded": False}
     assert analyzed["audience_reception"] == expected
     assert len(prompts) == 1
     assert prompts[0][2] is True
+    assert prompts[0][3] == [{"google_search": {}}]
     assert "no spoilers" in prompts[0][0].lower()
     assert "Kumbalangi Nights" in prompts[0][1]
     assert "Warm ensemble performances" in prompts[0][1]
+    assert "IMDb user reviews" in prompts[0][1]
     assert "riya" not in prompts[0][1].lower()
 
     # Cached on Title: subsequent GET or POST without force makes no extra LLM call.
@@ -129,6 +132,7 @@ def test_audience_reception_handles_missing_tmdb_reviews_gracefully(
         "criticisms": [],
         "best_for": "",
         "review_count": 0,
+        "web_grounded": False,
     }
 
 
@@ -153,6 +157,7 @@ def test_audience_reception_normalization_variants() -> None:
             ],
             "best_for": "Fans of slick thrillers.",
             "review_count": 4,
+            "web_grounded": True,
         }
     )
     assert normalized == {
@@ -171,6 +176,7 @@ def test_audience_reception_normalization_variants() -> None:
         ],
         "best_for": "Fans of slick thrillers.",
         "review_count": 4,
+        "web_grounded": True,
     }
 
     assert normalize_audience_reception({"consensus": "Polarizing", "summary": "Split views."}) == {
@@ -180,6 +186,89 @@ def test_audience_reception_normalization_variants() -> None:
         "criticisms": [],
         "best_for": "",
         "review_count": 0,
+        "web_grounded": False,
     }
     assert normalize_audience_reception({"consensus": "positive", "summary": ""}) is None
     assert normalize_audience_reception({"summary": "Missing consensus"}) is None
+
+
+def test_audience_reception_web_grounding_with_gemini_and_searxng(
+    client: TestClient, mock: respx.MockRouter
+) -> None:
+    client.put("/api/v1/settings/tmdb", json={"api_key": KEY})
+    payload = {
+        "consensus": "positive",
+        "summary": "IMDb and TMDb viewers praise the performances and visual craft.",
+        "praised": ["Strong lead performances"],
+        "criticisms": ["Measured first-act pacing"],
+        "best_for": "Viewers who love character-driven cinema.",
+    }
+
+    # 1) Gemini returns groundingMetadata -> web_grounded is True.
+    def gemini_grounded(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        system = body["systemInstruction"]["parts"][0]["text"]
+        if "what people say" not in system.lower():
+            return gemini_reply("OK")
+        return httpx.Response(
+            200,
+            json={
+                "candidates": [
+                    {
+                        "content": {"parts": [{"text": json.dumps(payload)}]},
+                        "groundingMetadata": {
+                            "webSearchQueries": ["Kumbalangi Nights IMDb user reviews"],
+                        },
+                    }
+                ]
+            },
+        )
+
+    mock.post(GEMINI).mock(side_effect=gemini_grounded)
+    client.put("/api/v1/settings/llm", json={"provider": "gemini", "gemini_api_key": "k" * 30})
+    grounded = client.post("/api/v1/titles/201/reception").json()
+    assert grounded["audience_reception"]["web_grounded"] is True
+
+    # 2) Configured SearXNG snippets are fetched and included in the prompt even when the LLM
+    # itself does not return groundingMetadata.
+    captured_prompts: list[str] = []
+
+    def ollama_reply(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        user_msg = body["messages"][1]["content"]
+        if "what people say" not in body["messages"][0]["content"].lower():
+            return httpx.Response(200, json={"message": {"content": "OK"}})
+        captured_prompts.append(user_msg)
+        return httpx.Response(200, json={"message": {"content": json.dumps(payload)}})
+
+    mock.post("http://ollama.local:11434/api/chat").mock(side_effect=ollama_reply)
+    searxng_route = mock.get("http://searxng.local:8080/search").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "results": [
+                    {
+                        "title": "Kumbalangi Nights (2019) - User reviews - IMDb",
+                        "url": "https://www.imdb.com/title/tt8413338/reviews/",
+                        "content": "Viewers praise Fahadh Faasil and the soulful music.",
+                    }
+                ]
+            },
+        )
+    )
+    client.delete("/api/v1/settings/llm/gemini")
+    client.put(
+        "/api/v1/settings/llm",
+        json={
+            "provider": "ollama",
+            "ollama_url": "http://ollama.local:11434",
+            "model": "gemma4",
+            "ollama_searxng_url": "http://searxng.local:8080",
+        },
+    )
+    forced = client.post("/api/v1/titles/201/reception?force=true").json()
+    assert searxng_route.called
+    assert forced["audience_reception"]["web_grounded"] is True
+    assert captured_prompts
+    assert "[imdb.com]" in captured_prompts[0]
+    assert "Viewers praise Fahadh Faasil" in captured_prompts[0]

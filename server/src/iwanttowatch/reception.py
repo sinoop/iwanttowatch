@@ -1,8 +1,9 @@
 """Spoiler-free audience reception summaries ("What People Say").
 
-Combines TMDb user reviews (when available) with the configured LLM to produce a
-structured, spoiler-free summary of what audiences and critics praise, what they
-criticize, and who the film is best for. Results are cached on Title.audience_reception.
+Combines TMDb user reviews (when available) with web-search grounding for IMDb and
+broader audience reception and the configured LLM to produce a structured,
+spoiler-free summary of what audiences and critics praise, what they criticize,
+and who the film is best for. Results are cached on Title.audience_reception.
 """
 
 import json
@@ -10,10 +11,11 @@ import logging
 import re
 from datetime import timedelta
 from typing import Any
+from urllib.parse import urlparse
 
 from sqlalchemy.orm import Session
 
-from iwanttowatch.llm import LlmError, LlmProvider
+from iwanttowatch.llm import LlmError, LlmProvider, search_web_from_settings
 from iwanttowatch.models import Title
 from iwanttowatch.tmdb import TmdbClient, TmdbError
 
@@ -21,6 +23,7 @@ log = logging.getLogger(__name__)
 
 REVIEWS_CACHE_TTL = timedelta(days=3)
 MAX_TMDB_REVIEWS = 8
+MAX_WEB_SNIPPETS = 5
 MAX_REVIEW_CHARS = 600
 MAX_PRAISED = 4
 MAX_CRITICISMS = 3
@@ -94,8 +97,9 @@ or key story turns. Stick to performances, direction, tone, pacing, writing, vis
 emotional impact, and general reception.
 - "consensus" must be strictly one of: "acclaimed", "positive", "mixed", "divisive", \
 "negative", "insufficient".
-- When audience reviews are provided in the prompt, ground your summary in them first and \
-balance praise with criticisms fairly.
+- When TMDb reviews, IMDb / web search snippets, or live web search results are available, \
+ground your summary in them — explicitly combining IMDb user review sentiment and broader \
+audience/critic reception with TMDb reviews, balancing praise with criticisms fairly.
 - If the film is unreleased, in post-production, or you have too little real audience \
 reception to summarize honestly, set "consensus" to "insufficient", explain briefly in \
 "summary" that it is too early for audience consensus, and leave "praised", "criticisms", \
@@ -136,6 +140,26 @@ def fetch_tmdb_reviews(tmdb: TmdbClient | None, tmdb_id: int) -> list[dict[str, 
             }
         )
         if len(out) >= MAX_TMDB_REVIEWS:
+            break
+    return out
+
+
+def fetch_web_reception_snippets(session: Session, title: Title) -> list[dict[str, str]]:
+    """Search for IMDb user reviews and audience reception via configured web search."""
+    year = f" {title.year}" if title.year else ""
+    query = f'"{title.title}"{year} IMDb user reviews audience reception'
+    raw_results = search_web_from_settings(session, query, max_results=MAX_WEB_SNIPPETS)
+    out: list[dict[str, str]] = []
+    for item in raw_results:
+        content = re.sub(r"\s+", " ", str(item.get("content") or "")).strip()
+        heading = re.sub(r"\s+", " ", str(item.get("title") or "")).strip()
+        url = str(item.get("url") or "").strip()
+        text = f"{heading}: {content}" if heading and content else (content or heading)
+        if not text:
+            continue
+        host = urlparse(url).netloc.removeprefix("www.") if url else ""
+        out.append({"source": host, "content": text[:MAX_REVIEW_CHARS]})
+        if len(out) >= MAX_WEB_SNIPPETS:
             break
     return out
 
@@ -199,6 +223,7 @@ def normalize_audience_reception(raw: Any) -> dict[str, Any] | None:
     )
     raw_count = raw.get("review_count")
     review_count = raw_count if isinstance(raw_count, int) and raw_count >= 0 else 0
+    web_grounded = bool(raw.get("web_grounded"))
     return {
         "consensus": consensus,
         "summary": summary,
@@ -206,14 +231,21 @@ def normalize_audience_reception(raw: Any) -> dict[str, Any] | None:
         "criticisms": criticisms,
         "best_for": best_for,
         "review_count": review_count,
+        "web_grounded": web_grounded,
     }
 
 
-def _reception_prompt(title: Title, reviews: list[dict[str, Any]]) -> str:
+def _reception_prompt(
+    title: Title,
+    reviews: list[dict[str, Any]],
+    web_snippets: list[dict[str, str]] | None = None,
+) -> str:
     year = f" ({title.year})" if title.year else ""
     lines = [f"Film: {title.title}{year}"]
     if title.original_title and title.original_title != title.title:
         lines.append(f"Original title: {title.original_title}")
+    if title.imdb_id:
+        lines.append(f"IMDb ID: {title.imdb_id}")
     if title.original_language:
         lines.append(f"Language: {title.original_language}")
     if title.status:
@@ -237,12 +269,25 @@ def _reception_prompt(title: Title, reviews: list[dict[str, Any]]) -> str:
         for idx, rev in enumerate(reviews, start=1):
             score = f" [rated {rev['rating']}/10]" if rev["rating"] is not None else ""
             lines.append(f"{idx}.{score} {rev['content']}")
-    else:
+    snippets = web_snippets or []
+    if snippets:
         lines.append("")
+        lines.append(f"Web search snippets — IMDb & audience reception ({len(snippets)}):")
+        for idx, snip in enumerate(snippets, start=1):
+            src = f" [{snip['source']}]" if snip.get("source") else ""
+            lines.append(f"{idx}.{src} {snip['content']}")
+    lines.append("")
+    if reviews or snippets:
         lines.append(
-            "No TMDb audience reviews were returned for this title. Use known real-world "
-            "audience/critic reception (or web search if available); if it is unreleased or "
-            "you do not have reliable reception info, return consensus 'insufficient'."
+            "Also check IMDb user reviews and broader audience/critic reception via web search "
+            "if available, and synthesize all sources into a balanced, spoiler-free summary."
+        )
+    else:
+        lines.append(
+            "No TMDb audience reviews were returned for this title. Search the web (if available) "
+            "for IMDb user reviews and audience/critic reception, or use known real-world "
+            "reception; if it is unreleased or you do not have reliable reception info, return "
+            "consensus 'insufficient'."
         )
     return "\n".join(lines)
 
@@ -261,14 +306,17 @@ def generate_audience_reception(
         if cached is not None:
             return cached
     reviews = fetch_tmdb_reviews(tmdb, title.tmdb_id)
-    prompt = _reception_prompt(title, reviews)
-    text = llm.generate(RECEPTION_SYSTEM, prompt, json_reply=True)
+    web_snippets = fetch_web_reception_snippets(session, title)
+    prompt = _reception_prompt(title, reviews, web_snippets)
+    text = llm.generate(RECEPTION_SYSTEM, prompt, json_reply=True, web_search=True)
+    llm_web_grounded = bool(getattr(llm, "last_call_web_grounded", False))
     try:
         answer = json.loads(text[text.index("{") : text.rindex("}") + 1])
     except ValueError as error:
         raise LlmError("The LLM's answer wasn't JSON") from error
     if isinstance(answer, dict):
         answer["review_count"] = len(reviews)
+        answer["web_grounded"] = bool(web_snippets) or llm_web_grounded
     parsed = normalize_audience_reception(answer)
     if parsed is None:
         raise LlmError("The LLM's answer was missing required reception fields")

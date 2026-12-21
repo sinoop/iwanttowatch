@@ -103,7 +103,91 @@ class LlmError(Exception):
 
 class LlmProvider(Protocol):
     # json_reply asks for a reply that is only a JSON object, for prompts that want one.
-    def generate(self, system: str, prompt: str, *, json_reply: bool = False) -> str: ...
+    # web_search enables provider-native web grounding (e.g. Gemini Google Search) when supported.
+    def generate(
+        self,
+        system: str,
+        prompt: str,
+        *,
+        json_reply: bool = False,
+        web_search: bool = False,
+    ) -> str: ...
+
+
+def search_web_results(
+    query: str,
+    *,
+    searxng_url: str | None = None,
+    web_search_api_key: str | None = None,
+    max_results: int = MAX_SEARCH_RESULTS,
+) -> list[dict[str, str]]:
+    """Query configured SearXNG or Ollama Web Search API, returning normalized result dicts."""
+    clean_query = query.strip()
+    if not clean_query:
+        return []
+    searxng = (searxng_url or "").strip().rstrip("/") or None
+    api_key = (web_search_api_key or "").strip() or None
+    if searxng:
+        try:
+            response = httpx.get(
+                f"{searxng}/search",
+                params={"q": clean_query, "format": "json"},
+                timeout=SEARCH_TIMEOUT_SECONDS,
+            )
+            response.raise_for_status()
+            raw = response.json().get("results") or []
+            return [
+                {
+                    "title": str(item.get("title") or ""),
+                    "url": str(item.get("url") or ""),
+                    "content": str(item.get("content") or ""),
+                }
+                for item in raw[:max_results]
+                if isinstance(item, dict)
+            ]
+        except (httpx.HTTPError, ValueError) as err:
+            log.warning("SearXNG search failed for %r: %s", clean_query, err)
+    if api_key:
+        try:
+            response = httpx.post(
+                OLLAMA_WEB_SEARCH_URL,
+                headers={"Authorization": f"Bearer {api_key}"},
+                json={"query": clean_query, "max_results": max_results},
+                timeout=SEARCH_TIMEOUT_SECONDS,
+            )
+            response.raise_for_status()
+            raw = response.json().get("results") or []
+            return [
+                {
+                    "title": str(item.get("title") or ""),
+                    "url": str(item.get("url") or ""),
+                    "content": str(item.get("content") or ""),
+                }
+                for item in raw[:max_results]
+                if isinstance(item, dict)
+            ]
+        except (httpx.HTTPError, ValueError) as err:
+            log.warning("Ollama web search failed for %r: %s", clean_query, err)
+    return []
+
+
+def search_web_from_settings(
+    session: Session,
+    query: str,
+    *,
+    max_results: int = MAX_SEARCH_RESULTS,
+) -> list[dict[str, str]]:
+    """Run web search using the admin's configured SearXNG or Ollama Web Search settings."""
+    searxng_url = get_setting(session, OLLAMA_SEARXNG_URL_SETTING)
+    api_key = get_setting(session, OLLAMA_WEB_SEARCH_KEY_SETTING)
+    if not ((searxng_url or "").strip() or (api_key or "").strip()):
+        return []
+    return search_web_results(
+        query,
+        searxng_url=searxng_url,
+        web_search_api_key=api_key,
+        max_results=max_results,
+    )
 
 
 class OllamaProvider:
@@ -119,6 +203,7 @@ class OllamaProvider:
         self._model = model
         self._web_search_api_key = (web_search_api_key or "").strip() or None
         self._searxng_url = (searxng_url or "").strip().rstrip("/") or None
+        self.last_call_web_grounded = False
 
     @property
     def _has_web_search(self) -> bool:
@@ -180,6 +265,8 @@ class OllamaProvider:
                 log.warning("Ollama web search failed for %r: %s", query, err)
         if results is None:
             return json.dumps({"error": str(last_error or "Search unavailable"), "results": []})
+        if results:
+            self.last_call_web_grounded = True
         log.info("Ollama web_search query=%r (%d results)", query, len(results))
         return json.dumps({"results": results})
 
@@ -201,7 +288,15 @@ class OllamaProvider:
             body["format"] = "json"
         return _post(self._http, "/api/chat", body, "Ollama")
 
-    def generate(self, system: str, prompt: str, *, json_reply: bool = False) -> str:
+    def generate(
+        self,
+        system: str,
+        prompt: str,
+        *,
+        json_reply: bool = False,
+        web_search: bool = False,
+    ) -> str:
+        self.last_call_web_grounded = False
         messages: list[dict[str, Any]] = [
             {"role": "system", "content": system},
             {"role": "user", "content": prompt},
@@ -260,8 +355,17 @@ class GeminiProvider:
             base_url=base_url, timeout=TIMEOUT_SECONDS, headers={"x-goog-api-key": api_key}
         )
         self._model = model
+        self.last_call_web_grounded = False
 
-    def generate(self, system: str, prompt: str, *, json_reply: bool = False) -> str:
+    def generate(
+        self,
+        system: str,
+        prompt: str,
+        *,
+        json_reply: bool = False,
+        web_search: bool = False,
+    ) -> str:
+        self.last_call_web_grounded = False
         body: dict[str, Any] = {
             "systemInstruction": {"parts": [{"text": system}]},
             "contents": [{"role": "user", "parts": [{"text": prompt}]}],
@@ -269,9 +373,37 @@ class GeminiProvider:
         if json_reply:
             # Constrains the reply to well-formed JSON.
             body["generationConfig"] = {"responseMimeType": "application/json"}
-        data = _post(self._http, f"/models/{self._model}:generateContent", body, "Gemini")
+        if web_search:
+            body["tools"] = [{"google_search": {}}]
+        path = f"/models/{self._model}:generateContent"
+        try:
+            data = _post(self._http, path, body, "Gemini")
+        except LlmError as err:
+            if not web_search or "HTTP 400" not in str(err):
+                raise
+            # Older Gemini models reject combining responseMimeType with google_search,
+            # or may not support the google_search tool at all. Fall back gracefully.
+            lowered = str(err).lower()
+            if json_reply and (
+                "mime" in lowered or "response_mime_type" in lowered or "json" in lowered
+            ):
+                retry_body = {k: v for k, v in body.items() if k != "generationConfig"}
+                try:
+                    data = _post(self._http, path, retry_body, "Gemini")
+                except LlmError:
+                    plain_body = {k: v for k, v in body.items() if k != "tools"}
+                    data = _post(self._http, path, plain_body, "Gemini")
+            else:
+                plain_body = {k: v for k, v in body.items() if k != "tools"}
+                data = _post(self._http, path, plain_body, "Gemini")
         candidates = data.get("candidates") or []
-        parts = candidates[0].get("content", {}).get("parts", []) if candidates else []
+        first = candidates[0] if candidates else {}
+        grounding = first.get("groundingMetadata") if isinstance(first, dict) else None
+        if isinstance(grounding, dict) and (
+            grounding.get("webSearchQueries") or grounding.get("groundingChunks")
+        ):
+            self.last_call_web_grounded = True
+        parts = first.get("content", {}).get("parts", []) if isinstance(first, dict) else []
         return "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
 
 
@@ -307,7 +439,14 @@ class OpenAICompatibleProvider:
         self._http = httpx.Client(base_url=url, timeout=TIMEOUT_SECONDS, headers=headers)
         self._model = model
 
-    def generate(self, system: str, prompt: str, *, json_reply: bool = False) -> str:
+    def generate(
+        self,
+        system: str,
+        prompt: str,
+        *,
+        json_reply: bool = False,
+        web_search: bool = False,
+    ) -> str:
         body: dict[str, Any] = {
             "model": self._model,
             "messages": [
@@ -352,7 +491,14 @@ class ClaudeProvider:
         )
         self._model = model
 
-    def generate(self, system: str, prompt: str, *, json_reply: bool = False) -> str:
+    def generate(
+        self,
+        system: str,
+        prompt: str,
+        *,
+        json_reply: bool = False,
+        web_search: bool = False,
+    ) -> str:
         sys_prompt = f"{system}\nReturn only valid JSON." if json_reply else system
         body: dict[str, Any] = {
             "model": self._model,
@@ -405,13 +551,27 @@ class LoggedProvider:
         self._inner, self._engine = inner, session.get_bind()
         self._fields = {"purpose": purpose, "provider": provider, "model": model}
         self._user_id = user_id
+        self.last_call_web_grounded = False
 
-    def generate(self, system: str, prompt: str, *, json_reply: bool = False) -> str:
+    def generate(
+        self,
+        system: str,
+        prompt: str,
+        *,
+        json_reply: bool = False,
+        web_search: bool = False,
+    ) -> str:
         start = time.monotonic()
         reply: str | None = None
         error: str | None = None
+        self.last_call_web_grounded = False
         try:
-            reply = self._inner.generate(system, prompt, json_reply=json_reply)
+            reply = self._inner.generate(
+                system, prompt, json_reply=json_reply, web_search=web_search
+            )
+            self.last_call_web_grounded = bool(
+                getattr(self._inner, "last_call_web_grounded", False)
+            )
             return reply
         except LlmError as failure:
             error = str(failure)
@@ -484,12 +644,27 @@ class FallbackProvider:
 
     def __init__(self, providers: list[LlmProvider]) -> None:
         self._providers = providers
+        self.last_call_web_grounded = False
 
-    def generate(self, system: str, prompt: str, *, json_reply: bool = False) -> str:
+    def generate(
+        self,
+        system: str,
+        prompt: str,
+        *,
+        json_reply: bool = False,
+        web_search: bool = False,
+    ) -> str:
+        self.last_call_web_grounded = False
         failure = LlmError("No LLM is configured")
         for provider in self._providers:
             try:
-                return provider.generate(system, prompt, json_reply=json_reply)
+                reply = provider.generate(
+                    system, prompt, json_reply=json_reply, web_search=web_search
+                )
+                self.last_call_web_grounded = bool(
+                    getattr(provider, "last_call_web_grounded", False)
+                )
+                return reply
             except LlmError as error:
                 failure = error
         raise failure

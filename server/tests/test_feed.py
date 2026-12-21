@@ -649,7 +649,14 @@ def test_explain_match_includes_reasons_and_metadata(client: TestClient) -> None
     captured: list[tuple[str, str]] = []
 
     class DummyLlm:
-        def generate(self, system: str, prompt: str, json_reply: bool = False) -> str:
+        def generate(
+            self,
+            system: str,
+            prompt: str,
+            *,
+            json_reply: bool = False,
+            web_search: bool = False,
+        ) -> str:
             captured.append((system, prompt))
             return (
                 "+ Fast-paced story that matches what you loved about Maanaadu.\n"
@@ -706,7 +713,14 @@ def test_explain_match_also_populates_family_watchability_without_leaking_sectio
     client: TestClient,
 ) -> None:
     class DummyLlm:
-        def generate(self, system: str, prompt: str, json_reply: bool = False) -> str:
+        def generate(
+            self,
+            system: str,
+            prompt: str,
+            *,
+            json_reply: bool = False,
+            web_search: bool = False,
+        ) -> str:
             return (
                 "+ Gripping thriller pacing that matches your top picks.\n"
                 "- Dark family tension may feel heavy.\n\n"

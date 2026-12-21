@@ -144,6 +144,7 @@ class AudienceReception(BaseModel):
     criticisms: list[str] = Field(default_factory=list)
     best_for: str = ""
     review_count: int = 0
+    web_grounded: bool = False
 
 
 def audience_reception_out(raw: dict[str, Any] | None) -> AudienceReception | None:

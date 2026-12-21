@@ -6626,6 +6626,11 @@
             "type": "integer",
             "title": "Review Count",
             "default": 0
+          },
+          "web_grounded": {
+            "type": "boolean",
+            "title": "Web Grounded",
+            "default": false
           }
         },
         "type": "object",

@@ -2437,6 +2437,11 @@ export interface components {
              * @default 0
              */
             review_count: number;
+            /**
+             * Web Grounded
+             * @default false
+             */
+            web_grounded: boolean;
         };
         /** AutoAnalyzeUpdate */
         AutoAnalyzeUpdate: {

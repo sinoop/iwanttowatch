@@ -7,10 +7,12 @@ from sqlalchemy.orm import Session
 
 from iwanttowatch.llm import (
     CLAUDE_KEY_SETTING,
+    GEMINI_BASE_URL,
     OLLAMA_WEB_SEARCH_URL,
     OPENAI_KEY_SETTING,
     OPENAI_URL_SETTING,
     ClaudeProvider,
+    GeminiProvider,
     OllamaProvider,
     OpenAICompatibleProvider,
     llm_order,
@@ -356,3 +358,41 @@ def test_openrouter_auth_and_url_normalization(client: TestClient, mock: respx.M
     llm_state = res_ok.json()["llm"]
     assert llm_state["openai_base_url"] == "https://openrouter.ai/api/v1"
     assert llm_state["openai_model"] == "openrouter/free"
+
+
+def test_gemini_web_search_grounding_and_json_mime_fallback(mock: respx.MockRouter) -> None:
+    url = f"{GEMINI_BASE_URL}/models/gemini-2.0-flash:generateContent"
+    route = mock.post(url)
+    route.side_effect = [
+        httpx.Response(
+            400,
+            json={
+                "error": {
+                    "message": "Tool use with a response mime type: 'application/json' is unsupported"
+                }
+            },
+        ),
+        httpx.Response(
+            200,
+            json={
+                "candidates": [
+                    {
+                        "content": {"parts": [{"text": '{"consensus": "positive"}'}]},
+                        "groundingMetadata": {"webSearchQueries": ["Dune 2021 IMDb reviews"]},
+                    }
+                ]
+            },
+        ),
+    ]
+
+    provider = GeminiProvider("k" * 30, "gemini-2.0-flash")
+    reply = provider.generate("Return JSON.", "Dune reception", json_reply=True, web_search=True)
+    assert reply == '{"consensus": "positive"}'
+    assert provider.last_call_web_grounded is True
+    assert route.call_count == 2
+    first_body = json.loads(route.calls[0].request.content)
+    second_body = json.loads(route.calls[1].request.content)
+    assert first_body["tools"] == [{"google_search": {}}]
+    assert first_body["generationConfig"] == {"responseMimeType": "application/json"}
+    assert second_body["tools"] == [{"google_search": {}}]
+    assert "generationConfig" not in second_body
