@@ -1896,6 +1896,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/library/declutter/marked": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Marked
+         * @description Films marked for deletion in the next declutter.
+         */
+        get: operations["read_marked_api_v1_library_declutter_marked_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/declutter/mark": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark Candidate
+         * @description Mark or unmark a film for deletion so it can be removed with the others in Declutter.
+         */
+        post: operations["mark_candidate_api_v1_library_declutter_mark_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/library/radar/missing": {
         parameters: {
             query?: never;
@@ -2698,6 +2738,11 @@ export interface components {
             streaming_offers: string[];
             /** Is Ignored */
             is_ignored: boolean;
+            /**
+             * Is Marked
+             * @default false
+             */
+            is_marked: boolean;
         };
         /** DeclutterDeleteRequest */
         DeclutterDeleteRequest: {
@@ -2769,6 +2814,21 @@ export interface components {
             };
             /** Items */
             items: components["schemas"]["DeclutterCandidateItem"][];
+        };
+        /** DeclutterMarkRequest */
+        DeclutterMarkRequest: {
+            /** Tmdb Id */
+            tmdb_id: number;
+            /**
+             * Marked
+             * @default true
+             */
+            marked: boolean;
+        };
+        /** DeclutterMarked */
+        DeclutterMarked: {
+            /** Tmdb Ids */
+            tmdb_ids: number[];
         };
         /** DivergentTitle */
         DivergentTitle: {
@@ -8296,6 +8356,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DeclutterIgnoreResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_marked_api_v1_library_declutter_marked_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeclutterMarked"];
+                };
+            };
+        };
+    };
+    mark_candidate_api_v1_library_declutter_mark_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeclutterMarkRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeclutterMarked"];
                 };
             };
             /** @description Validation Error */

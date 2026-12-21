@@ -5086,6 +5086,70 @@
         }
       }
     },
+    "/api/v1/library/declutter/marked": {
+      "get": {
+        "tags": [
+          "declutter"
+        ],
+        "summary": "Read Marked",
+        "description": "Films marked for deletion in the next declutter.",
+        "operationId": "read_marked_api_v1_library_declutter_marked_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeclutterMarked"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/library/declutter/mark": {
+      "post": {
+        "tags": [
+          "declutter"
+        ],
+        "summary": "Mark Candidate",
+        "description": "Mark or unmark a film for deletion so it can be removed with the others in Declutter.",
+        "operationId": "mark_candidate_api_v1_library_declutter_mark_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeclutterMarkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeclutterMarked"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/library/radar/missing": {
       "get": {
         "tags": [
@@ -7358,6 +7422,11 @@
           "is_ignored": {
             "type": "boolean",
             "title": "Is Ignored"
+          },
+          "is_marked": {
+            "type": "boolean",
+            "title": "Is Marked",
+            "default": false
           }
         },
         "type": "object",
@@ -7539,6 +7608,40 @@
           "items"
         ],
         "title": "DeclutterInspection"
+      },
+      "DeclutterMarkRequest": {
+        "properties": {
+          "tmdb_id": {
+            "type": "integer",
+            "title": "Tmdb Id"
+          },
+          "marked": {
+            "type": "boolean",
+            "title": "Marked",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "tmdb_id"
+        ],
+        "title": "DeclutterMarkRequest"
+      },
+      "DeclutterMarked": {
+        "properties": {
+          "tmdb_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Tmdb Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tmdb_ids"
+        ],
+        "title": "DeclutterMarked"
       },
       "DivergentTitle": {
         "properties": {

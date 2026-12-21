@@ -19,6 +19,8 @@ import {
   type TitlePreview,
   useAssignToChild,
   useChildren,
+  useDeclutterMarked,
+  useMarkForDeclutter,
   useServerSettings,
   useShortlist,
 } from './api'
@@ -28,6 +30,7 @@ import { segmentedBadgeClass, segmentedTabClass } from './tabs'
 import { Button, ErrorText, Poster, SegmentedCapsule } from './ui'
 import { TagIcon } from './TagIcon'
 import PersonDialog from './PersonDialog'
+import { TrashIcon } from './settings/SettingsLayout'
 
 type TitleTab = 'details' | 'family' | 'watch'
 
@@ -618,6 +621,12 @@ function Details({
                   {film.shortlisted ? 'Shortlisted' : 'Shortlist'}
                 </span>
               </button>
+
+              <DeclutterMarkButton
+                tmdbId={tmdbId}
+                title={film.title}
+                onServer={film.availability.on_jellyfin || Boolean(film.radarr?.has_file)}
+              />
 
               {!me?.is_child && (children.data?.length ?? 0) > 0 && (
                 <AssignToChildButton
@@ -2005,6 +2014,61 @@ export function Chips({
 }
 
 /** A bookmark: outlined, or filled once the film is on the shortlist. */
+/**
+ * Admin toggle that marks a film on the server for deletion, so Declutter can remove all
+ * marked films together. Hidden for films not on the server unless already marked.
+ */
+export function DeclutterMarkButton({
+  tmdbId,
+  title,
+  onServer,
+  overlay = false,
+}: {
+  tmdbId: number
+  title: string
+  onServer: boolean
+  overlay?: boolean
+}) {
+  const queryClient = useQueryClient()
+  const me = queryClient.getQueryData<Me>(['me'])
+  const markedIds = useDeclutterMarked(Boolean(me?.is_admin))
+  const mark = useMarkForDeclutter()
+  const marked = markedIds.data?.has(tmdbId) ?? false
+  if (!me?.is_admin || !markedIds.data || (!onServer && !marked)) return null
+  const label = marked
+    ? `${title} is marked for deletion in Declutter. Click to unmark.`
+    : `Mark ${title} for deletion in Declutter`
+  return (
+    <button
+      type="button"
+      aria-pressed={marked}
+      disabled={mark.isPending}
+      onClick={(e) => {
+        e.stopPropagation()
+        mark.mutate({ tmdbId, marked: !marked })
+      }}
+      title={label}
+      aria-label={label}
+      className={
+        overlay
+          ? `flex size-7 items-center justify-center rounded-md border backdrop-blur-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 disabled:opacity-60 ${
+              marked
+                ? 'border-rose-400/60 bg-rose-600/90 text-white'
+                : 'border-white/15 bg-black/70 text-white/70 opacity-0 group-hover/card:opacity-100 focus-visible:opacity-100 hover:text-rose-300 [@media(hover:none)]:opacity-100'
+            }`
+          : `flex h-7 items-center gap-1 rounded-full border px-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-rose-400 disabled:opacity-60 ${
+              marked
+                ? 'border-rose-500/40 bg-rose-500/15 text-rose-300'
+                : 'border-white/10 bg-white/5 text-white/70 hover:border-rose-500/30 hover:text-rose-300'
+            }`
+      }
+    >
+      <TrashIcon className="size-3.5" />
+      {!overlay && <span className="hidden sm:inline">{marked ? 'Marked to delete' : 'Delete later'}</span>}
+    </button>
+  )
+}
+
 export function BookmarkIcon({ filled, className = 'size-4' }: { filled: boolean; className?: string }) {
   return (
     <svg viewBox="0 0 24 24" className={className} aria-hidden="true">

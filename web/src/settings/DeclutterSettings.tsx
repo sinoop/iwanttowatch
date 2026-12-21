@@ -6,6 +6,7 @@ import {
   useDeclutterCandidates,
   useDeleteDeclutterCandidates,
   useIgnoreDeclutterCandidate,
+  useMarkForDeclutter,
   useServerSettings,
   type DeclutterCategoriesMode,
   type DeclutterWhitelistFilter,
@@ -14,6 +15,7 @@ import TitleDialog from '../TitleDialog'
 import { Button, ErrorText, Poster } from '../ui'
 
 const CATEGORY_OPTIONS = [
+  { id: 'marked', label: 'Marked for Deletion', color: 'text-red-300 bg-red-500/15 border-red-500/30' },
   { id: 'low_quality', label: 'Low Quality (<720p / CAM)', color: 'text-orange-400 bg-orange-500/10 border-orange-500/20' },
   { id: 'unplayable', label: 'Unplayable in Jellyfin', color: 'text-purple-400 bg-purple-500/10 border-purple-500/20' },
   { id: 'disliked', label: 'Watched & Disliked', color: 'text-rose-400 bg-rose-500/10 border-rose-500/20' },
@@ -42,6 +44,7 @@ export function DeclutterSettings() {
   )
   const deleteMutation = useDeleteDeclutterCandidates()
   const ignoreMutation = useIgnoreDeclutterCandidate()
+  const markMutation = useMarkForDeclutter()
 
   const data = candidates.data
   const items = (data?.items ?? []).filter((item) => item.size_bytes > 0)
@@ -52,6 +55,7 @@ export function DeclutterSettings() {
     Boolean(settings.data?.jellyfin?.url) || (data?.jellyfin_configured ?? false)
 
   const nonProtected = items.filter((i) => !i.is_protected).map((i) => i.tmdb_id)
+  const markedIds = items.filter((i) => i.is_marked).map((i) => i.tmdb_id)
   const allSafeSelected =
     nonProtected.length > 0 && nonProtected.every((id) => selectedIds.includes(id))
 
@@ -403,6 +407,16 @@ export function DeclutterSettings() {
           </div>
 
           <div className="flex items-center gap-2">
+            {markedIds.length > 0 && (
+              <Button
+                variant="ghost"
+                onClick={() => setSelectedIds(markedIds)}
+                className="px-3 py-1.5 text-xs text-red-300 hover:bg-red-500/15 hover:text-red-100"
+                title="Select every film marked for deletion from My Taste or a film's pop-up"
+              >
+                Select marked ({markedIds.length})
+              </Button>
+            )}
             {selectedIds.length > 0 && (
               <Button
                 variant="ghost"
@@ -435,7 +449,9 @@ export function DeclutterSettings() {
           <p className="mt-1 text-white/50 max-w-md mx-auto">
             {whitelistFilter === 'only'
               ? 'No whitelisted movies found. Movies you choose to "Keep / Whitelist" will be preserved here and excluded from deletion suggestions.'
-              : selectedCategories.length > 1
+              : selectedCategories.length === 1 && selectedCategories[0] === 'marked'
+                ? 'No films are marked for deletion. Use "Delete later" in a film\'s pop-up or the trash button on My Taste to mark films you want removed together.'
+                : selectedCategories.length > 1
                 ? `No movies match the combined filter (${selectedCategories.map((c) => CATEGORY_OPTIONS.find((o) => o.id === c)?.label ?? c).join(categoriesMode === 'all' ? ' + ' : ' or ')}).`
                 : selectedCategories.length === 1 && selectedCategories[0] === 'low_quality'
                   ? 'No low quality or CAM releases found. Movies in your library meet quality standards (≥ 720p, non-CAM).'
@@ -575,13 +591,25 @@ export function DeclutterSettings() {
 
                   {/* Actions */}
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3 text-xs">
-                    <button
-                      type="button"
-                      onClick={() => handleToggleIgnore(item.tmdb_id, item.is_ignored)}
-                      className="text-white/50 underline-offset-2 hover:text-white hover:underline transition-colors"
-                    >
-                      {item.is_ignored ? 'Un-whitelist' : 'Keep / Whitelist'}
-                    </button>
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => handleToggleIgnore(item.tmdb_id, item.is_ignored)}
+                        className="text-white/50 underline-offset-2 hover:text-white hover:underline transition-colors"
+                      >
+                        {item.is_ignored ? 'Un-whitelist' : 'Keep / Whitelist'}
+                      </button>
+                      {item.is_marked && (
+                        <button
+                          type="button"
+                          disabled={markMutation.isPending}
+                          onClick={() => markMutation.mutate({ tmdbId: item.tmdb_id, marked: false })}
+                          className="text-white/50 underline-offset-2 hover:text-white hover:underline transition-colors"
+                        >
+                          Unmark
+                        </button>
+                      )}
+                    </div>
 
                     <div className="flex items-center gap-2">
                       <Button

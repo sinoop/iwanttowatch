@@ -6,8 +6,10 @@ from pydantic import BaseModel, Field
 from iwanttowatch.api.deps import AdminUser, CurrentUser, DbSession, Tmdb
 from iwanttowatch.declutter import (
     delete_declutter_candidates,
+    get_marked_tmdb_ids,
     inspect_declutter_candidates,
     set_ignored_tmdb_id,
+    set_marked_tmdb_id,
 )
 from iwanttowatch.radarr import RadarrError
 
@@ -40,6 +42,7 @@ class DeclutterCandidateItem(BaseModel):
     protection_reasons: list[str]
     streaming_offers: list[str]
     is_ignored: bool
+    is_marked: bool = False
 
 
 class DeclutterInspection(BaseModel):
@@ -76,6 +79,15 @@ class DeclutterIgnoreRequest(BaseModel):
 class DeclutterIgnoreResponse(BaseModel):
     tmdb_id: int
     ignored: bool
+
+
+class DeclutterMarkRequest(BaseModel):
+    tmdb_id: int
+    marked: bool = True
+
+
+class DeclutterMarked(BaseModel):
+    tmdb_ids: list[int]
 
 
 @router.get("", response_model=DeclutterInspection)
@@ -133,3 +145,20 @@ def ignore_candidate(
     """Whitelist/ignore a movie so it is not suggested for pruning."""
     set_ignored_tmdb_id(session, body.tmdb_id, ignored=body.ignored)
     return DeclutterIgnoreResponse(tmdb_id=body.tmdb_id, ignored=body.ignored)
+
+
+@router.get("/marked", response_model=DeclutterMarked)
+def read_marked(_admin: AdminUser, session: DbSession) -> DeclutterMarked:
+    """Films marked for deletion in the next declutter."""
+    return DeclutterMarked(tmdb_ids=sorted(get_marked_tmdb_ids(session)))
+
+
+@router.post("/mark", response_model=DeclutterMarked)
+def mark_candidate(
+    body: DeclutterMarkRequest,
+    _admin: AdminUser,
+    session: DbSession,
+) -> DeclutterMarked:
+    """Mark or unmark a film for deletion so it can be removed with the others in Declutter."""
+    set_marked_tmdb_id(session, body.tmdb_id, marked=body.marked)
+    return DeclutterMarked(tmdb_ids=sorted(get_marked_tmdb_ids(session)))

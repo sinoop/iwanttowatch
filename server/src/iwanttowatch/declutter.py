@@ -9,6 +9,9 @@ safe deletion based on:
 5. Unplayable in Jellyfin: present in Radarr with non-zero disk occupied, but missing from
    Jellyfin library.
 
+Films an admin marks for deletion from a title's pop-up or My Taste always appear, in a
+"marked" category, so they can be removed together.
+
 Includes Household Protection Guardrails to avoid pruning films shortlisted, favorited,
 or highly matched for other household members.
 """
@@ -53,7 +56,9 @@ from iwanttowatch.radarr import RadarrError, client_from_settings
 log = logging.getLogger(__name__)
 
 DECLUTTER_IGNORED_SETTING = "declutter_ignored_tmdb_ids"
+DECLUTTER_MARKED_SETTING = "declutter_marked_tmdb_ids"
 DECLUTTER_CATEGORIES = (
+    "marked",
     "low_quality",
     "disliked",
     "abandoned",
@@ -154,9 +159,8 @@ def is_low_quality_movie(radarr_movie: dict[str, Any] | None) -> tuple[bool, lis
     return (is_cam or is_sub_720), reasons
 
 
-def get_ignored_tmdb_ids(session: Session) -> set[int]:
-    """TMDb IDs the admin marked to ignore/keep in library."""
-    raw = get_setting(session, DECLUTTER_IGNORED_SETTING)
+def _get_id_set(session: Session, key: str) -> set[int]:
+    raw = get_setting(session, key)
     if not raw:
         return set()
     try:
@@ -168,16 +172,39 @@ def get_ignored_tmdb_ids(session: Session) -> set[int]:
     return set()
 
 
-def set_ignored_tmdb_id(session: Session, tmdb_id: int, ignored: bool = True) -> set[int]:
-    """Add or remove a TMDb ID from the declutter ignore list."""
-    current = get_ignored_tmdb_ids(session)
-    if ignored:
+def _set_id(session: Session, key: str, tmdb_id: int, present: bool) -> None:
+    current = _get_id_set(session, key)
+    if present:
         current.add(tmdb_id)
     else:
         current.discard(tmdb_id)
-    set_setting(session, DECLUTTER_IGNORED_SETTING, json.dumps(sorted(current)))
+    set_setting(session, key, json.dumps(sorted(current)))
+
+
+def get_ignored_tmdb_ids(session: Session) -> set[int]:
+    """TMDb IDs the admin marked to ignore/keep in library."""
+    return _get_id_set(session, DECLUTTER_IGNORED_SETTING)
+
+
+def get_marked_tmdb_ids(session: Session) -> set[int]:
+    """TMDb IDs the admin marked for deletion."""
+    return _get_id_set(session, DECLUTTER_MARKED_SETTING)
+
+
+def set_ignored_tmdb_id(session: Session, tmdb_id: int, ignored: bool = True) -> None:
+    """Add or remove a TMDb ID from the declutter ignore list; keeping a film unmarks it."""
+    _set_id(session, DECLUTTER_IGNORED_SETTING, tmdb_id, ignored)
+    if ignored:
+        _set_id(session, DECLUTTER_MARKED_SETTING, tmdb_id, False)
     session.commit()
-    return current
+
+
+def set_marked_tmdb_id(session: Session, tmdb_id: int, marked: bool = True) -> None:
+    """Add or remove a TMDb ID from the marked-for-deletion list; marking un-whitelists it."""
+    _set_id(session, DECLUTTER_MARKED_SETTING, tmdb_id, marked)
+    if marked:
+        _set_id(session, DECLUTTER_IGNORED_SETTING, tmdb_id, False)
+    session.commit()
 
 
 def inspect_declutter_candidates(
@@ -285,6 +312,7 @@ def inspect_declutter_candidates(
             all_candidate_ids.add(tmdb_id)
 
     ignored_ids = get_ignored_tmdb_ids(session)
+    marked_ids = get_marked_tmdb_ids(session)
     ignored_candidates = all_candidate_ids & ignored_ids
 
     def _size_of(tid: int) -> int:
@@ -563,6 +591,10 @@ def inspect_declutter_candidates(
         matching_categories: list[str] = []
         all_reasons: list[str] = []
 
+        is_marked = tmdb_id in marked_ids
+        if is_marked:
+            matching_categories.append("marked")
+            all_reasons.append("Marked for deletion")
         if unplayable:
             matching_categories.append("unplayable")
             all_reasons.extend(unplayable_reasons)
@@ -685,6 +717,7 @@ def inspect_declutter_candidates(
                 "protection_reasons": protection_reasons,
                 "streaming_offers": streaming_offers,
                 "is_ignored": is_ignored,
+                "is_marked": is_marked,
             }
         )
 
@@ -759,11 +792,13 @@ def delete_declutter_candidates(
             )
             deleted_count += 1
             freed_bytes += size
+            _set_id(session, DECLUTTER_MARKED_SETTING, tmdb_id, False)
         except RadarrError as err:
             failed_count += 1
             errors.append(f"Failed deleting TMDb {tmdb_id}: {err}")
             log.warning("Radarr delete failed for tmdb %s: %s", tmdb_id, err)
 
+    session.commit()
     return {
         "success": True,
         "deleted_count": deleted_count,

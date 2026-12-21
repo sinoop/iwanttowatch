@@ -918,3 +918,42 @@ def test_declutter_low_interest_candidates(client: TestClient, fake_radarr: Fake
     assert res.status_code == 200
     ids = {it["tmdb_id"] for it in res.json()["items"]}
     assert ids == {501, 502}
+
+
+def test_declutter_marked_for_deletion(client: TestClient, fake_radarr: FakeRadarr) -> None:
+    _setup_radarr(client)
+    # Nothing but the mark makes these candidates: no ratings, feedback, or recommendations.
+    for tmdb_id, movie_id in ((301, 30), (302, 31)):
+        fake_radarr.movies[tmdb_id] = {
+            "id": movie_id,
+            "title": f"Movie {tmdb_id}",
+            "tmdbId": tmdb_id,
+            "year": 2020,
+            "hasFile": True,
+            "sizeOnDisk": 2_000_000_000,
+        }
+    assert client.get("/api/v1/library/declutter").json()["items"] == []
+
+    marked = client.post("/api/v1/library/declutter/mark", json={"tmdb_id": 301})
+    assert marked.json() == {"tmdb_ids": [301]}
+    client.post("/api/v1/library/declutter/mark", json={"tmdb_id": 302})
+    assert client.get("/api/v1/library/declutter/marked").json() == {"tmdb_ids": [301, 302]}
+
+    insp = client.get("/api/v1/library/declutter?category=marked").json()
+    assert {i["tmdb_id"] for i in insp["items"]} == {301, 302}
+    assert all(i["is_marked"] and i["categories"] == ["marked"] for i in insp["items"])
+    assert insp["categories_summary"]["marked"]["count"] == 2
+
+    # Keeping a marked film unmarks it; marking it again takes it off the whitelist.
+    client.post("/api/v1/library/declutter/ignore", json={"tmdb_id": 302, "ignored": True})
+    assert client.get("/api/v1/library/declutter/marked").json() == {"tmdb_ids": [301]}
+    client.post("/api/v1/library/declutter/mark", json={"tmdb_id": 302})
+    insp = client.get("/api/v1/library/declutter").json()
+    assert [i["is_ignored"] for i in insp["items"]] == [False, False]
+
+    client.post("/api/v1/library/declutter/mark", json={"tmdb_id": 302, "marked": False})
+    assert client.get("/api/v1/library/declutter/marked").json() == {"tmdb_ids": [301]}
+
+    deleted = client.post("/api/v1/library/declutter/delete", json={"tmdb_ids": [301]})
+    assert deleted.json()["deleted_count"] == 1
+    assert client.get("/api/v1/library/declutter/marked").json() == {"tmdb_ids": []}

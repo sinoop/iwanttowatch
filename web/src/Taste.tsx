@@ -10,7 +10,7 @@ import PersonDialog, { HeartIcon } from './PersonDialog'
 import OutlierReviewDialog from './OutlierReviewDialog'
 import { FilmSearch } from './Search'
 import { WatchBadges } from './Streaming'
-import TitleDialog, { MatchBadge } from './TitleDialog'
+import TitleDialog, { DeclutterMarkButton, MatchBadge } from './TitleDialog'
 import { segmentedBadgeClass, segmentedTabClass } from './tabs'
 import { Button, ErrorText, Poster, SegmentedCapsule } from './ui'
 import { YearFilter } from './YearFilter'
@@ -1000,7 +1000,7 @@ function RatingCard({
     (item.rating != null ? ratingToReaction(item.rating) : undefined)
   const reaction = reactionVal ? REACTIONS.find((r) => r.value === reactionVal) : null
   return (
-    <li className="min-w-0">
+    <li className="group/card relative min-w-0">
       <button
         type="button"
         onClick={() => onSelectFilm(item.tmdb_id)}
@@ -1064,6 +1064,16 @@ function RatingCard({
           </p>
         )}
       </button>
+      <div className="pointer-events-none absolute inset-x-0 top-0 aspect-[2/3]">
+        <div className="pointer-events-auto absolute right-1.5 bottom-1.5">
+          <DeclutterMarkButton
+            tmdbId={item.tmdb_id}
+            title={item.title}
+            onServer={where?.on_jellyfin ?? false}
+            overlay
+          />
+        </div>
+      </div>
       <WatchBadges availability={where} />
     </li>
   )
