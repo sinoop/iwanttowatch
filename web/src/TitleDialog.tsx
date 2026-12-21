@@ -888,30 +888,11 @@ function Details({
           )}
 
           {activeTab === 'cast' && (
-            <div role="tabpanel" id="title-panel-cast" aria-labelledby="title-tab-cast">
-              <dl className="space-y-6 text-sm">
-                {(
-                  [
-                    ['Directed by', film.directors],
-                    ['Starring', film.cast],
-                  ] as const
-                ).map(
-                  ([label, people]) =>
-                    people.length > 0 && (
-                      <div key={label} className="space-y-3">
-                        <dt className="text-xs font-semibold tracking-wide text-white/45 uppercase">
-                          {label}
-                        </dt>
-                        <dd className="grid grid-cols-[repeat(auto-fill,minmax(6.75rem,1fr))] gap-4">
-                          {people.map((p) => (
-                            <PersonCreditTile key={p.id} person={p} onSelect={onSelectPerson} />
-                          ))}
-                        </dd>
-                      </div>
-                    ),
-                )}
-              </dl>
-            </div>
+            <CastCrewPanel
+              directors={film.directors}
+              cast={film.cast}
+              onSelectPerson={onSelectPerson}
+            />
           )}
 
           {activeTab === 'remakes' && hasRelated && (
@@ -1025,6 +1006,7 @@ function RelatedRow({
 }
 
 const PERSON_AVATAR_BASE = 'https://image.tmdb.org/t/p/w185'
+const PERSON_PHOTO_LARGE_BASE = 'https://image.tmdb.org/t/p/h632'
 
 function personInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean)
@@ -1066,37 +1048,193 @@ function PersonCreditChip({
   )
 }
 
+function CastCrewPanel({
+  directors,
+  cast,
+  onSelectPerson,
+}: {
+  directors: TitleDetail['directors']
+  cast: TitleDetail['cast']
+  onSelectPerson?: (personId: number) => void
+}) {
+  const [zoomedPerson, setZoomedPerson] = useState<TitleDetail['directors'][number] | null>(null)
+
+  return (
+    <div role="tabpanel" id="title-panel-cast" aria-labelledby="title-tab-cast">
+      <dl className="space-y-6 text-sm">
+        {(
+          [
+            ['Directed by', directors],
+            ['Starring', cast],
+          ] as const
+        ).map(
+          ([label, people]) =>
+            people.length > 0 && (
+              <div key={label} className="space-y-3">
+                <dt className="text-xs font-semibold tracking-wide text-white/45 uppercase">
+                  {label}
+                </dt>
+                <dd className="grid grid-cols-[repeat(auto-fill,minmax(6.75rem,1fr))] gap-4">
+                  {people.map((p) => (
+                    <PersonCreditTile
+                      key={p.id}
+                      person={p}
+                      onSelect={onSelectPerson}
+                      onZoom={setZoomedPerson}
+                    />
+                  ))}
+                </dd>
+              </div>
+            ),
+        )}
+      </dl>
+      {zoomedPerson?.profile_path && (
+        <PersonPhotoLightbox
+          person={zoomedPerson}
+          onClose={() => setZoomedPerson(null)}
+          onOpenProfile={
+            onSelectPerson
+              ? () => {
+                  const id = zoomedPerson.id
+                  setZoomedPerson(null)
+                  onSelectPerson(id)
+                }
+              : undefined
+          }
+        />
+      )}
+    </div>
+  )
+}
+
 function PersonCreditTile({
   person,
   onSelect,
+  onZoom,
 }: {
   person: TitleDetail['directors'][number]
   onSelect?: (personId: number) => void
+  onZoom?: (person: TitleDetail['directors'][number]) => void
 }) {
   const [failed, setFailed] = useState(false)
+  const hasPhoto = Boolean(person.profile_path && !failed)
+  const canZoom = hasPhoto && Boolean(onZoom)
+
+  if (!canZoom) {
+    return (
+      <button
+        type="button"
+        onClick={() => onSelect?.(person.id)}
+        className="group flex flex-col items-center gap-2.5 rounded-xl p-2 text-center transition-colors hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      >
+        <span className="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-white/10 bg-white/10 text-lg font-bold text-white/70 transition-colors group-hover:border-accent/60 group-focus-visible:border-accent/60 sm:size-24">
+          {hasPhoto ? (
+            <img
+              src={`${PERSON_AVATAR_BASE}${person.profile_path}`}
+              alt=""
+              loading="lazy"
+              onError={() => setFailed(true)}
+              className="size-full object-cover object-top"
+            />
+          ) : (
+            personInitials(person.name)
+          )}
+        </span>
+        <span className="line-clamp-2 text-xs leading-snug font-medium text-white/90 transition-colors group-hover:text-accent group-focus-visible:text-accent">
+          {person.name}
+        </span>
+      </button>
+    )
+  }
+
   return (
-    <button
-      type="button"
-      onClick={() => onSelect?.(person.id)}
-      className="group flex flex-col items-center gap-2.5 rounded-xl p-2 text-center transition-colors hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-    >
-      <span className="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-white/10 bg-white/10 text-lg font-bold text-white/70 transition-colors group-hover:border-accent/60 group-focus-visible:border-accent/60 sm:size-24">
-        {person.profile_path && !failed ? (
-          <img
-            src={`${PERSON_AVATAR_BASE}${person.profile_path}`}
-            alt=""
-            loading="lazy"
-            onError={() => setFailed(true)}
-            className="size-full object-cover object-top"
-          />
-        ) : (
-          personInitials(person.name)
-        )}
-      </span>
-      <span className="line-clamp-2 text-xs leading-snug font-medium text-white/90 transition-colors group-hover:text-accent group-focus-visible:text-accent">
+    <div className="flex flex-col items-center gap-2.5 rounded-xl p-2 text-center transition-colors hover:bg-white/5">
+      <button
+        type="button"
+        onClick={() => onZoom?.(person)}
+        aria-label={`Enlarge photo of ${person.name}`}
+        className="group flex size-20 shrink-0 cursor-zoom-in items-center justify-center overflow-hidden rounded-full border-2 border-white/10 bg-white/10 transition-colors hover:border-accent/60 focus-visible:border-accent/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:size-24"
+      >
+        <img
+          src={`${PERSON_AVATAR_BASE}${person.profile_path}`}
+          alt={person.name}
+          loading="lazy"
+          onError={() => setFailed(true)}
+          className="size-full object-cover object-top transition-transform duration-200 group-hover:scale-105"
+        />
+      </button>
+      <button
+        type="button"
+        onClick={() => onSelect?.(person.id)}
+        className="line-clamp-2 rounded px-1 text-xs leading-snug font-medium text-white/90 transition-colors hover:text-accent focus-visible:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      >
         {person.name}
-      </span>
-    </button>
+      </button>
+    </div>
+  )
+}
+
+function PersonPhotoLightbox({
+  person,
+  onClose,
+  onOpenProfile,
+}: {
+  person: TitleDetail['directors'][number]
+  onClose: () => void
+  onOpenProfile?: () => void
+}) {
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation()
+        onClose()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [onClose])
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={person.name}
+      onClick={onClose}
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/85 p-6 backdrop-blur-sm"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="relative flex max-h-[90vh] max-w-md flex-col items-center gap-4"
+      >
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close photo"
+          className="absolute -top-3 -right-3 z-10 flex size-9 items-center justify-center rounded-full border border-white/15 bg-black/80 text-white/80 transition-colors hover:bg-white/15 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        >
+          <svg viewBox="0 0 20 20" fill="currentColor" className="size-5" aria-hidden="true">
+            <path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z" />
+          </svg>
+        </button>
+        <img
+          src={`${PERSON_PHOTO_LARGE_BASE}${person.profile_path}`}
+          alt={person.name}
+          className="max-h-[75vh] w-auto max-w-full rounded-2xl border border-white/15 bg-white/5 object-contain shadow-2xl"
+        />
+        <div className="flex flex-col items-center gap-1.5 text-center">
+          <p className="text-base font-semibold text-white">{person.name}</p>
+          {onOpenProfile && (
+            <button
+              type="button"
+              onClick={onOpenProfile}
+              className="rounded-full border border-white/15 bg-white/10 px-3.5 py-1 text-xs font-medium text-white/90 transition-colors hover:border-accent/50 hover:bg-accent/15 hover:text-accent"
+            >
+              View profile
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
   )
 }
 

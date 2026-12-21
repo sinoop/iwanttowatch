@@ -13,6 +13,7 @@ import {
   ActivityIndicator,
   Animated,
   Image,
+  Modal,
   ScrollView,
   View,
   useWindowDimensions,
@@ -1056,6 +1057,7 @@ function CastCrewSection({
 }) {
   const windowWidth = useWindowDimensions().width
   const [measuredWidth, setMeasuredWidth] = useState(0)
+  const [zoomedPerson, setZoomedPerson] = useState<TitleDetail['directors'][number] | null>(null)
   const containerWidth = measuredWidth > 0 ? measuredWidth : Math.max(0, windowWidth - 48)
   const cols = Math.max(2, Math.floor((containerWidth + CAST_TILE_GAP) / (CAST_TILE_MIN_WIDTH + CAST_TILE_GAP)))
   const tileWidth =
@@ -1088,11 +1090,27 @@ function CastCrewSection({
                     width={tileWidth}
                     avatarSize={avatarSize}
                     onSelect={onSelect}
+                    onZoom={setZoomedPerson}
                   />
                 ))}
               </View>
             </View>
           ),
+      )}
+      {zoomedPerson?.profile_path && (
+        <PersonPhotoLightbox
+          person={zoomedPerson}
+          onClose={() => setZoomedPerson(null)}
+          onOpenProfile={
+            onSelect
+              ? () => {
+                  const id = zoomedPerson.id
+                  setZoomedPerson(null)
+                  onSelect(id)
+                }
+              : undefined
+          }
+        />
       )}
     </View>
   )
@@ -1103,40 +1121,86 @@ function PersonCreditTile({
   width,
   avatarSize,
   onSelect,
+  onZoom,
 }: {
   person: TitleDetail['directors'][number]
   width: number
   avatarSize: number
   onSelect?: (personId: number) => void
+  onZoom?: (person: TitleDetail['directors'][number]) => void
 }) {
   const [failed, setFailed] = useState(false)
+  const hasPhoto = Boolean(person.profile_path && !failed)
+  const canZoom = hasPhoto && Boolean(onZoom)
+
+  if (!canZoom) {
+    return (
+      <Tap
+        onPress={() => onSelect?.(person.id)}
+        accessibilityLabel={person.name}
+        style={[tw`items-center gap-2.5 rounded-xl p-2`, { width }]}
+        activeStyle={tw`bg-white/5`}
+      >
+        {({ pressed, focused }) => (
+          <>
+            <View
+              style={[
+                tw`shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-white/10 bg-white/10`,
+                { width: avatarSize, height: avatarSize },
+                (pressed || focused) && tw`border-accent/60`,
+              ]}
+            >
+              {hasPhoto ? (
+                <Image
+                  source={{ uri: tmdbImage(person.profile_path!, 'w185') }}
+                  onError={() => setFailed(true)}
+                  style={tw`h-full w-full`}
+                  resizeMode="cover"
+                />
+              ) : (
+                <T style={tw`text-lg font-bold text-white/70`}>{personInitials(person.name)}</T>
+              )}
+            </View>
+            <T
+              numberOfLines={2}
+              style={[
+                tw`text-center text-xs font-medium leading-snug text-white/90`,
+                (pressed || focused) && tw`text-accent`,
+              ]}
+            >
+              {person.name}
+            </T>
+          </>
+        )}
+      </Tap>
+    )
+  }
+
   return (
-    <Tap
-      onPress={() => onSelect?.(person.id)}
-      accessibilityLabel={person.name}
-      style={[tw`items-center gap-2.5 rounded-xl p-2`, { width }]}
-      activeStyle={tw`bg-white/5`}
-    >
-      {({ pressed, focused }) => (
-        <>
+    <View style={[tw`items-center gap-2.5 rounded-xl p-2`, { width }]}>
+      <Tap
+        onPress={() => onZoom?.(person)}
+        accessibilityLabel={`Enlarge photo of ${person.name}`}
+        style={[tw`shrink-0 overflow-hidden rounded-full`, { width: avatarSize, height: avatarSize }]}
+      >
+        {({ pressed, focused }) => (
           <View
             style={[
-              tw`shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-white/10 bg-white/10`,
-              { width: avatarSize, height: avatarSize },
+              tw`h-full w-full overflow-hidden rounded-full border-2 border-white/10 bg-white/10`,
               (pressed || focused) && tw`border-accent/60`,
             ]}
           >
-            {person.profile_path && !failed ? (
-              <Image
-                source={{ uri: tmdbImage(person.profile_path, 'w185') }}
-                onError={() => setFailed(true)}
-                style={tw`h-full w-full`}
-                resizeMode="cover"
-              />
-            ) : (
-              <T style={tw`text-lg font-bold text-white/70`}>{personInitials(person.name)}</T>
-            )}
+            <Image
+              source={{ uri: tmdbImage(person.profile_path!, 'w185') }}
+              onError={() => setFailed(true)}
+              style={tw`h-full w-full`}
+              resizeMode="cover"
+            />
           </View>
+        )}
+      </Tap>
+      <Tap onPress={() => onSelect?.(person.id)} accessibilityLabel={person.name} style={tw`rounded px-1`}>
+        {({ pressed, focused }) => (
           <T
             numberOfLines={2}
             style={[
@@ -1146,9 +1210,78 @@ function PersonCreditTile({
           >
             {person.name}
           </T>
-        </>
-      )}
-    </Tap>
+        )}
+      </Tap>
+    </View>
+  )
+}
+
+function PersonPhotoLightbox({
+  person,
+  onClose,
+  onOpenProfile,
+}: {
+  person: TitleDetail['directors'][number]
+  onClose: () => void
+  onOpenProfile?: () => void
+}) {
+  const { width, height } = useWindowDimensions()
+  const maxWidth = Math.min(420, Math.max(220, width - 64))
+  const maxHeight = Math.min(560, Math.max(260, height - 180))
+
+  return (
+    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
+      <View style={tw`flex-1 items-center justify-center bg-black/85 p-6`}>
+        <Tap
+          onPress={onClose}
+          accessibilityLabel="Close photo backdrop"
+          style={tw`absolute inset-0`}
+        />
+        <View style={tw`items-center gap-4`}>
+          <View style={tw`relative`}>
+            <Image
+              source={{ uri: tmdbImage(person.profile_path!, 'h632') }}
+              accessibilityLabel={person.name}
+              style={[
+                tw`rounded-2xl border border-white/15 bg-white/5`,
+                { width: maxWidth, height: maxHeight },
+              ]}
+              resizeMode="contain"
+            />
+            <Tap
+              onPress={onClose}
+              accessibilityLabel="Close photo"
+              style={tw`absolute -top-3 -right-3 size-9 items-center justify-center rounded-full border border-white/15 bg-black/80`}
+              activeStyle={tw`bg-white/15`}
+            >
+              <Icon
+                viewBox="0 0 20 20"
+                size={20}
+                fill="rgba(255,255,255,0.85)"
+                d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z"
+              />
+            </Tap>
+          </View>
+          <View style={tw`items-center gap-2`}>
+            <T style={tw`text-base font-semibold text-white`}>{person.name}</T>
+            {onOpenProfile && (
+              <Tap
+                onPress={onOpenProfile}
+                accessibilityLabel={`View profile for ${person.name}`}
+                style={tw`rounded-full border border-white/15 bg-white/10 px-4 py-1.5`}
+                activeStyle={tw`border-accent/50 bg-accent/15`}
+              >
+                {({ pressed, focused }) => (
+                  <T style={[tw`text-xs font-medium text-white/90`, (pressed || focused) && tw`text-accent`]}>
+                    View profile
+                  </T>
+                )}
+              </Tap>
+            )}
+          </View>
+        </View>
+      </View>
+    </Modal>
   )
 }
 
