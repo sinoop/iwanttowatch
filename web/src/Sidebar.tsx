@@ -294,7 +294,11 @@ export default function Sidebar({
   headerAction: ReactNode
 }) {
   const path = useLocation().pathname
-  const version = useServerSettings().data?.version
+  const serverSettings = useServerSettings().data
+  const version = serverSettings?.version
+  const updateAvailable = Boolean(serverSettings?.update_available && serverSettings?.latest_version)
+  const latestVersion = serverSettings?.latest_version
+  const latestReleaseUrl = serverSettings?.latest_release_url ?? 'https://github.com/sinoop/iwanttowatch/releases'
   const settingsMenu = useSettingsMenu(me)
   const settingsItems = [...settingsMenu.personal, ...settingsMenu.admin]
   const [menu, setMenu] = useState<{ level: Level; path: string }>(() => ({ level: levelFor(path, settingsItems), path }))
@@ -417,14 +421,28 @@ export default function Sidebar({
             <Logo />
           </button>
           {version && (
-            <a
-              href="https://github.com/sinoop/iwanttowatch/releases"
-              target="_blank"
-              rel="noreferrer"
-              className="mt-0.5 ml-[42px] block text-[11px] text-white/40 underline-offset-2 hover:text-white/70 hover:underline"
-            >
-              v{version}
-            </a>
+            <div className="mt-0.5 ml-[42px] flex flex-wrap items-center gap-1.5 text-[11px]">
+              <a
+                href="https://github.com/sinoop/iwanttowatch/releases"
+                target="_blank"
+                rel="noreferrer"
+                className="text-white/40 underline-offset-2 hover:text-white/70 hover:underline"
+              >
+                v{version}
+              </a>
+              {updateAvailable && latestVersion && (
+                <a
+                  href={latestReleaseUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  title={`New version v${latestVersion} available on GitHub`}
+                  className="inline-flex items-center gap-1 rounded-full bg-accent/15 px-1.5 py-0.5 text-[10px] font-medium text-accent transition-colors hover:bg-accent/25"
+                >
+                  <span className="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden="true" />
+                  v{latestVersion} available
+                </a>
+              )}
+            </div>
           )}
         </div>
         {headerAction}

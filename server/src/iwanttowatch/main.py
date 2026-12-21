@@ -40,6 +40,7 @@ from iwanttowatch.db import create_db_engine, upgrade_database, upgrade_pending
 from iwanttowatch.feed import FeedWorker
 from iwanttowatch.imports import ImportWorker
 from iwanttowatch.jellyfin import JellyfinWorker
+from iwanttowatch.updates import UpdateChecker
 
 SESSION_MAX_AGE = 30 * 24 * 3600
 IMMUTABLE = "public, max-age=31536000, immutable"
@@ -168,6 +169,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.jellyfin_worker = JellyfinWorker(engine, settings.tmdb_base_url)
     app.state.jellyfin_worker.start()
     app.state.backup_dir = backup_dir
+    app.state.update_checker = UpdateChecker(settings.update_check_url)
     BackupWorker(engine, backup_dir).start()
     # Text compresses well: the web app's script is about a third of its size gzipped.
     app.add_middleware(GZipMiddleware, minimum_size=1000)

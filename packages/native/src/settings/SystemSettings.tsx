@@ -4,11 +4,15 @@ import { useEffect, useState } from 'react'
 import { ScrollView, TextInput, View } from 'react-native'
 import { api, copyToClipboard, errorMessage, serverUrl } from '../api'
 import { downloadAndShare } from '../files'
+import { usePlatform } from '../platform'
 import { tw } from '../tw'
 import { Button, ErrorText, Select, T, Tap } from '../ui'
 import { OnBadge, mono } from './SettingsLayout'
 
 export function SystemSettings({ settings, subsection = 'logs' }: { settings: ServerSettings; subsection?: string }) {
+  if (subsection === 'updates') {
+    return <UpdatesSection settings={settings} />
+  }
   if (subsection === 'profiling') {
     return <ProfilingSection enabled={settings.profiling_enabled ?? false} />
   }
@@ -220,6 +224,102 @@ function ProfilingSection({ enabled }: { enabled: boolean }) {
         </Button>
       </View>
       {toggle.error && <ErrorText style={tw`mt-3`}>{toggle.error.message}</ErrorText>}
+    </View>
+  )
+}
+
+function UpdatesSection({ settings }: { settings: ServerSettings }) {
+  const queryClient = useQueryClient()
+  const { openUrl } = usePlatform()
+  const enabled = settings.update_check_enabled ?? true
+  const latestVersion = settings.latest_version
+  const releaseUrl = settings.latest_release_url ?? 'https://github.com/sinoop/iwanttowatch/releases'
+  const updateAvailable = Boolean(settings.update_available && latestVersion)
+
+  const toggle = useMutation({
+    mutationFn: async (next: boolean) => {
+      const { data, error } = await api.PUT('/api/v1/settings/updates', {
+        body: { enabled: next },
+      })
+      if (error) throw new Error(errorMessage(error))
+      return data
+    },
+    onSuccess: (data) => {
+      queryClient.setQueryData(['settings'], data)
+    },
+  })
+
+  const checkNow = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await api.POST('/api/v1/settings/updates/check')
+      if (error) throw new Error(errorMessage(error))
+      return data
+    },
+    onSuccess: (data) => {
+      queryClient.setQueryData(['settings'], data)
+    },
+  })
+
+  const error = toggle.error ?? checkNow.error
+
+  return (
+    <View style={tw`rounded-xl border border-white/10 p-5`}>
+      <View style={tw`flex-row items-center justify-between gap-4`}>
+        <T accessibilityRole="header" style={tw`font-semibold text-white`}>
+          Update notifications
+        </T>
+        <OnBadge on={enabled}>{enabled ? 'On' : 'Off'}</OnBadge>
+      </View>
+      <T style={tw`mt-2 text-sm text-white/60`}>
+        Periodically check GitHub Releases for newer versions of iWantToWatch and show an update notice next to the
+        version in the sidebar for everyone. Turn this off for offline or private setups.
+      </T>
+      <View style={tw`mt-4 gap-1.5`}>
+        <View style={tw`flex-row flex-wrap items-center gap-2`}>
+          <T style={tw`text-sm text-white/70`}>Installed version:</T>
+          <T style={[tw`text-sm text-white`, mono]}>v{settings.version}</T>
+          {enabled && updateAvailable && latestVersion && (
+            <Tap
+              accessibilityRole="link"
+              onPress={() => void openUrl(releaseUrl)}
+              style={tw`rounded-full bg-accent/15 px-2 py-0.5`}
+            >
+              <T style={tw`text-xs font-medium text-accent`}>v{latestVersion} available</T>
+            </Tap>
+          )}
+          {enabled && !updateAvailable && latestVersion && (
+            <View style={tw`rounded-full bg-emerald-500/15 px-2 py-0.5`}>
+              <T style={tw`text-xs text-emerald-300`}>Up to date</T>
+            </View>
+          )}
+        </View>
+        {enabled && settings.update_checked_at && (
+          <T style={tw`text-xs text-white/45`}>
+            Last checked{' '}
+            {new Date(settings.update_checked_at).toLocaleString(undefined, {
+              dateStyle: 'medium',
+              timeStyle: 'short',
+            })}
+            {!latestVersion ? ' (could not reach GitHub)' : ''}
+          </T>
+        )}
+      </View>
+      <View style={tw`mt-4 flex-row flex-wrap gap-2`}>
+        <Button variant={enabled ? 'ghost' : 'primary'} onPress={() => toggle.mutate(!enabled)} disabled={toggle.isPending}>
+          {enabled ? 'Turn off' : 'Turn on'}
+        </Button>
+        {enabled && (
+          <Button
+            variant="ghost"
+            style={tw`border border-white/10`}
+            onPress={() => checkNow.mutate()}
+            disabled={checkNow.isPending}
+          >
+            {checkNow.isPending ? 'Checking…' : 'Check now'}
+          </Button>
+        )}
+      </View>
+      {error && <ErrorText style={tw`mt-3`}>{error.message}</ErrorText>}
     </View>
   )
 }

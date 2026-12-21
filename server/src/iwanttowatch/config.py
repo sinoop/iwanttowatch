@@ -23,6 +23,8 @@ class Settings(BaseSettings):
     backup_dir: Path | None = None
     # Overridable for proxies and local testing against a stub.
     tmdb_base_url: str = "https://api.themoviedb.org/3"
+    # GitHub Releases API endpoint used by the optional update check.
+    update_check_url: str = "https://api.github.com/repos/sinoop/iwanttowatch/releases/latest"
     # Enable verbose profiling logs (IWANTTOWATCH_DEBUG=true).
     debug: bool = False
 

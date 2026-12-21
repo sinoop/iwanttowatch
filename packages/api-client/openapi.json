@@ -512,6 +512,64 @@
         }
       }
     },
+    "/api/v1/settings/updates": {
+      "put": {
+        "summary": "Set Updates",
+        "description": "Toggle periodic checks against GitHub Releases for newer versions.",
+        "operationId": "set_updates_api_v1_settings_updates_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatesUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerSettings"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings/updates/check": {
+      "post": {
+        "summary": "Check Updates",
+        "description": "Force an immediate check against GitHub Releases when enabled.",
+        "operationId": "check_updates_api_v1_settings_updates_check_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerSettings"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/settings/profiling": {
       "put": {
         "summary": "Set Profiling",
@@ -13404,6 +13462,50 @@
             "type": "string",
             "title": "Version"
           },
+          "update_check_enabled": {
+            "type": "boolean",
+            "title": "Update Check Enabled",
+            "default": true
+          },
+          "latest_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Version"
+          },
+          "latest_release_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Release Url"
+          },
+          "update_available": {
+            "type": "boolean",
+            "title": "Update Available",
+            "default": false
+          },
+          "update_checked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Update Checked At"
+          },
           "tmdb_configured": {
             "type": "boolean",
             "title": "Tmdb Configured"
@@ -14483,6 +14585,19 @@
           "share"
         ],
         "title": "TogetherOptions"
+      },
+      "UpdatesUpdate": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "title": "UpdatesUpdate"
       },
       "ValidationError": {
         "properties": {

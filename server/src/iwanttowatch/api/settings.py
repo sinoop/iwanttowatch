@@ -68,6 +68,11 @@ from iwanttowatch.models import (
     set_setting,
 )
 from iwanttowatch.tmdb import API_KEY_SETTING, TmdbAuthError, TmdbClient, TmdbError
+from iwanttowatch.updates import (
+    UpdateChecker,
+    is_update_check_enabled,
+    set_update_check_enabled,
+)
 
 router = APIRouter(prefix="/api/v1/settings")
 
@@ -144,6 +149,16 @@ class RadarrSettings(BaseModel):
 class ServerSettings(BaseModel):
     # The running release, from the package metadata (pyproject.toml).
     version: str
+    # Whether the server checks GitHub Releases for newer versions.
+    update_check_enabled: bool = True
+    # Latest GitHub release version when fetched (without a leading 'v').
+    latest_version: str | None = None
+    # URL to the latest GitHub release page.
+    latest_release_url: str | None = None
+    # True when `update_check_enabled` is on and `latest_version` is newer than `version`.
+    update_available: bool = False
+    # UTC timestamp of the most recent update check attempt.
+    update_checked_at: datetime | None = None
     tmdb_configured: bool
     # Whether an admin created a key for the read-only debugging MCP server at /mcp.
     mcp_enabled: bool
@@ -331,7 +346,11 @@ DEBUG_PROFILING_SETTING = "debug_profiling"
 AI_AUTO_ANALYZE_SETTING = "ai_auto_analyze"
 
 
-def _settings_out(session: Session, is_admin: bool) -> ServerSettings:
+def _settings_out(
+    session: Session,
+    is_admin: bool,
+    update_checker: UpdateChecker | None = None,
+) -> ServerSettings:
     # Secrets are never returned, only whether they are set.
     raw_days = get_setting(session, DB_COMPACT_DAYS_SETTING)
     compact_days = int(raw_days) if raw_days and raw_days.isdigit() else DEFAULT_COMPACT_DAYS
@@ -339,8 +358,25 @@ def _settings_out(session: Session, is_admin: bool) -> ServerSettings:
     last_at = datetime.fromisoformat(raw_last) if raw_last else None
     bind = session.get_bind()
     size = db_size_bytes(bind) if isinstance(bind, Engine) else 0
+    update_enabled = is_update_check_enabled(session)
+    if update_checker is not None:
+        update_status = update_checker.get_status(enabled=update_enabled)
+        latest_version = update_status.latest_version
+        latest_release_url = update_status.latest_release_url
+        update_available = update_status.update_available
+        update_checked_at = update_status.checked_at
+    else:
+        latest_version = None
+        latest_release_url = None
+        update_available = False
+        update_checked_at = None
     return ServerSettings(
         version=__version__,
+        update_check_enabled=update_enabled,
+        latest_version=latest_version,
+        latest_release_url=latest_release_url,
+        update_available=update_available,
+        update_checked_at=update_checked_at,
         tmdb_configured=get_setting(session, API_KEY_SETTING) is not None,
         mcp_enabled=get_setting(session, mcp.KEY_SETTING) is not None,
         home_assistant_enabled=get_setting(session, integrations.KEY_SETTING) is not None,
@@ -373,8 +409,8 @@ def _settings_out(session: Session, is_admin: bool) -> ServerSettings:
 
 
 @router.get("")
-def read_settings(user: CurrentUser, session: DbSession) -> ServerSettings:
-    return _settings_out(session, user.is_admin)
+def read_settings(user: CurrentUser, request: Request, session: DbSession) -> ServerSettings:
+    return _settings_out(session, user.is_admin, request.app.state.update_checker)
 
 
 @router.put("/tmdb")
@@ -393,7 +429,7 @@ def set_tmdb_key(
         ) from error
     set_setting(session, API_KEY_SETTING, api_key)
     session.commit()
-    return _settings_out(session, True)
+    return _settings_out(session, True, request.app.state.update_checker)
 
 
 @router.put("/jellyfin")
@@ -419,18 +455,18 @@ def set_jellyfin(
         set_setting(session, WEBHOOK_TOKEN_SETTING, secrets.token_urlsafe(24))
     session.commit()
     request.app.state.jellyfin_worker.request_full_sync()
-    return _settings_out(session, True)
+    return _settings_out(session, True, request.app.state.update_checker)
 
 
 @router.delete("/jellyfin")
-def disconnect_jellyfin(_admin: AdminUser, session: DbSession) -> ServerSettings:
+def disconnect_jellyfin(_admin: AdminUser, request: Request, session: DbSession) -> ServerSettings:
     """Stop syncing. Watch history already synced stays; the library listing goes."""
     for key in (URL_SETTING, JELLYFIN_KEY_SETTING, WEBHOOK_TOKEN_SETTING):
         set_setting(session, key, None)
     session.execute(delete(LibraryItem))
     session.execute(delete(ConnectorStatus).where(ConnectorStatus.connector == STATUS_KEY))
     session.commit()
-    return _settings_out(session, True)
+    return _settings_out(session, True, request.app.state.update_checker)
 
 
 @router.post("/jellyfin/sync", status_code=status.HTTP_202_ACCEPTED)
@@ -439,7 +475,9 @@ def sync_jellyfin(_admin: AdminUser, request: Request) -> None:
 
 
 @router.put("/radarr")
-def set_radarr(body: RadarrUpdate, _admin: AdminUser, session: DbSession) -> ServerSettings:
+def set_radarr(
+    body: RadarrUpdate, _admin: AdminUser, request: Request, session: DbSession
+) -> ServerSettings:
     """Connect a Radarr server; verifies credentials and discovers profiles and folders."""
     url = body.url.strip().rstrip("/")
     api_key = (body.api_key or "").strip() or get_setting(session, radarr.API_KEY_SETTING)
@@ -476,15 +514,15 @@ def set_radarr(body: RadarrUpdate, _admin: AdminUser, session: DbSession) -> Ser
         auto_sync_shortlist=body.auto_sync_shortlist,
     )
     session.commit()
-    return _settings_out(session, True)
+    return _settings_out(session, True, request.app.state.update_checker)
 
 
 @router.delete("/radarr")
-def disconnect_radarr(_admin: AdminUser, session: DbSession) -> ServerSettings:
+def disconnect_radarr(_admin: AdminUser, request: Request, session: DbSession) -> ServerSettings:
     """Disconnect and clear Radarr configuration."""
     radarr.clear_settings(session)
     session.commit()
-    return _settings_out(session, True)
+    return _settings_out(session, True, request.app.state.update_checker)
 
 
 def _set_order(session: Session, order: list[ProviderName]) -> None:
@@ -492,25 +530,31 @@ def _set_order(session: Session, order: list[ProviderName]) -> None:
 
 
 @router.put("/llm/order")
-def order_llms(body: LlmOrder, _admin: AdminUser, session: DbSession) -> ServerSettings:
+def order_llms(
+    body: LlmOrder, _admin: AdminUser, request: Request, session: DbSession
+) -> ServerSettings:
     """Which provider is asked first; the next answers when it fails."""
     if sorted(body.order) != sorted(llm_order(session)):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "List each provider in use once")
     _set_order(session, body.order)
     session.commit()
-    return _settings_out(session, True)
+    return _settings_out(session, True, request.app.state.update_checker)
 
 
 @router.delete("/llm/{provider}")
-def remove_llm(provider: ProviderName, _admin: AdminUser, session: DbSession) -> ServerSettings:
+def remove_llm(
+    provider: ProviderName, _admin: AdminUser, request: Request, session: DbSession
+) -> ServerSettings:
     """Stop using a provider; its settings stay for turning it back on."""
     _set_order(session, [name for name in llm_order(session) if name != provider])
     session.commit()
-    return _settings_out(session, True)
+    return _settings_out(session, True, request.app.state.update_checker)
 
 
 @router.put("/llm")
-def set_llm(body: LlmUpdate, _admin: AdminUser, session: DbSession) -> ServerSettings:
+def set_llm(
+    body: LlmUpdate, _admin: AdminUser, request: Request, session: DbSession
+) -> ServerSettings:
     """Set up an LLM provider after a short test prompt. A new provider is asked after
     the ones already in use."""
     gemini_key = clean_api_key(body.gemini_api_key) or clean_api_key(
@@ -609,7 +653,7 @@ def set_llm(body: LlmUpdate, _admin: AdminUser, session: DbSession) -> ServerSet
     if body.provider not in order:
         _set_order(session, [*order, body.provider])
     session.commit()
-    return _settings_out(session, True)
+    return _settings_out(session, True, request.app.state.update_checker)
 
 
 @router.put("/imdb")
@@ -630,7 +674,33 @@ def set_imdb(
         imdb.forget_ratings(session, request.app.state.data_dir)
         for user_id in users:
             worker.rescore_soon(user_id)
-    return _settings_out(session, True)
+    return _settings_out(session, True, request.app.state.update_checker)
+
+
+class UpdatesUpdate(BaseModel):
+    enabled: bool
+
+
+@router.put("/updates")
+def set_updates(
+    body: UpdatesUpdate, _admin: AdminUser, request: Request, session: DbSession
+) -> ServerSettings:
+    """Toggle periodic checks against GitHub Releases for newer versions."""
+    set_update_check_enabled(session, body.enabled)
+    session.commit()
+    checker: UpdateChecker = request.app.state.update_checker
+    if body.enabled:
+        checker.check_now()
+    return _settings_out(session, True, checker)
+
+
+@router.post("/updates/check")
+def check_updates(_admin: AdminUser, request: Request, session: DbSession) -> ServerSettings:
+    """Force an immediate check against GitHub Releases when enabled."""
+    checker: UpdateChecker = request.app.state.update_checker
+    if is_update_check_enabled(session):
+        checker.check_now()
+    return _settings_out(session, True, checker)
 
 
 class ProfilingUpdate(BaseModel):
@@ -638,7 +708,9 @@ class ProfilingUpdate(BaseModel):
 
 
 @router.put("/profiling")
-def set_profiling(body: ProfilingUpdate, _admin: AdminUser, session: DbSession) -> ServerSettings:
+def set_profiling(
+    body: ProfilingUpdate, _admin: AdminUser, request: Request, session: DbSession
+) -> ServerSettings:
     """Toggle per-request timing logs for movie popup profiling."""
     from iwanttowatch.main import ensure_debug_logging
 
@@ -648,7 +720,7 @@ def set_profiling(body: ProfilingUpdate, _admin: AdminUser, session: DbSession) 
     else:
         set_setting(session, DEBUG_PROFILING_SETTING, None)
     session.commit()
-    return _settings_out(session, True)
+    return _settings_out(session, True, request.app.state.update_checker)
 
 
 class AutoAnalyzeUpdate(BaseModel):
@@ -657,12 +729,12 @@ class AutoAnalyzeUpdate(BaseModel):
 
 @router.put("/llm/auto-analyze")
 def set_ai_auto_analyze(
-    body: AutoAnalyzeUpdate, _admin: AdminUser, session: DbSession
+    body: AutoAnalyzeUpdate, _admin: AdminUser, request: Request, session: DbSession
 ) -> ServerSettings:
     """Toggle automatic AI movie analysis when opening a film popup."""
     set_setting(session, AI_AUTO_ANALYZE_SETTING, "on" if body.enabled else None)
     session.commit()
-    return _settings_out(session, True)
+    return _settings_out(session, True, request.app.state.update_checker)
 
 
 class LlmPurposesUpdate(BaseModel):
@@ -671,14 +743,14 @@ class LlmPurposesUpdate(BaseModel):
 
 @router.put("/llm/purposes")
 def set_llm_purposes(
-    body: LlmPurposesUpdate, _admin: AdminUser, session: DbSession
+    body: LlmPurposesUpdate, _admin: AdminUser, request: Request, session: DbSession
 ) -> ServerSettings:
     """Enable or disable individual AI call types."""
     disabled_set = set(body.disabled_purposes)
     ordered = [purpose for purpose in TOGGLEABLE_PURPOSES if purpose in disabled_set]
     set_setting(session, DISABLED_PURPOSES_SETTING, ",".join(ordered) if ordered else None)
     session.commit()
-    return _settings_out(session, True)
+    return _settings_out(session, True, request.app.state.update_checker)
 
 
 class CompactionUpdate(BaseModel):
@@ -695,14 +767,16 @@ class CompactionResultOut(BaseModel):
 
 
 @router.put("/compaction")
-def set_compaction(body: CompactionUpdate, _admin: AdminUser, session: DbSession) -> ServerSettings:
+def set_compaction(
+    body: CompactionUpdate, _admin: AdminUser, request: Request, session: DbSession
+) -> ServerSettings:
     """Configure daily automatic orphan-pruning and SQLite VACUUM."""
     if body.enabled is not None:
         set_setting(session, DB_COMPACT_ENABLED_SETTING, "on" if body.enabled else None)
     if body.retention_days is not None:
         set_setting(session, DB_COMPACT_DAYS_SETTING, str(body.retention_days))
     session.commit()
-    return _settings_out(session, True)
+    return _settings_out(session, True, request.app.state.update_checker)
 
 
 @router.post("/compaction/run")
@@ -734,11 +808,11 @@ def create_mcp_key(_admin: AdminUser, session: DbSession) -> McpKey:
 
 
 @router.delete("/mcp")
-def remove_mcp_key(_admin: AdminUser, session: DbSession) -> ServerSettings:
+def remove_mcp_key(_admin: AdminUser, request: Request, session: DbSession) -> ServerSettings:
     """Turn the MCP server off by forgetting its key."""
     set_setting(session, mcp.KEY_SETTING, None)
     session.commit()
-    return _settings_out(session, True)
+    return _settings_out(session, True, request.app.state.update_checker)
 
 
 class HomeAssistantKey(BaseModel):
@@ -755,11 +829,13 @@ def create_home_assistant_key(_admin: AdminUser, session: DbSession) -> HomeAssi
 
 
 @router.delete("/home-assistant")
-def remove_home_assistant_key(_admin: AdminUser, session: DbSession) -> ServerSettings:
+def remove_home_assistant_key(
+    _admin: AdminUser, request: Request, session: DbSession
+) -> ServerSettings:
     """Disconnect Home Assistant by forgetting its key."""
     set_setting(session, integrations.KEY_SETTING, None)
     session.commit()
-    return _settings_out(session, True)
+    return _settings_out(session, True, request.app.state.update_checker)
 
 
 @router.get("/llm/calls")

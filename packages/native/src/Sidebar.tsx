@@ -282,7 +282,11 @@ export default function Sidebar({
 }) {
   const { path } = useNav()
   const { openUrl } = usePlatform()
-  const version = useServerSettings().data?.version
+  const serverSettings = useServerSettings().data
+  const version = serverSettings?.version
+  const updateAvailable = Boolean(serverSettings?.update_available && serverSettings?.latest_version)
+  const latestVersion = serverSettings?.latest_version
+  const latestReleaseUrl = serverSettings?.latest_release_url ?? 'https://github.com/sinoop/iwanttowatch/releases'
   const settingsMenu = useSettingsMenu(me)
   const settingsItems = [...settingsMenu.personal, ...settingsMenu.admin]
   const [menu, setMenu] = useState<{ level: Level; path: string }>(() => ({ level: levelFor(path, settingsItems), path }))
@@ -400,13 +404,26 @@ export default function Sidebar({
             <Logo />
           </Tap>
           {version && (
-            <T
-              accessibilityRole="link"
-              onPress={() => void openUrl('https://github.com/sinoop/iwanttowatch/releases')}
-              style={tw`mt-0.5 ml-[42px] text-[11px] text-white/40`}
-            >
-              v{version}
-            </T>
+            <View style={tw`mt-0.5 ml-[42px] flex-row flex-wrap items-center gap-1.5`}>
+              <T
+                accessibilityRole="link"
+                onPress={() => void openUrl('https://github.com/sinoop/iwanttowatch/releases')}
+                style={tw`text-[11px] text-white/40`}
+              >
+                v{version}
+              </T>
+              {updateAvailable && latestVersion && (
+                <Tap
+                  accessibilityRole="link"
+                  accessibilityLabel={`New version v${latestVersion} available on GitHub`}
+                  onPress={() => void openUrl(latestReleaseUrl)}
+                  style={tw`flex-row items-center gap-1 rounded-full bg-accent/15 px-1.5 py-0.5`}
+                >
+                  <View style={tw`h-1.5 w-1.5 rounded-full bg-accent`} />
+                  <T style={tw`text-[10px] font-medium text-accent`}>v{latestVersion} available</T>
+                </Tap>
+              )}
+            </View>
           )}
         </View>
         {headerAction}

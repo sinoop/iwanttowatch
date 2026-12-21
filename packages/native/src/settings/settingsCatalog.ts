@@ -228,7 +228,7 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
     id: 'system',
     group: 'admin',
     title: 'System',
-    description: 'Server logs, performance profiling, database compaction, backups, and MCP debugging access.',
+    description: 'Server logs, update checks, performance profiling, database compaction, backups, and MCP debugging access.',
     keywords: ['system', 'maintenance', 'admin'],
     adminOnly: true,
     subpages: [
@@ -237,6 +237,12 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
         label: 'Server Logs',
         description: 'View and filter live in-app server and uvicorn logs.',
         keywords: ['server logs', 'logging', 'errors', 'warnings', 'uvicorn'],
+      },
+      {
+        id: 'updates',
+        label: 'Updates',
+        description: 'Check GitHub Releases for newer versions of iWantToWatch and show an update notice in the sidebar.',
+        keywords: ['updates', 'version', 'github', 'release', 'upgrade', 'new version'],
       },
       {
         id: 'profiling',
@@ -297,6 +303,7 @@ const LEGACY_HASH_TO_SUBPAGE: Record<string, Record<string, string>> = {
   },
   system: {
     logs: 'logs',
+    updates: 'updates',
     profiling: 'profiling',
     compaction: 'compaction',
     mcp: 'mcp',

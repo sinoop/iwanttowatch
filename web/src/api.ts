@@ -208,10 +208,13 @@ export function useServerSettings() {
   return useQuery({
     queryKey: ['settings'],
     queryFn: async () => (await api.GET('/api/v1/settings')).data ?? null,
-    // Until a newly connected Jellyfin finishes its first sync.
+    // Until a newly connected Jellyfin finishes its first sync, or the initial update check completes.
     refetchInterval: (query) => {
-      const jellyfin = query.state.data?.jellyfin
-      return jellyfin?.url && !jellyfin.synced_at && !jellyfin.error ? 2000 : false
+      const data = query.state.data
+      const jellyfin = data?.jellyfin
+      if (jellyfin?.url && !jellyfin.synced_at && !jellyfin.error) return 2000
+      if (data?.update_check_enabled && !data.update_checked_at) return 2000
+      return false
     },
   })
 }

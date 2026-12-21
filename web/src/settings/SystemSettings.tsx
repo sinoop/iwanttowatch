@@ -11,6 +11,9 @@ export function SystemSettings({
   settings: ServerSettings
   subsection?: string
 }) {
+  if (subsection === 'updates') {
+    return <UpdatesSection settings={settings} />
+  }
   if (subsection === 'profiling') {
     return <ProfilingSection enabled={settings.profiling_enabled ?? false} />
   }
@@ -237,6 +240,112 @@ function ProfilingSection({ enabled }: { enabled: boolean }) {
       {toggle.error && (
         <div className="mt-3">
           <ErrorText>{toggle.error.message}</ErrorText>
+        </div>
+      )}
+    </section>
+  )
+}
+
+function UpdatesSection({ settings }: { settings: ServerSettings }) {
+  const queryClient = useQueryClient()
+  const enabled = settings.update_check_enabled ?? true
+  const latestVersion = settings.latest_version
+  const releaseUrl = settings.latest_release_url ?? 'https://github.com/sinoop/iwanttowatch/releases'
+  const updateAvailable = Boolean(settings.update_available && latestVersion)
+
+  const toggle = useMutation({
+    mutationFn: async (next: boolean) => {
+      const { data, error } = await api.PUT('/api/v1/settings/updates', {
+        body: { enabled: next },
+      })
+      if (error) throw new Error(errorMessage(error))
+      return data
+    },
+    onSuccess: (data) => {
+      queryClient.setQueryData(['settings'], data)
+    },
+  })
+
+  const checkNow = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await api.POST('/api/v1/settings/updates/check')
+      if (error) throw new Error(errorMessage(error))
+      return data
+    },
+    onSuccess: (data) => {
+      queryClient.setQueryData(['settings'], data)
+    },
+  })
+
+  const error = toggle.error ?? checkNow.error
+
+  return (
+    <section className="rounded-xl border border-white/10 p-5">
+      <div className="flex items-center justify-between gap-4">
+        <h2 className="font-semibold text-white">Update notifications</h2>
+        <span
+          className={`rounded-full px-2.5 py-0.5 text-xs ${
+            enabled ? 'bg-emerald-500/15 text-emerald-300' : 'bg-white/10 text-white/60'
+          }`}
+        >
+          {enabled ? 'On' : 'Off'}
+        </span>
+      </div>
+      <p className="mt-2 text-sm text-white/60">
+        Periodically check GitHub Releases for newer versions of iWantToWatch and show an update notice next to the
+        version in the sidebar for everyone. Turn this off for offline or private setups.
+      </p>
+      <div className="mt-4 space-y-1.5 text-sm">
+        <div className="flex flex-wrap items-center gap-2 text-white/70">
+          <span>Installed version:</span>
+          <code className="text-white">v{settings.version}</code>
+          {enabled && updateAvailable && latestVersion && (
+            <a
+              href={releaseUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 rounded-full bg-accent/15 px-2 py-0.5 text-xs font-medium text-accent transition-colors hover:bg-accent/25"
+            >
+              v{latestVersion} available
+            </a>
+          )}
+          {enabled && !updateAvailable && latestVersion && (
+            <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs text-emerald-300">Up to date</span>
+          )}
+        </div>
+        {enabled && settings.update_checked_at && (
+          <p className="text-xs text-white/45">
+            Last checked{' '}
+            {new Date(settings.update_checked_at).toLocaleString(undefined, {
+              dateStyle: 'medium',
+              timeStyle: 'short',
+            })}
+            {!latestVersion && ' (could not reach GitHub)'}
+          </p>
+        )}
+      </div>
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <Button
+          variant={enabled ? 'ghost' : 'primary'}
+          onClick={() => toggle.mutate(!enabled)}
+          disabled={toggle.isPending}
+        >
+          {enabled ? 'Turn off' : 'Turn on'}
+        </Button>
+        {enabled && (
+          <Button
+            variant="ghost"
+            className="border border-white/10"
+            onClick={() => checkNow.mutate()}
+            disabled={checkNow.isPending}
+          >
+            {checkNow.isPending ? 'Checking…' : 'Check now'}
+          </Button>
+        )}
+      </div>
+      {error && (
+        <div className="mt-3">
+          <ErrorText>{error.message}</ErrorText>
         </div>
       )}
     </section>

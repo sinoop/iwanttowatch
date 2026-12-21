@@ -274,6 +274,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/updates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Updates
+         * @description Toggle periodic checks against GitHub Releases for newer versions.
+         */
+        put: operations["set_updates_api_v1_settings_updates_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/updates/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Updates
+         * @description Force an immediate check against GitHub Releases when enabled.
+         */
+        post: operations["check_updates_api_v1_settings_updates_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/profiling": {
         parameters: {
             query?: never;
@@ -4750,6 +4790,22 @@ export interface components {
         ServerSettings: {
             /** Version */
             version: string;
+            /**
+             * Update Check Enabled
+             * @default true
+             */
+            update_check_enabled: boolean;
+            /** Latest Version */
+            latest_version?: string | null;
+            /** Latest Release Url */
+            latest_release_url?: string | null;
+            /**
+             * Update Available
+             * @default false
+             */
+            update_available: boolean;
+            /** Update Checked At */
+            update_checked_at?: string | null;
             /** Tmdb Configured */
             tmdb_configured: boolean;
             /** Mcp Enabled */
@@ -5082,6 +5138,11 @@ export interface components {
             /** Guests */
             guests: components["schemas"]["GuestOut"][];
             share: components["schemas"]["ShareOut"];
+        };
+        /** UpdatesUpdate */
+        UpdatesUpdate: {
+            /** Enabled */
+            enabled: boolean;
         };
         /** ValidationError */
         ValidationError: {
@@ -5594,6 +5655,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_updates_api_v1_settings_updates_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatesUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerSettings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_updates_api_v1_settings_updates_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerSettings"];
                 };
             };
         };
