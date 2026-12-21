@@ -104,7 +104,7 @@ export default function TitleDialog({ tmdbId, onClose }: { tmdbId: number | null
         onClose={onClose}
         onClick={(e) => e.target === dialog.current && dialog.current.close()}
         aria-label="Film details"
-        className="m-auto flex h-[calc(100dvh-1rem)] max-h-none w-[calc(100vw-1rem)] max-w-none flex-col sm:h-[min(88dvh,56rem)] sm:w-[min(90vw,76rem)] overflow-hidden rounded-2xl border border-white/10 bg-[#11141b] p-0 text-[#e7e9ee] shadow-2xl backdrop:bg-black/70"
+        className="m-auto open:flex h-[calc(100dvh-1rem)] max-h-none w-[calc(100vw-1rem)] max-w-none flex-col sm:h-[min(88dvh,56rem)] sm:w-[min(90vw,76rem)] overflow-hidden rounded-2xl border border-white/10 bg-[#11141b] p-0 text-[#e7e9ee] shadow-2xl backdrop:bg-black/70"
       >
         {activeId !== null && (
           <Details
