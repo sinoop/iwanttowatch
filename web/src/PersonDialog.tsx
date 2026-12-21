@@ -566,31 +566,32 @@ export default function PersonDialog({
               </button>
             </div>
 
-            {/* Hero portrait card (desktop) / compact profile row (mobile) */}
-            <div className="mt-2.5 flex items-center gap-3.5 sm:mt-3 sm:block">
-              <div className="relative size-16 shrink-0 overflow-hidden rounded-2xl border border-white/15 bg-white/5 shadow-xl sm:h-48 sm:w-full">
+            {/* Centered circular avatar (desktop) / compact profile row (mobile) */}
+            <div className="mt-2.5 flex items-center gap-3.5 sm:mt-3 sm:flex-col sm:gap-0 sm:text-center">
+              <div className="relative size-16 shrink-0 overflow-hidden rounded-full border border-white/15 bg-white/5 shadow-xl ring-1 ring-white/10 sm:size-32">
                 {person.profile_path ? (
                   <img
                     src={`https://image.tmdb.org/t/p/h632${person.profile_path}`}
                     alt={person.name}
-                    className="h-full w-full object-cover object-top"
+                    className="h-full w-full object-cover object-[50%_20%]"
                   />
                 ) : (
-                  <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-amber-600/35 via-slate-800 to-[#0e1118] text-2xl font-black tracking-tight text-white/40 sm:text-5xl">
+                  <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-amber-600/35 via-slate-800 to-[#0e1118] text-xl font-black tracking-tight text-white/40 sm:text-3xl">
                     {person.name.slice(0, 2).toUpperCase()}
                   </div>
                 )}
-                <div className="pointer-events-none absolute inset-x-0 bottom-0 hidden h-2/3 bg-gradient-to-t from-[#0e1118] via-[#0e1118]/65 to-transparent sm:block" />
-                <div className="absolute inset-x-3.5 bottom-3 hidden sm:block">
-                  {person.known_for_department && (
-                    <span className="inline-flex rounded-md bg-white/15 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur-sm">
-                      {person.known_for_department}
-                    </span>
-                  )}
-                  <h2 className="mt-1 text-xl font-bold leading-tight tracking-tight text-white">
-                    {person.name}
-                  </h2>
-                </div>
+              </div>
+
+              {/* Desktop title + department */}
+              <div className="mt-3 hidden flex-col items-center sm:flex">
+                <h2 className="text-xl font-bold leading-tight tracking-tight text-white">
+                  {person.name}
+                </h2>
+                {person.known_for_department && (
+                  <span className="mt-1.5 inline-flex rounded-full border border-white/10 bg-white/10 px-2.5 py-0.5 text-[10px] font-semibold text-white/85">
+                    {person.known_for_department}
+                  </span>
+                )}
               </div>
 
               {/* Mobile-only title + department */}
@@ -598,7 +599,7 @@ export default function PersonDialog({
                 <h2 className="truncate text-lg font-bold tracking-tight text-white">{person.name}</h2>
                 <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-white/55">
                   {person.known_for_department && (
-                    <span className="rounded bg-white/10 px-1.5 py-0.5 text-[11px] font-medium text-white/80">
+                    <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-medium text-white/80">
                       {person.known_for_department}
                     </span>
                   )}
@@ -609,7 +610,7 @@ export default function PersonDialog({
 
             {/* Birth & Death facts (desktop) */}
             {(person.birthday || person.deathday) && (
-              <p className="mt-2.5 hidden text-[11px] leading-relaxed text-white/50 sm:block">
+              <p className="mt-2 hidden text-center text-[11px] leading-relaxed text-white/50 sm:block">
                 {person.birthday && (
                   <>
                     Born {person.birthday.slice(0, 4)}

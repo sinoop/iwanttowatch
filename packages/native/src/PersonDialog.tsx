@@ -524,35 +524,37 @@ export default function PersonDialog({ personId, onClose, onSelectFilm, onBack, 
         )}
       </View>
 
-      {/* Portrait card (wide) or compact row (phone) */}
+      {/* Circular avatar (wide) or compact row (phone) */}
       {wide ? (
-        <View style={tw`relative mt-3 h-48 w-full overflow-hidden rounded-2xl border border-white/15 bg-white/5`}>
-          {person.profile_path ? (
-            <Image
-              source={{ uri: tmdbImage(person.profile_path, 'h632') }}
-              accessibilityLabel={person.name}
-              style={tw`h-full w-full`}
-              resizeMode="cover"
-            />
-          ) : (
-            <View style={tw`h-full w-full items-center justify-center bg-[#181d2a]`}>
-              <T style={tw`text-4xl font-bold text-white/30`}>{person.name.slice(0, 2).toUpperCase()}</T>
-            </View>
-          )}
-          <View style={tw`absolute inset-x-0 bottom-0 bg-black/75 px-3.5 py-2.5`}>
-            {person.known_for_department && (
-              <View style={tw`self-start rounded bg-white/15 px-1.5 py-0.5`}>
-                <T style={tw`text-[10px] font-semibold text-white`}>{person.known_for_department}</T>
+        <View style={tw`mt-3 items-center`}>
+          <View style={tw`size-32 overflow-hidden rounded-full border border-white/15 bg-white/5`}>
+            {person.profile_path ? (
+              <Image
+                source={{ uri: tmdbImage(person.profile_path, 'h632') }}
+                accessibilityLabel={person.name}
+                style={tw`h-full w-full`}
+                resizeMode="cover"
+              />
+            ) : (
+              <View style={tw`h-full w-full items-center justify-center bg-[#181d2a]`}>
+                <T style={tw`text-3xl font-bold text-white/30`}>{person.name.slice(0, 2).toUpperCase()}</T>
               </View>
             )}
-            <T accessibilityRole="header" numberOfLines={2} style={tw`mt-1 text-lg font-bold text-white`}>
+          </View>
+          <View style={tw`mt-3 items-center`}>
+            <T accessibilityRole="header" numberOfLines={2} style={tw`text-center text-lg font-bold text-white`}>
               {person.name}
             </T>
+            {person.known_for_department && (
+              <View style={tw`mt-1.5 rounded-full border border-white/10 bg-white/10 px-2.5 py-0.5`}>
+                <T style={tw`text-[10px] font-semibold text-white/85`}>{person.known_for_department}</T>
+              </View>
+            )}
           </View>
         </View>
       ) : (
         <View style={tw`mt-2.5 flex-row items-center gap-3.5`}>
-          <View style={tw`size-16 shrink-0 overflow-hidden rounded-2xl border border-white/15 bg-white/5`}>
+          <View style={tw`size-16 shrink-0 overflow-hidden rounded-full border border-white/15 bg-white/5`}>
             {person.profile_path ? (
               <Image
                 source={{ uri: tmdbImage(person.profile_path, 'w185') }}
@@ -572,7 +574,7 @@ export default function PersonDialog({ personId, onClose, onSelectFilm, onBack, 
             </T>
             <View style={tw`mt-0.5 flex-row flex-wrap items-center gap-1.5`}>
               {person.known_for_department && (
-                <View style={tw`rounded bg-white/10 px-1.5 py-0.5`}>
+                <View style={tw`rounded-full bg-white/10 px-2 py-0.5`}>
                   <T style={tw`text-[11px] font-medium text-white/80`}>{person.known_for_department}</T>
                 </View>
               )}
@@ -586,7 +588,7 @@ export default function PersonDialog({ personId, onClose, onSelectFilm, onBack, 
 
       {/* Birth / Death metadata on wide */}
       {wide && (person.birthday || person.deathday) && (
-        <T style={tw`mt-2.5 text-[11px] leading-relaxed text-white/50`}>
+        <T style={tw`mt-2 text-center text-[11px] leading-relaxed text-white/50`}>
           {person.birthday
             ? `Born ${person.birthday.slice(0, 4)}${person.place_of_birth ? ` in ${person.place_of_birth}` : ''}`
             : ''}
