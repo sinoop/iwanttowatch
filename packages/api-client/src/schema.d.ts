@@ -4724,6 +4724,8 @@ export interface components {
              * @enum {string}
              */
             category: "story" | "performances" | "craft" | "feel";
+            /** Fits */
+            fits: boolean;
         };
         /** Tally */
         Tally: {

@@ -151,7 +151,12 @@ def test_each_film_suggests_six_tags_that_fit_it_and_offers_the_rest_by_category
             found[tag["group"]].append(tag["id"])
         return found
 
-    thriller = groups(client.get("/api/v1/titles/600/reaction").json(), "liked_tags")
+    thriller_film = client.get("/api/v1/titles/600/reaction").json()
+    thriller = groups(thriller_film, "liked_tags")
+    # Only the suggestions picked for this film's genres and keywords are marked as fits.
+    assert [t["id"] for t in thriller_film["liked_tags"] if t["fits"]] == [
+        "clever_twist", "unexpected_suspense", "great_villain", "great_pacing",
+    ]  # fmt: skip
     comedy_film = client.get("/api/v1/titles/601/reaction").json()
     comedy = groups(comedy_film, "liked_tags")
     # Story and acting fit any film; then the keyword match, then the two-genre fits,

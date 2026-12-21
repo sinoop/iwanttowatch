@@ -13307,6 +13307,10 @@
               "feel"
             ],
             "title": "Category"
+          },
+          "fits": {
+            "type": "boolean",
+            "title": "Fits"
           }
         },
         "type": "object",
@@ -13314,7 +13318,8 @@
           "id",
           "label",
           "group",
-          "category"
+          "category",
+          "fits"
         ],
         "title": "TagOption"
       },

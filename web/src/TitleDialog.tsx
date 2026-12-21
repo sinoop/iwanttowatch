@@ -39,7 +39,9 @@ type TitleTab = 'details' | 'tags' | 'cast' | 'remakes' | 'family' | 'watch'
 /** A film's details: why it was suggested, who made it, and where to watch it. */
 export default function TitleDialog({ tmdbId, onClose }: { tmdbId: number | null; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
-  const [history, setHistory] = useState<number[]>([])
+  const queryClient = useQueryClient()
+  // Where Back returns to: a film, and the person popup open over it, if any.
+  const [history, setHistory] = useState<{ tmdbId: number; personId: number | null }[]>([])
   const [activeId, setActiveId] = useState<number | null>(tmdbId)
   const [prevTmdbId, setPrevTmdbId] = useState<number | null>(tmdbId)
   const [searchingTitle, setSearchingTitle] = useState<string | null>(null)
@@ -64,10 +66,7 @@ export default function TitleDialog({ tmdbId, onClose }: { tmdbId: number | null
         params: { query: { query: cleanName || filmName } },
       })
       if (!error && data && data.length > 0) {
-        if (activeId !== null) {
-          setHistory((prev) => [...prev, activeId])
-        }
-        setActiveId(data[0].tmdb_id)
+        openFilm(data[0].tmdb_id)
         return
       }
     } catch {
@@ -80,22 +79,22 @@ export default function TitleDialog({ tmdbId, onClose }: { tmdbId: number | null
 
   const openFilm = (newTmdbId: number) => {
     if (activeId !== null) {
-      setHistory((prev) => [...prev, activeId])
+      setHistory((prev) => [...prev, { tmdbId: activeId, personId }])
     }
+    setPersonId(null)
     setActiveId(newTmdbId)
   }
 
   const handleBack = () => {
-    setHistory((prev) => {
-      if (prev.length === 0) return prev
-      const nextHistory = [...prev]
-      const prevId = nextHistory.pop()
-      if (prevId !== undefined) {
-        setActiveId(prevId)
-      }
-      return nextHistory
-    })
+    const previous = history.at(-1)
+    if (!previous) return
+    setHistory(history.slice(0, -1))
+    setActiveId(previous.tmdbId)
+    setPersonId(previous.personId)
   }
+
+  const activeTitle =
+    activeId !== null ? queryClient.getQueryData<TitleDetail>(['title', activeId])?.title : undefined
 
   return (
     <>
@@ -122,10 +121,9 @@ export default function TitleDialog({ tmdbId, onClose }: { tmdbId: number | null
       <PersonDialog
         personId={personId}
         onClose={() => setPersonId(null)}
-        onSelectFilm={(newTmdbId) => {
-          setPersonId(null)
-          openFilm(newTmdbId)
-        }}
+        onSelectFilm={openFilm}
+        onBack={() => setPersonId(null)}
+        backLabel={activeTitle}
       />
     </>
   )

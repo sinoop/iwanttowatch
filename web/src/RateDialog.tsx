@@ -299,7 +299,7 @@ const TONE = {
   good: {
     heading: 'text-emerald-300',
     selected: 'border-emerald-500/60 bg-emerald-500/20 font-medium text-emerald-200',
-    idle: 'border-white/10 bg-white/5 text-white/70 hover:border-emerald-500/30 hover:text-white',
+    idle: 'bg-white/5 text-white/70 hover:border-emerald-500/30 hover:text-white',
     ring: 'focus-visible:ring-emerald-500/60',
     icon: 'text-emerald-400/80',
     iconSelected: 'text-emerald-200',
@@ -307,7 +307,7 @@ const TONE = {
   bad: {
     heading: 'text-rose-300',
     selected: 'border-rose-500/60 bg-rose-500/20 font-medium text-rose-200',
-    idle: 'border-white/10 bg-white/5 text-white/70 hover:border-rose-500/30 hover:text-white',
+    idle: 'bg-white/5 text-white/70 hover:border-rose-500/30 hover:text-white',
     ring: 'focus-visible:ring-rose-500/60',
     icon: 'text-rose-400/80',
     iconSelected: 'text-rose-200',
@@ -352,8 +352,10 @@ function TagSection({
         aria-pressed={selected}
         disabled={disabled}
         onClick={() => onToggle(tag.id)}
+        // Unpicked suggestions that fit the film get a dashed sky border; the legend explains it.
+        title={tag.fits ? 'Suggested from this film’s genres and keywords' : undefined}
         className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-1 disabled:cursor-not-allowed disabled:opacity-35 ${styles.ring} ${
-          selected ? styles.selected : styles.idle
+          selected ? styles.selected : `${styles.idle} ${tag.fits ? 'border-dashed border-sky-400/60' : 'border-white/10'}`
         }`}
       >
         <TagIcon tagId={tag.id} className={`size-3.5 ${selected ? styles.iconSelected : styles.icon}`} />
@@ -401,7 +403,6 @@ export function SentimentTagsCard({ tmdbId, className = '' }: { tmdbId: number; 
   const { film, error, save } = useReaction(tmdbId)
   const [note, setNote] = useState<string | null>(null)
   const [showNote, setShowNote] = useState(false)
-  const [showCaveat, setShowCaveat] = useState(false)
 
   if (!film?.reaction) return null
 
@@ -414,7 +415,7 @@ export function SentimentTagsCard({ tmdbId, className = '' }: { tmdbId: number; 
   const caveat = isPositiveReaction
     ? { tone: 'bad' as const, title: '− What didn’t work', options: film.disliked_tags }
     : { tone: 'good' as const, title: '+ What worked', options: film.liked_tags }
-  const caveatPicked = caveat.options.some((t) => film.tags.includes(t.id))
+  const hasFits = [...film.liked_tags, ...film.disliked_tags].some((t) => t.fits)
   const full = film.tags.length >= MAX_TAGS
 
   const toggleTag = (tagId: string) => {
@@ -442,19 +443,17 @@ export function SentimentTagsCard({ tmdbId, className = '' }: { tmdbId: number; 
         onToggle={toggleTag}
       />
 
-      {showCaveat || caveatPicked ? (
-        <div className="mt-4">
-          <TagSection
-            {...caveat}
-            chosen={film.tags}
-            limit={CAVEAT_MAX}
-            full={full}
-            onToggle={toggleTag}
-          />
-        </div>
-      ) : null}
+      <div className="mt-4">
+        <TagSection
+          {...caveat}
+          chosen={film.tags}
+          limit={CAVEAT_MAX}
+          full={full}
+          onToggle={toggleTag}
+        />
+      </div>
 
-      {/* Bottom bar: note and the other side's tags */}
+      {/* Bottom bar: note and the legend for suggestions that fit the film */}
       <div className="mt-3.5 flex items-center justify-between gap-3 border-t border-white/5 pt-2.5 text-xs">
         {!isNoteOpen ? (
           <button
@@ -468,14 +467,11 @@ export function SentimentTagsCard({ tmdbId, className = '' }: { tmdbId: number; 
           <span className="font-medium text-white/40">Your note</span>
         )}
 
-        {!showCaveat && !caveatPicked && (
-          <button
-            type="button"
-            onClick={() => setShowCaveat(true)}
-            className="text-white/50 transition-colors hover:text-white"
-          >
-            {isPositiveReaction ? 'Anything that didn’t work?' : 'Anything you liked?'}
-          </button>
+        {hasFits && (
+          <span className="flex items-center gap-1.5 text-white/45">
+            <span className="h-3 w-5 rounded-full border border-dashed border-sky-400/70" aria-hidden="true" />
+            Suggested from this film’s genres and keywords
+          </span>
         )}
       </div>
 

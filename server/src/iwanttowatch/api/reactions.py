@@ -34,6 +34,8 @@ class TagOption(BaseModel):
     # "suggested" tags are shown first for this film; the rest are "more".
     group: Group
     category: Category
+    # A suggestion picked because it fits this film's genres or keywords.
+    fits: bool
 
 
 class TitleReaction(BaseModel):
@@ -182,8 +184,8 @@ def _out(title: Title, entry: UserTitle | None) -> TitleReaction:
 
     def options(positive: bool) -> list[TagOption]:
         return [
-            TagOption(id=t.id, label=t.label, group=group, category=CATEGORY[t.id])
-            for t, group in options_for(title, positive)
+            TagOption(id=t.id, label=t.label, group=group, category=CATEGORY[t.id], fits=fits)
+            for t, group, fits in options_for(title, positive)
         ]
 
     # Only this router writes app reactions, always one of the Reaction values.

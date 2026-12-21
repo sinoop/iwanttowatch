@@ -144,20 +144,29 @@ CATEGORY: dict[str, Category] = {
 }
 
 
-def options_for(title: Title, positive: bool) -> list[tuple[Tag, Group]]:
+def options_for(title: Title, positive: bool) -> list[tuple[Tag, Group, bool]]:
     """Every tag of one polarity: the suggestions first (the always-suggested tags, then
-    the best fits for the film's genres and keywords), then the rest in list order."""
+    the best fits for the film's genres and keywords), then the rest in list order.
+
+    The flag marks suggestions picked because they fit this film, so the picker can show
+    which ones came from its genres and keywords."""
     genres = set(title.genres)
     keywords = {k.strip().lower() for k in title.keywords}
     core = CORE[positive]
 
+    def fit(tag: Tag) -> int:
+        return 2 * len(tag.keywords & keywords) + len(tag.genres & genres)
+
+    def usual(tag: Tag) -> int:
+        return core.index(tag.id) if tag.id in core else len(core)
+
     def rank(tag: Tag) -> tuple[bool, int, int]:
-        fit = 2 * len(tag.keywords & keywords) + len(tag.genres & genres)
-        usual = core.index(tag.id) if tag.id in core else len(core)
-        if usual < ALWAYS_SUGGESTED:
-            return (False, 0, usual)
-        return (True, -fit, usual)
+        if usual(tag) < ALWAYS_SUGGESTED:
+            return (False, 0, usual(tag))
+        return (True, -fit(tag), usual(tag))
 
     pool = [t for t in TAGS if t.positive == positive]
     suggested = sorted(pool, key=rank)[:SUGGESTED_PER_FILM]
-    return [(t, "suggested") for t in suggested] + [(t, "more") for t in pool if t not in suggested]
+    return [(t, "suggested", usual(t) >= ALWAYS_SUGGESTED and fit(t) > 0) for t in suggested] + [
+        (t, "more", False) for t in pool if t not in suggested
+    ]

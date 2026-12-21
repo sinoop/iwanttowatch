@@ -460,12 +460,12 @@ def list_outliers(
         priority = abs(diff) + (20 if not tags else 0) + (10 if rx == "loved" else 0)
 
         liked_opts = [
-            TagOption(id=tag.id, label=tag.label, group=grp, category=CATEGORY[tag.id])
-            for tag, grp in options_for(t, True)
+            TagOption(id=tag.id, label=tag.label, group=grp, category=CATEGORY[tag.id], fits=fits)
+            for tag, grp, fits in options_for(t, True)
         ]
         disliked_opts = [
-            TagOption(id=tag.id, label=tag.label, group=grp, category=CATEGORY[tag.id])
-            for tag, grp in options_for(t, False)
+            TagOption(id=tag.id, label=tag.label, group=grp, category=CATEGORY[tag.id], fits=fits)
+            for tag, grp, fits in options_for(t, False)
         ]
 
         item = OutlierTitle(

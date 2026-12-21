@@ -301,7 +301,12 @@ function TagSection({
         onPress={() => onToggle(tag.id)}
         style={[
           tw`flex-row items-center gap-1.5 rounded-full border px-2.5 py-1`,
-          selected ? styles.selected : tw`border-white/10 bg-white/5`,
+          // Unpicked suggestions that fit the film get a dashed sky border; the legend explains it.
+          selected
+            ? styles.selected
+            : tag.fits
+              ? tw`border-dashed border-sky-400/60 bg-white/5`
+              : tw`border-white/10 bg-white/5`,
           disabled && tw`opacity-35`,
         ]}
       >
@@ -338,12 +343,11 @@ function TagSection({
   )
 }
 
-/** Tags for a rated film: the side that matches the rating first, the other on request. */
+/** Tags for a rated film: what worked and what didn't, the side matching the rating first. */
 export function SentimentTagsCard({ tmdbId, style }: { tmdbId: number; style?: StyleProp<ViewStyle> }) {
   const { film, error, save } = useReaction(tmdbId)
   const [note, setNote] = useState<string | null>(null)
   const [showNote, setShowNote] = useState(false)
-  const [showCaveat, setShowCaveat] = useState(false)
 
   if (!film?.reaction) return null
 
@@ -356,7 +360,7 @@ export function SentimentTagsCard({ tmdbId, style }: { tmdbId: number; style?: S
   const caveat = isPositiveReaction
     ? { tone: 'bad' as const, title: '− What didn’t work', options: film.disliked_tags }
     : { tone: 'good' as const, title: '+ What worked', options: film.liked_tags }
-  const caveatPicked = caveat.options.some((t) => film.tags.includes(t.id))
+  const hasFits = [...film.liked_tags, ...film.disliked_tags].some((t) => t.fits)
   const full = film.tags.length >= MAX_TAGS
 
   const toggleTag = (tagId: string) => {
@@ -378,11 +382,9 @@ export function SentimentTagsCard({ tmdbId, style }: { tmdbId: number; style?: S
     <View style={[tw`rounded-xl border border-white/10 bg-white/2 p-4`, style]}>
       <TagSection {...primary} chosen={film.tags} limit={PRIMARY_MAX} full={full} onToggle={toggleTag} />
 
-      {(showCaveat || caveatPicked) && (
-        <View style={tw`mt-4`}>
-          <TagSection {...caveat} chosen={film.tags} limit={CAVEAT_MAX} full={full} onToggle={toggleTag} />
-        </View>
-      )}
+      <View style={tw`mt-4`}>
+        <TagSection {...caveat} chosen={film.tags} limit={CAVEAT_MAX} full={full} onToggle={toggleTag} />
+      </View>
 
       <View style={tw`mt-3.5 flex-row items-center justify-between gap-3 border-t border-white/5 pt-2.5`}>
         {!isNoteOpen ? (
@@ -393,12 +395,11 @@ export function SentimentTagsCard({ tmdbId, style }: { tmdbId: number; style?: S
           <T style={tw`text-xs font-medium text-white/40`}>Your note</T>
         )}
 
-        {!showCaveat && !caveatPicked && (
-          <Tap onPress={() => setShowCaveat(true)}>
-            <T style={tw`text-xs text-white/50`}>
-              {isPositiveReaction ? 'Anything that didn’t work?' : 'Anything you liked?'}
-            </T>
-          </Tap>
+        {hasFits && (
+          <View style={tw`flex-row items-center gap-1.5`}>
+            <View style={tw`h-3 w-5 rounded-full border border-dashed border-sky-400/70`} />
+            <T style={tw`text-xs text-white/45`}>Suggested from this film’s genres and keywords</T>
+          </View>
         )}
       </View>
 

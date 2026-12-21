@@ -170,9 +170,18 @@ interface PersonDialogProps {
   personId: number | null
   onClose: () => void
   onSelectFilm?: (tmdbId: number) => void
+  /** When opened from a film, returns to it; backLabel names that film. */
+  onBack?: () => void
+  backLabel?: string
 }
 
-export default function PersonDialog({ personId, onClose, onSelectFilm }: PersonDialogProps) {
+export default function PersonDialog({
+  personId,
+  onClose,
+  onSelectFilm,
+  onBack,
+  backLabel,
+}: PersonDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null)
   const queryClient = useQueryClient()
   const prefetchTimer = useRef<number | null>(null)
@@ -423,7 +432,7 @@ export default function PersonDialog({ personId, onClose, onSelectFilm }: Person
     <dialog
       ref={dialog}
       onClose={handleClose}
-      className="m-auto w-full max-w-2xl rounded-2xl border border-white/10 bg-[#121316] p-0 text-white shadow-2xl backdrop:bg-black/75 backdrop:backdrop-blur-sm"
+      className="m-auto h-[calc(100dvh-1rem)] max-h-none w-[calc(100vw-1rem)] max-w-none flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#121316] p-0 text-white shadow-2xl open:flex backdrop:bg-black/75 backdrop:backdrop-blur-sm sm:h-[min(88dvh,56rem)] sm:w-[min(90vw,76rem)]"
     >
       {personQuery.isLoading && (
         <div className="flex h-64 items-center justify-center">
@@ -443,22 +452,33 @@ export default function PersonDialog({ personId, onClose, onSelectFilm }: Person
       )}
 
       {person && (
-        <div className="max-h-[90vh] overflow-y-auto p-6 sm:p-7">
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-6 sm:p-7">
           {/* Top header navigation & actions */}
           <div className="flex items-center justify-between gap-3">
-            <button
-              type="button"
-              onClick={toggleFavorite}
-              disabled={favoriteMutation.isPending}
-              className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                person.is_favorite
-                  ? 'border-red-500/40 bg-red-500/10 text-red-400 hover:bg-red-500/20'
-                  : 'border-white/10 bg-white/5 text-white/70 hover:border-white/20 hover:text-white'
-              }`}
-            >
-              <HeartIcon filled={person.is_favorite} className="size-3.5" />
-              <span>{person.is_favorite ? 'Favorited' : 'Add to favourites'}</span>
-            </button>
+            <div className="flex min-w-0 items-center gap-2">
+              {onBack && (
+                <button
+                  type="button"
+                  onClick={onBack}
+                  className="min-w-0 truncate rounded-lg px-2 py-1.5 text-xs font-semibold text-white/70 transition-colors hover:bg-white/10 hover:text-white"
+                >
+                  ← {backLabel ? `Back to ${backLabel}` : 'Back'}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={toggleFavorite}
+                disabled={favoriteMutation.isPending}
+                className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  person.is_favorite
+                    ? 'border-red-500/40 bg-red-500/10 text-red-400 hover:bg-red-500/20'
+                    : 'border-white/10 bg-white/5 text-white/70 hover:border-white/20 hover:text-white'
+                }`}
+              >
+                <HeartIcon filled={person.is_favorite} className="size-3.5" />
+                <span>{person.is_favorite ? 'Favorited' : 'Add to favourites'}</span>
+              </button>
+            </div>
 
             <button
               type="button"
@@ -550,8 +570,8 @@ export default function PersonDialog({ personId, onClose, onSelectFilm }: Person
             </div>
           </div>
 
-          {/* Filmography Section with Tabs */}
-          <div className="mt-6">
+          {/* Filmography Section with Tabs: fills the rest of the popup, and its list scrolls */}
+          <div className="mt-6 flex min-h-72 flex-1 flex-col">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5">
               <SegmentedCapsule role="tablist" aria-label="Filmography tabs">
                 <button
@@ -701,7 +721,7 @@ export default function PersonDialog({ personId, onClose, onSelectFilm }: Person
             ) : showPopularSection && sortBy === 'popular' ? (
               <div
                 key={tab}
-                className="mt-3 max-h-80 sm:max-h-96 overflow-y-auto overscroll-contain pr-1.5"
+                className="mt-3 min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1.5"
               >
                 <div className="rounded-xl border border-amber-400/25 bg-amber-500/[0.08] p-2.5">
                   <div className="mb-1.5 flex items-center justify-between gap-2 px-1">
@@ -769,7 +789,7 @@ export default function PersonDialog({ personId, onClose, onSelectFilm }: Person
             ) : (
               <div
                 key={tab}
-                className="mt-3 max-h-80 sm:max-h-96 overflow-y-auto overscroll-contain divide-y divide-white/5 pr-1.5"
+                className="mt-3 min-h-0 flex-1 overflow-y-auto overscroll-contain divide-y divide-white/5 pr-1.5"
               >
                 {displayedFilms.map((film) => (
                   <FilmCreditRow
