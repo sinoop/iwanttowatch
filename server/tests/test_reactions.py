@@ -139,31 +139,48 @@ def test_reaction_scores_follow_the_users_own_rating_scale(client: TestClient) -
         assert rated[500]["rating"] == expected_score, reaction
 
 
-def test_every_film_offers_the_same_core_tags_then_suggestions_that_fit_it(
+def test_each_film_suggests_six_tags_that_fit_it_and_offers_the_rest_by_category(
     client: TestClient,
 ) -> None:
     add_title(client, 600, ["Thriller", "Crime"], ("twist ending",))
     add_title(client, 601, ["Comedy", "Romance"])
 
     def groups(film: dict[str, Any], side: str) -> dict[str, list[str]]:
-        found: dict[str, list[str]] = {"core": [], "suggested": [], "more": []}
+        found: dict[str, list[str]] = {"suggested": [], "more": []}
         for tag in film[side]:
             found[tag["group"]].append(tag["id"])
         return found
 
     thriller = groups(client.get("/api/v1/titles/600/reaction").json(), "liked_tags")
-    comedy = groups(client.get("/api/v1/titles/601/reaction").json(), "liked_tags")
-    assert thriller["core"] == comedy["core"]  # same tags, same order
-    assert thriller["core"][:3] == ["great_story", "great_acting", "great_direction"]
-    assert thriller["suggested"][0] == "clever_twist"  # keyword match ranks first
-    assert len(thriller["suggested"]) == 3 and "great_villain" in thriller["suggested"]
-    assert "lovely_romance" in comedy["suggested"] and "genuinely_scary" in comedy["more"]
+    comedy_film = client.get("/api/v1/titles/601/reaction").json()
+    comedy = groups(comedy_film, "liked_tags")
+    # Story and acting fit any film; then the keyword match, then the two-genre fits,
+    # the usual pick (suspense) before the others in list order.
+    assert thriller["suggested"] == [
+        "great_story", "great_acting", "clever_twist", "unexpected_suspense", "great_villain",
+        "great_pacing",
+    ]  # fmt: skip
+    # Feel-good fits both genres; one-genre ties go to the usual picks.
+    assert comedy["suggested"] == [
+        "great_story", "great_acting", "feel_good", "great_music", "sharp_dialogue",
+        "made_me_laugh",
+    ]  # fmt: skip
+    assert "lovely_romance" in comedy["more"] and "genuinely_scary" in comedy["more"]
     # Every positive tag is offered exactly once, so any of them can be picked.
-    every = thriller["core"] + thriller["suggested"] + thriller["more"]
+    every = thriller["suggested"] + thriller["more"]
     assert sorted(every) == sorted(t.id for t in TAGS if t.positive)
 
-    disliked = groups(client.get("/api/v1/titles/601/reaction").json(), "disliked_tags")
-    assert "not_funny" in disliked["suggested"] and "not_scary" in disliked["more"]
+    disliked = groups(comedy_film, "disliked_tags")
+    assert disliked["suggested"] == [
+        "weak_story", "predictable", "cliched", "cringe_dialogue", "unconvincing_acting",
+        "not_funny",
+    ]  # fmt: skip
+    assert "not_scary" in disliked["more"]
+    categories = {t["id"]: t["category"] for t in comedy_film["liked_tags"]}
+    assert categories["great_acting"] == "performances" and categories["moved_me"] == "feel"
+    assert {t["category"] for t in comedy_film["disliked_tags"]} == {
+        "story", "performances", "craft", "feel",
+    }  # fmt: skip
 
 
 def add_imported(client: TestClient, scores: list[float], first_id: int = 100) -> None:

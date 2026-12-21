@@ -2,9 +2,9 @@
 
 A fixed list, rather than free text or LLM-made tags, keeps tags comparable across
 films and users, so they can be counted for the persona and used as recommender
-features. Every film offers the same core tags in the same order, so a user finds
-them in one place each time; then a few more that suit the film's genres and
-keywords, and the rest of the list behind "More".
+features. Each film suggests a short list, the two tags that fit almost any film
+first and then the best fits for its genres and keywords, so picking stays quick;
+the rest sit behind "More", grouped by category.
 """
 
 from dataclasses import dataclass, field
@@ -14,9 +14,12 @@ from iwanttowatch.models import Title
 
 MAX_TAGS = 5
 MAX_NOTE = 200
-SUGGESTED_PER_FILM = 3
+SUGGESTED_PER_FILM = 6
+# The first CORE tags of each side fit almost any film, so every film suggests them.
+ALWAYS_SUGGESTED = 2
 
-Group = Literal["core", "suggested", "more"]
+Group = Literal["suggested", "more"]
+Category = Literal["story", "performances", "craft", "feel"]
 
 
 @dataclass(frozen=True)
@@ -100,7 +103,8 @@ TAGS: tuple[Tag, ...] = (
 
 BY_ID = {tag.id: tag for tag in TAGS}
 
-# Shown for every film, in this order.
+# The usual picks, in order: the first ALWAYS_SUGGESTED are suggested for every film,
+# and the rest break ties between equally fitting tags.
 CORE = {
     True: (
         "great_story", "great_acting", "great_direction", "great_music", "beautiful_visuals",
@@ -113,21 +117,47 @@ CORE = {
 }  # fmt: skip
 
 
+_CATEGORIES: dict[Category, str] = {
+    "story": (
+        "great_story,sharp_dialogue,clever_twist,thought_provoking,mind_bending,world_building,"
+        "creative_original,weak_story,predictable,disappointing_ending,cliched,confusing,"
+        "plot_holes,cringe_dialogue,wasted_potential"
+    ),
+    "performances": (
+        "great_acting,great_villain,great_chemistry,relatable_characters,unconvincing_acting,"
+        "flat_characters"
+    ),
+    "craft": (
+        "great_direction,beautiful_visuals,great_music,great_action,great_cinematography,"
+        "great_pacing,epic_scale,atmospheric,too_slow,too_long,pacing_issues,poor_cgi,"
+        "inconsistent_tone"
+    ),
+    "feel": (
+        "exciting,unexpected_suspense,genuinely_scary,made_me_laugh,feel_good,moved_me,"
+        "lovely_romance,slice_of_life,felt_real,great_with_family,learned_something,"
+        "cozy_comfort,dark_intense,rewatchable,too_violent,not_funny,not_scary,overhyped,boring"
+    ),
+}
+# Groups the tags behind "More": what happens, who's in it, how it's made, how it felt.
+CATEGORY: dict[str, Category] = {
+    id: category for category, ids in _CATEGORIES.items() for id in ids.split(",")
+}
+
+
 def options_for(title: Title, positive: bool) -> list[tuple[Tag, Group]]:
-    """Every tag of one polarity: the core row, then the best fits for the film's genres
-    and keywords, then the rest in list order."""
+    """Every tag of one polarity: the suggestions first (the always-suggested tags, then
+    the best fits for the film's genres and keywords), then the rest in list order."""
     genres = set(title.genres)
     keywords = {k.strip().lower() for k in title.keywords}
+    core = CORE[positive]
 
-    def fit(tag: Tag) -> int:
-        return 2 * len(tag.keywords & keywords) + len(tag.genres & genres)
+    def rank(tag: Tag) -> tuple[bool, int, int]:
+        fit = 2 * len(tag.keywords & keywords) + len(tag.genres & genres)
+        usual = core.index(tag.id) if tag.id in core else len(core)
+        if usual < ALWAYS_SUGGESTED:
+            return (False, 0, usual)
+        return (True, -fit, usual)
 
-    core = [BY_ID[id] for id in CORE[positive]]
-    others = [t for t in TAGS if t.positive == positive and t not in core]
-    fitting = sorted((t for t in others if fit(t) > 0), key=fit, reverse=True)
-    suggested = fitting[:SUGGESTED_PER_FILM]
-    return (
-        [(t, "core") for t in core]
-        + [(t, "suggested") for t in suggested]
-        + [(t, "more") for t in others if t not in suggested]
-    )
+    pool = [t for t in TAGS if t.positive == positive]
+    suggested = sorted(pool, key=rank)[:SUGGESTED_PER_FILM]
+    return [(t, "suggested") for t in suggested] + [(t, "more") for t in pool if t not in suggested]

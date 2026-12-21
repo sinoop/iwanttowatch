@@ -22,7 +22,7 @@ from iwanttowatch.models import (
     Title,
     UserTitle,
 )
-from iwanttowatch.tags import options_for
+from iwanttowatch.tags import CATEGORY, options_for
 from iwanttowatch.taste import (
     MIN_RATINGS_FOR_PERSONA,
     REACTION_FALLBACK,
@@ -460,10 +460,12 @@ def list_outliers(
         priority = abs(diff) + (20 if not tags else 0) + (10 if rx == "loved" else 0)
 
         liked_opts = [
-            TagOption(id=tag.id, label=tag.label, group=grp) for tag, grp in options_for(t, True)
+            TagOption(id=tag.id, label=tag.label, group=grp, category=CATEGORY[tag.id])
+            for tag, grp in options_for(t, True)
         ]
         disliked_opts = [
-            TagOption(id=tag.id, label=tag.label, group=grp) for tag, grp in options_for(t, False)
+            TagOption(id=tag.id, label=tag.label, group=grp, category=CATEGORY[tag.id])
+            for tag, grp in options_for(t, False)
         ]
 
         item = OutlierTitle(

@@ -18,7 +18,7 @@ from iwanttowatch.catalog import ensure_title
 from iwanttowatch.db import utcnow
 from iwanttowatch.feed import clear_user_rated_matches_cache
 from iwanttowatch.models import Availability, OutlierReview, RatingPrompt, Title, User, UserTitle
-from iwanttowatch.tags import BY_ID, MAX_NOTE, MAX_TAGS, Group, options_for
+from iwanttowatch.tags import BY_ID, CATEGORY, MAX_NOTE, MAX_TAGS, Category, Group, options_for
 from iwanttowatch.taste import REACTION_FALLBACK, rating_to_reaction, refresh_reaction_ratings
 from iwanttowatch.tmdb import TmdbClient, TmdbError, client_from_settings
 
@@ -31,9 +31,9 @@ Reaction = Literal["disliked", "liked", "loved"]
 class TagOption(BaseModel):
     id: str
     label: str
-    # "core" tags are offered for every film, "suggested" ones suit this film, and the
-    # rest are "more".
+    # "suggested" tags are shown first for this film; the rest are "more".
     group: Group
+    category: Category
 
 
 class TitleReaction(BaseModel):
@@ -182,7 +182,7 @@ def _out(title: Title, entry: UserTitle | None) -> TitleReaction:
 
     def options(positive: bool) -> list[TagOption]:
         return [
-            TagOption(id=t.id, label=t.label, group=group)
+            TagOption(id=t.id, label=t.label, group=group, category=CATEGORY[t.id])
             for t, group in options_for(title, positive)
         ]
 

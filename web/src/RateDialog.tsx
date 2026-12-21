@@ -288,45 +288,134 @@ export function RatingHeaderDock({ tmdbId, className = '' }: { tmdbId: number; c
  * Split Sentiment Card: "− The Bad" & "+ The Good".
  * Shows top ~5 applicable tags per side, with toggle to show all available tags.
  */
+const CATEGORY_LABELS: Record<TagOption['category'], string> = {
+  story: 'Story & writing',
+  performances: 'Characters & acting',
+  craft: 'Craft',
+  feel: 'How it felt',
+}
+
+const TONE = {
+  good: {
+    heading: 'text-emerald-300',
+    selected: 'border-emerald-500/60 bg-emerald-500/20 font-medium text-emerald-200',
+    idle: 'border-white/10 bg-white/5 text-white/70 hover:border-emerald-500/30 hover:text-white',
+    ring: 'focus-visible:ring-emerald-500/60',
+    icon: 'text-emerald-400/80',
+    iconSelected: 'text-emerald-200',
+  },
+  bad: {
+    heading: 'text-rose-300',
+    selected: 'border-rose-500/60 bg-rose-500/20 font-medium text-rose-200',
+    idle: 'border-white/10 bg-white/5 text-white/70 hover:border-rose-500/30 hover:text-white',
+    ring: 'focus-visible:ring-rose-500/60',
+    icon: 'text-rose-400/80',
+    iconSelected: 'text-rose-200',
+  },
+} as const
+
+/**
+ * One side of the tag picker: the film's suggested tags (plus any already picked), and
+ * the rest behind "More tags", grouped by category.
+ */
+function TagSection({
+  tone,
+  title,
+  options,
+  chosen,
+  limit,
+  full,
+  onToggle,
+}: {
+  tone: keyof typeof TONE
+  title: string
+  options: TagOption[]
+  chosen: string[]
+  limit: number
+  full: boolean
+  onToggle: (tagId: string) => void
+}) {
+  const [expanded, setExpanded] = useState(false)
+  const styles = TONE[tone]
+  const picked = options.filter((t) => chosen.includes(t.id)).length
+  // While expanded, a tag picked from "More" stays in its category instead of jumping up.
+  const shown = options.filter((t) => t.group === 'suggested' || (!expanded && chosen.includes(t.id)))
+  const more = options.filter((t) => !shown.includes(t))
+
+  const chip = (tag: TagOption) => {
+    const selected = chosen.includes(tag.id)
+    const disabled = !selected && (full || picked >= limit)
+    return (
+      <button
+        key={tag.id}
+        type="button"
+        aria-pressed={selected}
+        disabled={disabled}
+        onClick={() => onToggle(tag.id)}
+        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-1 disabled:cursor-not-allowed disabled:opacity-35 ${styles.ring} ${
+          selected ? styles.selected : styles.idle
+        }`}
+      >
+        <TagIcon tagId={tag.id} className={`size-3.5 ${selected ? styles.iconSelected : styles.icon}`} />
+        <span>{tag.label}</span>
+      </button>
+    )
+  }
+
+  return (
+    <div>
+      <div className="flex items-center justify-between border-b border-white/5 pb-1.5">
+        <span className={`text-xs font-semibold ${styles.heading}`}>{title}</span>
+        <span className="text-[11px] tabular-nums text-white/40">
+          {picked}/{limit}
+        </span>
+      </div>
+      <div className="mt-2.5 flex flex-wrap gap-1.5">{shown.map(chip)}</div>
+      {expanded &&
+        (Object.keys(CATEGORY_LABELS) as TagOption['category'][]).map((category) => {
+          const tags = more.filter((t) => t.category === category)
+          if (tags.length === 0) return null
+          return (
+            <div key={category} className="mt-3">
+              <div className="text-[11px] font-medium tracking-wide text-white/40 uppercase">
+                {CATEGORY_LABELS[category]}
+              </div>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">{tags.map(chip)}</div>
+            </div>
+          )
+        })}
+      {more.length > 0 || expanded ? (
+        <button
+          type="button"
+          onClick={() => setExpanded(!expanded)}
+          className="mt-2.5 text-xs text-white/50 transition-colors hover:text-white"
+        >
+          {expanded ? 'Fewer tags ▴' : `More tags (${more.length}) ▾`}
+        </button>
+      ) : null}
+    </div>
+  )
+}
+
 export function SentimentTagsCard({ tmdbId, className = '' }: { tmdbId: number; className?: string }) {
   const { film, error, save } = useReaction(tmdbId)
   const [note, setNote] = useState<string | null>(null)
   const [showNote, setShowNote] = useState(false)
-  const [showAllTags, setShowAllTags] = useState(false)
+  const [showCaveat, setShowCaveat] = useState(false)
 
   if (!film?.reaction) return null
 
   const draft = note ?? film.note ?? ''
   const isPositiveReaction = film.reaction !== 'disliked'
-  const maxPrimary = PRIMARY_MAX // 3
-  const maxCaveat = CAVEAT_MAX // 2
-
-  // Disliked: Primary is Bad (max 3), Caveat is Good (max 2)
-  // Liked/Loved: Primary is Good (max 3), Caveat is Bad (max 2)
-  const badLimit = isPositiveReaction ? maxCaveat : maxPrimary
-  const goodLimit = isPositiveReaction ? maxPrimary : maxCaveat
-
-  const badOptions = film.disliked_tags
-  const goodOptions = film.liked_tags
-
-  const badSelected = film.tags.filter((id) => badOptions.some((t) => t.id === id))
-  const goodSelected = film.tags.filter((id) => goodOptions.some((t) => t.id === id))
-  const totalSelected = film.tags.length
-
-  const getVisibleTags = (options: TagOption[]) => {
-    if (showAllTags) return options
-    const coreAndSuggested = options.filter((t) => t.group === 'core' || t.group === 'suggested')
-    // Always include any tags the user already has selected
-    const selectedMore = options.filter((t) => t.group === 'more' && film.tags.includes(t.id))
-    const combined = [...coreAndSuggested, ...selectedMore]
-    return Array.from(new Map(combined.map((t) => [t.id, t])).values())
-  }
-
-  const visibleBad = getVisibleTags(badOptions)
-  const visibleGood = getVisibleTags(goodOptions)
-
-  const hiddenCount =
-    badOptions.length - visibleBad.length + (goodOptions.length - visibleGood.length)
+  // Liked or loved: what worked comes first, and what didn't is a caveat; disliked flips it.
+  const primary = isPositiveReaction
+    ? { tone: 'good' as const, title: '+ What worked', options: film.liked_tags }
+    : { tone: 'bad' as const, title: '− What didn’t work', options: film.disliked_tags }
+  const caveat = isPositiveReaction
+    ? { tone: 'bad' as const, title: '− What didn’t work', options: film.disliked_tags }
+    : { tone: 'good' as const, title: '+ What worked', options: film.liked_tags }
+  const caveatPicked = caveat.options.some((t) => film.tags.includes(t.id))
+  const full = film.tags.length >= MAX_TAGS
 
   const toggleTag = (tagId: string) => {
     if (!film.reaction) return
@@ -345,85 +434,28 @@ export function SentimentTagsCard({ tmdbId, className = '' }: { tmdbId: number; 
 
   return (
     <div className={`rounded-xl border border-white/10 bg-white/[0.02] p-4 ${className}`}>
-      {/* 2-column split header and chips */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        {/* Left column: − The Bad */}
-        <div>
-          <div className="flex items-center justify-between border-b border-white/5 pb-1.5">
-            <span className="text-xs font-semibold text-rose-300">− The Bad</span>
-            <span className="text-[11px] tabular-nums text-white/40">
-              {badSelected.length}/{badLimit}
-            </span>
-          </div>
-          <div className="mt-2.5 flex flex-wrap gap-1.5">
-            {visibleBad.map((tag) => {
-              const selected = film.tags.includes(tag.id)
-              const disabled =
-                !selected && (totalSelected >= MAX_TAGS || badSelected.length >= badLimit)
-              return (
-                <button
-                  key={tag.id}
-                  type="button"
-                  aria-pressed={selected}
-                  disabled={disabled}
-                  onClick={() => toggleTag(tag.id)}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-rose-500/60 disabled:cursor-not-allowed disabled:opacity-35 ${
-                    selected
-                      ? 'border-rose-500/60 bg-rose-500/20 font-medium text-rose-200'
-                      : 'border-white/10 bg-white/5 text-white/70 hover:border-rose-500/30 hover:text-white'
-                  }`}
-                >
-                  <TagIcon
-                    tagId={tag.id}
-                    className={`size-3.5 ${selected ? 'text-rose-200' : 'text-rose-400/80'}`}
-                  />
-                  <span>{tag.label}</span>
-                </button>
-              )
-            })}
-          </div>
-        </div>
+      <TagSection
+        {...primary}
+        chosen={film.tags}
+        limit={PRIMARY_MAX}
+        full={full}
+        onToggle={toggleTag}
+      />
 
-        {/* Right column: + The Good */}
-        <div>
-          <div className="flex items-center justify-between border-b border-white/5 pb-1.5">
-            <span className="text-xs font-semibold text-emerald-300">+ The Good</span>
-            <span className="text-[11px] tabular-nums text-white/40">
-              {goodSelected.length}/{goodLimit}
-            </span>
-          </div>
-          <div className="mt-2.5 flex flex-wrap gap-1.5">
-            {visibleGood.map((tag) => {
-              const selected = film.tags.includes(tag.id)
-              const disabled =
-                !selected && (totalSelected >= MAX_TAGS || goodSelected.length >= goodLimit)
-              return (
-                <button
-                  key={tag.id}
-                  type="button"
-                  aria-pressed={selected}
-                  disabled={disabled}
-                  onClick={() => toggleTag(tag.id)}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-emerald-500/60 disabled:cursor-not-allowed disabled:opacity-35 ${
-                    selected
-                      ? 'border-emerald-500/60 bg-emerald-500/20 font-medium text-emerald-200'
-                      : 'border-white/10 bg-white/5 text-white/70 hover:border-emerald-500/30 hover:text-white'
-                  }`}
-                >
-                  <TagIcon
-                    tagId={tag.id}
-                    className={`size-3.5 ${selected ? 'text-emerald-200' : 'text-emerald-400/80'}`}
-                  />
-                  <span>{tag.label}</span>
-                </button>
-              )
-            })}
-          </div>
+      {showCaveat || caveatPicked ? (
+        <div className="mt-4">
+          <TagSection
+            {...caveat}
+            chosen={film.tags}
+            limit={CAVEAT_MAX}
+            full={full}
+            onToggle={toggleTag}
+          />
         </div>
-      </div>
+      ) : null}
 
-      {/* Bottom bar: Note trigger and Show All tags toggle */}
-      <div className="mt-3.5 flex items-center justify-between border-t border-white/5 pt-2.5 text-xs">
+      {/* Bottom bar: note and the other side's tags */}
+      <div className="mt-3.5 flex items-center justify-between gap-3 border-t border-white/5 pt-2.5 text-xs">
         {!isNoteOpen ? (
           <button
             type="button"
@@ -436,22 +468,13 @@ export function SentimentTagsCard({ tmdbId, className = '' }: { tmdbId: number; 
           <span className="font-medium text-white/40">Your note</span>
         )}
 
-        {hiddenCount > 0 && !showAllTags && (
+        {!showCaveat && !caveatPicked && (
           <button
             type="button"
-            onClick={() => setShowAllTags(true)}
+            onClick={() => setShowCaveat(true)}
             className="text-white/50 transition-colors hover:text-white"
           >
-            Show all tags ({hiddenCount}) ▾
-          </button>
-        )}
-        {showAllTags && (
-          <button
-            type="button"
-            onClick={() => setShowAllTags(false)}
-            className="text-white/50 transition-colors hover:text-white"
-          >
-            Show fewer tags ▴
+            {isPositiveReaction ? 'Anything that didn’t work?' : 'Anything you liked?'}
           </button>
         )}
       </div>
@@ -505,7 +528,7 @@ export function QuickTags({ tmdbId, onChange }: { tmdbId: number; onChange?: () 
   const { film, save } = useReaction(tmdbId)
   if (!film?.reaction) return null
   const positive = film.reaction !== 'disliked'
-  const tags = (positive ? film.liked_tags : film.disliked_tags).filter((t) => t.group === 'core')
+  const tags = (positive ? film.liked_tags : film.disliked_tags).filter((t) => t.group === 'suggested')
   const toggle = (tag: string) => {
     const chosen = film.tags.includes(tag) ? film.tags.filter((t) => t !== tag) : [...film.tags, tag]
     save.mutate({ reaction: film.reaction!, tags: chosen, note: film.note ?? '' })

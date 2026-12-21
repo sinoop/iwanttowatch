@@ -13288,18 +13288,28 @@
           "group": {
             "type": "string",
             "enum": [
-              "core",
               "suggested",
               "more"
             ],
             "title": "Group"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "story",
+              "performances",
+              "craft",
+              "feel"
+            ],
+            "title": "Category"
           }
         },
         "type": "object",
         "required": [
           "id",
           "label",
-          "group"
+          "group",
+          "category"
         ],
         "title": "TagOption"
       },

@@ -4713,7 +4713,12 @@ export interface components {
              * Group
              * @enum {string}
              */
-            group: "core" | "suggested" | "more";
+            group: "suggested" | "more";
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "story" | "performances" | "craft" | "feel";
         };
         /** Tally */
         Tally: {
