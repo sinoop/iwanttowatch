@@ -23,6 +23,7 @@ const PURPOSES: Record<string, string> = {
   why: 'Why this?',
   ask: 'Ask',
   clash: 'Opinion clash',
+  remakes: 'Remakes',
   check: 'Held-out check',
   test: 'Settings test',
 }

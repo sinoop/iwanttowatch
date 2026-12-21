@@ -544,7 +544,7 @@ class LlmCall(Base):
         DateTime(timezone=True), default=utcnow, index=True
     )
     # What it was for: "suggestions", "persona", "themes", "watchability", "moods", "why",
-    # "ask", "clash", "check" (eval-llm), or "test".
+    # "ask", "clash", "remakes", "check" (eval-llm), or "test".
     purpose: Mapped[str] = mapped_column(String(32))
     provider: Mapped[str] = mapped_column(String(16))
     model: Mapped[str] = mapped_column(String(200))

@@ -12754,6 +12754,11 @@
             },
             "type": "array",
             "title": "Remakes"
+          },
+          "suggested_by_ai": {
+            "type": "boolean",
+            "title": "Suggested By Ai",
+            "default": false
           }
         },
         "type": "object",

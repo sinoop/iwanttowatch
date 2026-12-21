@@ -658,7 +658,11 @@ function Details({
                 <button
                   type="button"
                   onClick={() => selectTab('remakes')}
-                  title="Show remakes and original"
+                  title={
+                    related.data?.suggested_by_ai
+                      ? 'Suggested by AI. Show remakes and original'
+                      : 'Show remakes and original'
+                  }
                   className="mt-2 inline-flex max-w-full items-center gap-1 rounded-full border border-amber-500/35 bg-amber-500/15 px-2.5 py-0.5 text-xs font-medium text-amber-200 transition-colors hover:bg-amber-500/25 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
                 >
                   <TagIcon tagId="remake" />
@@ -670,6 +674,7 @@ function Details({
                       .filter(Boolean)
                       .join(' · ')}
                   </span>
+                  {related.data?.suggested_by_ai && <SparkleIcon className="size-3 shrink-0" />}
                 </button>
               )}
             </div>
@@ -881,6 +886,13 @@ function Details({
               aria-labelledby="title-tab-remakes"
               className="space-y-5"
             >
+              {related.data?.suggested_by_ai && (
+                <p className="flex items-center gap-1.5 text-xs text-white/55">
+                  <SparkleIcon className="size-3.5 shrink-0 text-accent" />
+                  Suggested by AI, as Wikidata lists none. Each film was checked on TMDb, but
+                  may still be wrong.
+                </p>
+              )}
               {originals.length > 0 && (
                 <RelatedRow heading="Remake of" films={originals} onOpenFilm={onOpenFilm} />
               )}

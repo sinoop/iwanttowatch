@@ -90,6 +90,7 @@ Purpose = Literal[
     "check",
     "test",
     "clash",
+    "remakes",
 ]
 ProviderName = Literal["ollama", "gemini", "openai", "claude"]
 PROVIDERS: tuple[ProviderName, ...] = ("ollama", "gemini", "openai", "claude")

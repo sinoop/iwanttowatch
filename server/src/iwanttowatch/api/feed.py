@@ -72,7 +72,7 @@ from iwanttowatch.models import (
     get_setting,
 )
 from iwanttowatch.moods import moods_for
-from iwanttowatch.remakes import related_ids
+from iwanttowatch.remakes import ai_related_ids, related_ids
 from iwanttowatch.taste import (
     REACTION_FALLBACK,
     answer_clash_hypothesis,
@@ -923,6 +923,8 @@ class RelatedFilms(BaseModel):
     # Films this one is a remake of, and films remade from it, oldest first.
     originals: list[RelatedFilm]
     remakes: list[RelatedFilm]
+    # True when an AI model named these because Wikidata had none.
+    suggested_by_ai: bool = False
 
 
 @router.get("/titles/{tmdb_id}/remakes")
@@ -932,6 +934,15 @@ def read_title_remakes(
     """The films this one remakes and its remakes, in any language."""
     related = related_ids(session, tmdb_id)
     session.commit()
+    suggested_by_ai = False
+    if not related["originals"] and not related["remakes"]:
+        llm = provider_from_settings(session, "remakes", user.id)
+        film = ensure_titles(session, tmdb, [tmdb_id]).get(tmdb_id) if llm else None
+        if llm and film:
+            session.commit()
+            related = ai_related_ids(session, tmdb, llm, film)
+            session.commit()
+            suggested_by_ai = bool(related["originals"] or related["remakes"])
     titles = ensure_titles(session, tmdb, related["originals"] + related["remakes"])
     session.commit()
 
@@ -955,7 +966,11 @@ def read_title_remakes(
             for t in shown
         ]
 
-    return RelatedFilms(originals=films(related["originals"]), remakes=films(related["remakes"]))
+    return RelatedFilms(
+        originals=films(related["originals"]),
+        remakes=films(related["remakes"]),
+        suggested_by_ai=suggested_by_ai,
+    )
 
 
 @router.get("/titles/{tmdb_id}/radarr")

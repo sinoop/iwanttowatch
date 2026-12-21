@@ -4510,6 +4510,11 @@ export interface components {
             originals: components["schemas"]["RelatedFilm"][];
             /** Remakes */
             remakes: components["schemas"]["RelatedFilm"][];
+            /**
+             * Suggested By Ai
+             * @default false
+             */
+            suggested_by_ai: boolean;
         };
         /** Resolution */
         Resolution: {
