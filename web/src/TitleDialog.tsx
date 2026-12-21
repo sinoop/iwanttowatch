@@ -104,7 +104,7 @@ export default function TitleDialog({ tmdbId, onClose }: { tmdbId: number | null
         onClose={onClose}
         onClick={(e) => e.target === dialog.current && dialog.current.close()}
         aria-label="Film details"
-        className="m-auto flex max-h-[calc(100dvh-2rem)] w-[min(52rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#11141b] p-0 text-[#e7e9ee] shadow-2xl backdrop:bg-black/70"
+        className="m-auto flex h-[calc(100dvh-1rem)] max-h-none w-[calc(100vw-1rem)] max-w-none flex-col sm:h-[min(88dvh,56rem)] sm:w-[min(90vw,76rem)] overflow-hidden rounded-2xl border border-white/10 bg-[#11141b] p-0 text-[#e7e9ee] shadow-2xl backdrop:bg-black/70"
       >
         {activeId !== null && (
           <Details
@@ -299,7 +299,7 @@ function TitleSkeleton({
   onBack?: () => void
 }) {
   return (
-    <div className="flex max-h-[calc(100dvh-2rem)] flex-1 flex-col overflow-hidden">
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <div className="shrink-0 border-b border-white/10 bg-[#11141b] p-4 sm:p-5">
         {onBack && (
           <Button
@@ -632,7 +632,7 @@ function Details({
   ]
 
   return (
-    <div className="flex max-h-[calc(100dvh-2rem)] flex-1 flex-col overflow-hidden">
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       {/* Sticky Header */}
       <div className="shrink-0 border-b border-white/10 bg-[#11141b] p-4 pb-3 sm:p-5 sm:pb-3.5">
         {onBack && (
@@ -936,12 +936,6 @@ function Details({
               <ErrorText>{shortlist.error.message}</ErrorText>
             </div>
           )}
-
-          <div className="flex justify-end pt-2">
-            <Button variant="ghost" onClick={onClose} className="text-xs text-white/50 hover:text-white">
-              Close
-            </Button>
-          </div>
         </div>
       </div>
     </div>
