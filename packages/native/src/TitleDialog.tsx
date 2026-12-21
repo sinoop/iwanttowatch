@@ -787,38 +787,69 @@ function Details({
   return (
     <View style={tw`min-h-0 flex-1 overflow-hidden`}>
       {/* Sticky Header */}
-      <View style={tw`shrink-0 border-b border-white/10 bg-dialog p-4 pb-3 sm:p-5 sm:pb-3.5`}>
+      <View style={tw`shrink-0 border-b border-white/10 bg-dialog p-3.5 pb-3 sm:p-5 sm:pb-4`}>
         {onBack && <BackButton onPress={onBack} />}
 
         <View style={tw`flex-row items-start justify-between gap-3 sm:gap-4`}>
-          {/* Left: Poster + English Title + Facts + Badges */}
+          {/* Left: Poster + English Title + Facts + Badges (+ Chips/Related on wide) */}
           <View style={tw`min-w-0 flex-1 flex-row gap-3 sm:gap-4`}>
-            <View style={tw`w-16 shrink-0 sm:w-20`}>
+            <View style={wide ? tw`w-20 shrink-0` : tw`w-14 shrink-0`}>
               <Poster path={film.poster_path} title={film.title} />
             </View>
             <View style={tw`min-w-0 flex-1`}>
-              <View style={tw`flex-row flex-wrap items-center gap-2`}>
-                <T accessibilityRole="header" numberOfLines={2} style={tw`shrink text-base font-bold leading-tight text-white sm:text-xl`}>
-                  {film.title}
-                </T>
-                <Tap
-                  onPress={() => void openUrl(trailer.url)}
-                  accessibilityRole="link"
-                  accessibilityLabel={
-                    trailer.direct
-                      ? `Watch ${film.title} trailer on YouTube`
-                      : `Search ${film.title} trailer on YouTube`
-                  }
-                  style={tw`shrink-0 flex-row items-center gap-1 rounded-full border border-red-500/35 bg-red-500/15 px-2.5 py-0.5`}
-                  activeStyle={tw`bg-red-500/25`}
-                >
-                  <Icon d={YOUTUBE_PATH} viewBox="0 0 24 24" size={14} fill={RED_400} />
-                  <T style={tw`text-xs font-medium text-red-200`}>Trailer</T>
-                </Tap>
+              <View style={tw`flex-row items-start justify-between gap-2`}>
+                <View style={tw`min-w-0 flex-1 flex-row flex-wrap items-center gap-1.5 sm:gap-2`}>
+                  <T accessibilityRole="header" numberOfLines={2} style={tw`shrink text-base font-bold leading-tight text-white sm:text-xl`}>
+                    {film.title}
+                  </T>
+                  <Tap
+                    onPress={() => void openUrl(trailer.url)}
+                    accessibilityRole="link"
+                    accessibilityLabel={
+                      trailer.direct
+                        ? `Watch ${film.title} trailer on YouTube`
+                        : `Search ${film.title} trailer on YouTube`
+                    }
+                    style={tw`shrink-0 flex-row items-center gap-1 rounded-full border border-red-500/35 bg-red-500/15 px-2 py-0.5 sm:px-2.5`}
+                    activeStyle={tw`bg-red-500/25`}
+                  >
+                    <Icon d={YOUTUBE_PATH} viewBox="0 0 24 24" size={14} fill={RED_400} />
+                    <T style={tw`text-[11px] font-medium text-red-200 sm:text-xs`}>Trailer</T>
+                  </Tap>
+                </View>
+
+                {!wide && (
+                  <View style={tw`shrink-0 flex-row items-center gap-1`}>
+                    <ShortlistToggle
+                      shortlisted={film.shortlisted}
+                      onPress={() => shortlist.mutate({ tmdbId, save: !film.shortlisted })}
+                      wide={false}
+                    />
+
+                    <DeclutterMarkButton
+                      tmdbId={tmdbId}
+                      title={film.title}
+                      onServer={film.availability.on_jellyfin || Boolean(film.radarr?.has_file)}
+                    />
+
+                    {!me?.is_child && (children.data?.length ?? 0) > 0 && (
+                      <AssignToChildButton
+                        tmdbId={tmdbId}
+                        title={film.title}
+                        assigned={film.assigned_children ?? []}
+                        childProfiles={children.data ?? []}
+                        compact
+                      />
+                    )}
+
+                    <CloseDialogButton onPress={onClose} />
+                  </View>
+                )}
               </View>
+
               <T style={tw`mt-1 text-xs text-white/55 sm:text-sm`}>{facts(film).join(' · ')}</T>
               {(film.match !== null || film.imdb || film.directors.length > 0) && (
-                <View style={tw`mt-2.5 flex-row flex-wrap items-center gap-2`}>
+                <View style={tw`mt-2 flex-row flex-wrap items-center gap-1.5 sm:mt-2.5 sm:gap-2`}>
                   {film.match !== null && <MatchBadge match={film.match} />}
                   {film.imdb && <ImdbBadge imdb={film.imdb} showVotes />}
                   {film.directors.map((p) => (
@@ -826,68 +857,114 @@ function Details({
                   ))}
                 </View>
               )}
-              {hasRelated && (
-                <Tap
-                  onPress={() => selectTab('remakes')}
-                  accessibilityLabel={
-                    related.data?.suggested_by_ai
-                      ? 'Suggested by AI. Show remakes and original'
-                      : 'Show remakes and original'
-                  }
-                  style={tw`mt-2 max-w-full flex-row items-center gap-1 self-start rounded-full border border-amber-500/35 bg-amber-500/15 px-2.5 py-0.5`}
-                  activeStyle={tw`bg-amber-500/25`}
-                >
-                  <TagIcon tagId="remake" size={14} color={AMBER_200} />
-                  <T numberOfLines={1} style={tw`shrink text-xs font-medium text-amber-200`}>
-                    {[
-                      originals.length > 0 && `Remake of ${originals[0].title}`,
-                      remakes.length > 0 && `Remade ${remakes.length}×`,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </T>
-                  {related.data?.suggested_by_ai && <SparkleIcon size={12} color={AMBER_200} />}
-                </Tap>
+
+              {wide && (
+                <>
+                  <Chips genres={film.genres} moods={film.moods} style={tw`mt-2`} />
+                  {hasRelated && (
+                    <Tap
+                      onPress={() => selectTab('remakes')}
+                      accessibilityLabel={
+                        related.data?.suggested_by_ai
+                          ? 'Suggested by AI. Show remakes and original'
+                          : 'Show remakes and original'
+                      }
+                      style={tw`mt-2 max-w-full flex-row items-center gap-1 self-start rounded-full border border-amber-500/35 bg-amber-500/15 px-2.5 py-0.5`}
+                      activeStyle={tw`bg-amber-500/25`}
+                    >
+                      <TagIcon tagId="remake" size={14} color={AMBER_200} />
+                      <T numberOfLines={1} style={tw`shrink text-xs font-medium text-amber-200`}>
+                        {[
+                          originals.length > 0 && `Remake of ${originals[0].title}`,
+                          remakes.length > 0 && `Remade ${remakes.length}×`,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </T>
+                      {related.data?.suggested_by_ai && <SparkleIcon size={12} color={AMBER_200} />}
+                    </Tap>
+                  )}
+                </>
               )}
             </View>
           </View>
 
-          {/* Right: Actions, Streaming Dock, Rating Controls */}
-          <View style={tw`shrink-0 items-end gap-2 sm:gap-2.5`}>
-            {/* Row 1: Actions Toolbar */}
-            <View style={tw`flex-row items-center gap-1.5 sm:gap-2`}>
-              <ShortlistToggle
-                shortlisted={film.shortlisted}
-                onPress={() => shortlist.mutate({ tmdbId, save: !film.shortlisted })}
-                wide={wide}
-              />
+          {/* Desktop/TV Right: Actions, Streaming Dock, Rating Controls */}
+          {wide && (
+            <View style={tw`shrink-0 items-end gap-2.5`}>
+              {/* Row 1: Actions Toolbar */}
+              <View style={tw`flex-row items-center gap-2`}>
+                <ShortlistToggle
+                  shortlisted={film.shortlisted}
+                  onPress={() => shortlist.mutate({ tmdbId, save: !film.shortlisted })}
+                  wide
+                />
 
-              <DeclutterMarkButton
-                tmdbId={tmdbId}
-                title={film.title}
-                onServer={film.availability.on_jellyfin || Boolean(film.radarr?.has_file)}
-              />
-
-              {!me?.is_child && (children.data?.length ?? 0) > 0 && (
-                <AssignToChildButton
+                <DeclutterMarkButton
                   tmdbId={tmdbId}
                   title={film.title}
-                  assigned={film.assigned_children ?? []}
-                  childProfiles={children.data ?? []}
-                  compact
+                  onServer={film.availability.on_jellyfin || Boolean(film.radarr?.has_file)}
                 />
-              )}
 
-              <CloseDialogButton onPress={onClose} />
+                {!me?.is_child && (children.data?.length ?? 0) > 0 && (
+                  <AssignToChildButton
+                    tmdbId={tmdbId}
+                    title={film.title}
+                    assigned={film.assigned_children ?? []}
+                    childProfiles={children.data ?? []}
+                    compact
+                  />
+                )}
+
+                <CloseDialogButton onPress={onClose} />
+              </View>
+
+              {/* Row 2: Streaming Dock (pure icons only, no "STREAM ON:" text) */}
+              <StreamingDock film={film} onNavigateToWhereToWatch={() => selectTab('watch')} />
+
+              {/* Row 3: Rating Controls anchored right below Stream section */}
+              <RatingHeaderDock tmdbId={tmdbId} />
             </View>
+          )}
+        </View>
 
-            {/* Row 2: Streaming Dock (pure icons only, no "STREAM ON:" text) */}
+        {/* Mobile Band 2: Full-width Mood & Genre Chips + Related badge */}
+        {!wide && (film.moods.length > 0 || film.genres.length > 0 || hasRelated) && (
+          <View style={tw`mt-2.5 flex-row flex-wrap items-center gap-1.5`}>
+            <Chips genres={film.genres} moods={film.moods} />
+            {hasRelated && (
+              <Tap
+                onPress={() => selectTab('remakes')}
+                accessibilityLabel={
+                  related.data?.suggested_by_ai
+                    ? 'Suggested by AI. Show remakes and original'
+                    : 'Show remakes and original'
+                }
+                style={tw`max-w-full flex-row items-center gap-1 self-start rounded-full border border-amber-500/35 bg-amber-500/15 px-2.5 py-0.5`}
+                activeStyle={tw`bg-amber-500/25`}
+              >
+                <TagIcon tagId="remake" size={14} color={AMBER_200} />
+                <T numberOfLines={1} style={tw`shrink text-xs font-medium text-amber-200`}>
+                  {[
+                    originals.length > 0 && `Remake of ${originals[0].title}`,
+                    remakes.length > 0 && `Remade ${remakes.length}×`,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </T>
+                {related.data?.suggested_by_ai && <SparkleIcon size={12} color={AMBER_200} />}
+              </Tap>
+            )}
+          </View>
+        )}
+
+        {/* Mobile Band 3: Full-width Streaming / Radarr + Rating Dock */}
+        {!wide && (
+          <View style={tw`mt-2.5 flex-row flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2.5`}>
             <StreamingDock film={film} onNavigateToWhereToWatch={() => selectTab('watch')} />
-
-            {/* Row 3: Rating Controls anchored right below Stream section */}
             <RatingHeaderDock tmdbId={tmdbId} />
           </View>
-        </View>
+        )}
       </View>
 
       <View style={[tw`min-h-0 flex-1`, wide && tw`flex-row`]}>
@@ -911,26 +988,18 @@ function Details({
           {aiAnalysis.error && <ErrorText>{aiAnalysis.error.message}</ErrorText>}
 
           {activeTab === 'details' && (
-            <View style={tw`gap-5`}>
-              {/* Why section */}
+            <View style={tw`gap-3.5`}>
+              {/* Why & overview cards */}
               <WhySection
                 film={film}
                 isAnalyzing={aiAnalysis.isPending}
+                wide={wide}
                 onSelectFilm={onSelectFilm}
                 searchingTitle={searchingTitle}
               />
 
               {/* Clash section */}
               <ClashSection film={film} />
-
-              {/* Tagline & Overview */}
-              {film.tagline && <T style={tw`text-sm italic text-white/70`}>{film.tagline}</T>}
-              {!film.explanation && film.overview && (
-                <T style={tw`text-sm leading-relaxed text-white/75`}>{film.overview}</T>
-              )}
-
-              {/* Genres & Moods */}
-              <Chips genres={film.genres} moods={film.moods} />
             </View>
           )}
 
@@ -1351,110 +1420,320 @@ function Bullet({ children, textStyle }: { children: ReactNode; textStyle: Style
   )
 }
 
-function renderFitExplanation(explanation: string) {
+type ParsedFitExplanation = {
+  strengths: string[]
+  watchOuts: string[]
+  prose: string | null
+}
+
+function parseFitExplanation(explanation: string | null | undefined): ParsedFitExplanation {
+  if (!explanation) return { strengths: [], watchOuts: [], prose: null }
   const lines = explanation
     .split('\n')
     .map((l) => l.trim())
     .filter(Boolean)
   const isBulletList = lines.some((l) => /^[+–—-]\s+/.test(l))
 
-  if (isBulletList) {
-    return (
-      <View style={tw`gap-1.5`}>
-        {lines.map((line, idx) => {
-          const isNegative = /^[-–—]\s+/.test(line)
-          const text = line.replace(/^[+–—-]\s+/, '')
-          return (
-            <View key={idx} style={tw`flex-row items-start gap-2`}>
-              <View
-                accessibilityLabel={isNegative ? 'Drawback' : 'Strength'}
-                style={[
-                  tw`mt-0.5 size-4 shrink-0 items-center justify-center rounded-full`,
-                  isNegative ? tw`bg-amber-500/15` : tw`bg-emerald-500/15`,
-                ]}
-              >
-                <T style={[tw`text-xs font-bold leading-none`, isNegative ? tw`text-amber-300` : tw`text-emerald-400`]}>
-                  {isNegative ? '−' : '+'}
-                </T>
-              </View>
-              <T style={[tw`flex-1 text-sm leading-relaxed`, isNegative ? tw`text-white/70` : tw`text-white/85`]}>{text}</T>
-            </View>
-          )
-        })}
-      </View>
-    )
+  if (!isBulletList) {
+    return { strengths: [], watchOuts: [], prose: explanation.trim() || null }
   }
 
-  return <T style={tw`text-sm leading-relaxed text-white/70`}>{explanation}</T>
+  const strengths: string[] = []
+  const watchOuts: string[] = []
+  for (const line of lines) {
+    const isNegative = /^[-–—]\s+/.test(line)
+    const text = line.replace(/^[+–—-]\s+/, '').trim()
+    if (!text) continue
+    if (isNegative) watchOuts.push(text)
+    else strengths.push(text)
+  }
+  return { strengths, watchOuts, prose: null }
 }
 
-/** The reasons this film fits the user: algorithmic signals, personal critique, and themes & values. */
+type ParsedThemesNote = {
+  chips: Array<{ kind: 'real_story' | 'remake'; label: string; detail: string }>
+  values: string[]
+  otherFilms: string[]
+  extraItems: Array<{ key: number; label?: string; value: string }>
+  rawNote: string | null
+}
+
+function parseValueList(text: string): string[] {
+  return text
+    .trim()
+    .replace(/\.$/, '')
+    .split(/[,;]+/)
+    .map((v) => v.trim())
+    .filter(Boolean)
+}
+
+function parseThemesNote(note: string | null | undefined): ParsedThemesNote {
+  if (!note) return { chips: [], values: [], otherFilms: [], extraItems: [], rawNote: null }
+  const lines = note
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+  const isBulletList = lines.some((l) => /^[•\-*]\s+/.test(l))
+  if (!isBulletList) {
+    return { chips: [], values: [], otherFilms: [], extraItems: [], rawNote: note.trim() || null }
+  }
+
+  const chips: ParsedThemesNote['chips'] = []
+  const values: string[] = []
+  const otherFilms: string[] = []
+  const extraItems: ParsedThemesNote['extraItems'] = []
+
+  lines.forEach((line, idx) => {
+    const content = line.replace(/^[•\-*]\s+/, '')
+    const match = content.match(/^(\*\*[^*]+?\*\*|[^:]+?:)\s*(.*)$/)
+    if (!match) {
+      extraItems.push({ key: idx, value: content })
+      return
+    }
+    const rawLabel = match[1].replace(/^\*\*|\*\*$/g, '').trim()
+    const label = rawLabel.endsWith(':') ? rawLabel : `${rawLabel}:`
+    const value = match[2].trim()
+    const lower = rawLabel.toLowerCase().replace(/:$/, '')
+    if (lower.includes('real story') || lower.includes('true story')) {
+      if (!isRealStoryNegative(value)) {
+        chips.push({ kind: 'real_story', label: 'Real story', detail: value })
+      }
+      return
+    }
+    if (lower.includes('remake')) {
+      if (!isRemakeNegative(value)) {
+        chips.push({ kind: 'remake', label: 'Remake', detail: value })
+      }
+      return
+    }
+    if (lower.includes('other famous films')) {
+      if (!isOtherFilmsNegative(value)) {
+        otherFilms.push(...parseFilmTitles(value))
+      }
+      return
+    }
+    if (lower === 'values' || lower === 'themes' || lower === 'themes & values' || lower === 'values & themes') {
+      values.push(...parseValueList(value))
+      return
+    }
+    extraItems.push({ key: idx, label, value })
+  })
+
+  return { chips, values, otherFilms, extraItems, rawNote: null }
+}
+
+/** The reasons this film fits the user: overview hero, emerald/amber fit cards, and values/related cards. */
 function WhySection({
   film,
   isAnalyzing,
+  wide,
   onSelectFilm,
   searchingTitle,
 }: {
   film: TitleDetail
   isAnalyzing: boolean
+  wide: boolean
   onSelectFilm?: (title: string) => void
   searchingTitle?: string | null
 }) {
   const nonAiReasons = film.reasons.filter((r) => !r.startsWith('AI'))
   const reasonsToShow = film.explanation ? nonAiReasons : film.reasons
   const hasAiNote = Boolean(film.explanation || film.themes_note)
-  const renderedThemes = film.themes_note ? renderThemesNote(film.themes_note, onSelectFilm, searchingTitle) : null
   const showLoading = isAnalyzing && !film.explanation
-  const hasContent = Boolean(film.explanation || renderedThemes || film.reasons.length > 0 || showLoading)
+  const fit = parseFitExplanation(film.explanation)
+  const themes = parseThemesNote(film.themes_note)
+  const hasHero = Boolean(
+    film.overview || film.tagline || showLoading || fit.prose || themes.chips.length > 0,
+  )
+  const hasFitCards = fit.strengths.length > 0 || fit.watchOuts.length > 0
+  const hasValues = themes.values.length > 0
+  const hasOtherFilms = themes.otherFilms.length > 0
+  const hasFooterMeta = hasValues || hasOtherFilms
+  const hasExtraThemes = themes.extraItems.length > 0 || Boolean(themes.rawNote)
 
-  if (!hasContent) return null
+  if (!hasHero && !hasFitCards && reasonsToShow.length === 0 && !hasFooterMeta && !hasExtraThemes) {
+    return null
+  }
 
-  const divided = tw`mt-3 border-t border-white/5 pt-2.5`
   return (
-    <View style={tw`rounded-xl border border-white/10 bg-white/2 p-3.5`}>
-      <View style={tw`flex-row flex-wrap items-center justify-between gap-2`}>
-        <T accessibilityRole="header" style={tw`text-sm font-medium text-white/80`}>
-          How it fits you
-        </T>
-        {hasAiNote && (
-          <View style={tw`rounded-full bg-accent/10 px-2 py-0.5`}>
-            <T style={tw`text-[11px] font-medium leading-4 text-accent-strong`}>AI-written</T>
+    <View style={tw`gap-3.5`}>
+      {/* Hero Overview Card */}
+      {hasHero && (
+        <View style={tw`rounded-xl border border-white/10 bg-white/3 p-3.5 sm:p-4`}>
+          <View style={tw`flex-row flex-wrap items-center gap-2`}>
+            <View style={tw`rounded-full border border-white/15 bg-white/8 px-2.5 py-0.5`}>
+              <T style={tw`text-xs font-semibold leading-4 text-white/90`}>
+                {hasAiNote || showLoading || film.reasons.length > 0 ? 'How it fits you' : 'Overview'}
+              </T>
+            </View>
+            {Boolean(film.tagline) && (
+              <T style={tw`text-xs italic text-white/50`}>“{film.tagline}”</T>
+            )}
+            {hasAiNote && (
+              <View style={tw`ml-auto rounded-full bg-accent/10 px-2 py-0.5`}>
+                <T style={tw`text-[11px] font-medium leading-4 text-accent-strong`}>AI-written</T>
+              </View>
+            )}
           </View>
-        )}
-      </View>
 
-      {showLoading && (
-        <View style={tw`mt-2.5 flex-row items-center gap-2.5`}>
-          <MiniSpinner size={14} color={colors.accent} />
-          <T style={tw`flex-1 text-xs text-white/60`}>Analyzing taste fit, themes, and family watchability…</T>
+          {showLoading && (
+            <View style={tw`mt-2.5 flex-row items-center gap-2.5`}>
+              <MiniSpinner size={14} color={colors.accent} />
+              <T style={tw`flex-1 text-xs text-white/60`}>Analyzing taste fit, themes, and family watchability…</T>
+            </View>
+          )}
+
+          {Boolean(film.overview) && (
+            <T style={tw`mt-2.5 text-sm leading-relaxed text-white/85`}>{film.overview}</T>
+          )}
+
+          {Boolean(fit.prose) && (
+            <View style={film.overview ? tw`mt-3 border-t border-white/5 pt-2.5` : tw`mt-2.5`}>
+              <T style={tw`text-sm leading-relaxed text-white/75`}>{fit.prose}</T>
+            </View>
+          )}
+
+          {themes.chips.length > 0 && (
+            <View style={tw`mt-2.5`}>
+              <ThemeFeatureChips chips={themes.chips} />
+            </View>
+          )}
         </View>
       )}
 
-      {film.explanation && film.overview && (
-        <T style={tw`mt-2 text-sm leading-relaxed text-white/80`}>{film.overview}</T>
+      {/* Strengths & Watch-Outs (mirrors What People Say) */}
+      {hasFitCards && (
+        <View style={wide ? tw`flex-row gap-3` : tw`gap-3`}>
+          {fit.strengths.length > 0 && (
+            <View style={[tw`rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3.5`, wide && tw`flex-1`]}>
+              <T style={tw`text-xs font-semibold tracking-wider text-emerald-300 uppercase`}>
+                Strengths for You
+              </T>
+              <View style={tw`mt-2 gap-2`}>
+                {fit.strengths.map((item, idx) => (
+                  <View key={idx} style={tw`flex-row items-start gap-2`}>
+                    <View
+                      accessibilityLabel="Strength"
+                      style={tw`mt-0.5 size-4 shrink-0 items-center justify-center rounded-full bg-emerald-500/20`}
+                    >
+                      <T style={tw`text-[11px] font-bold leading-none text-emerald-300`}>+</T>
+                    </View>
+                    <T style={tw`flex-1 text-sm leading-relaxed text-white/80`}>{item}</T>
+                  </View>
+                ))}
+              </View>
+            </View>
+          )}
+
+          {fit.watchOuts.length > 0 && (
+            <View style={[tw`rounded-xl border border-amber-500/20 bg-amber-500/5 p-3.5`, wide && tw`flex-1`]}>
+              <T style={tw`text-xs font-semibold tracking-wider text-amber-300 uppercase`}>
+                Watch-Outs
+              </T>
+              <View style={tw`mt-2 gap-2`}>
+                {fit.watchOuts.map((item, idx) => (
+                  <View key={idx} style={tw`flex-row items-start gap-2`}>
+                    <View
+                      accessibilityLabel="Drawback"
+                      style={tw`mt-0.5 size-4 shrink-0 items-center justify-center rounded-full bg-amber-500/20`}
+                    >
+                      <T style={tw`text-[11px] font-bold leading-none text-amber-300`}>−</T>
+                    </View>
+                    <T style={tw`flex-1 text-sm leading-relaxed text-white/80`}>{item}</T>
+                  </View>
+                ))}
+              </View>
+            </View>
+          )}
+        </View>
       )}
 
-      {film.explanation && (
-        <View style={film.overview ? divided : tw`mt-1.5`}>{renderFitExplanation(film.explanation)}</View>
-      )}
-
+      {/* Non-AI algorithmic reasons */}
       {reasonsToShow.length > 0 && (
-        <View style={[tw`gap-1`, film.explanation || film.overview ? divided : tw`mt-1.5`]}>
-          {reasonsToShow.map((r) => (
-            <Bullet key={r} textStyle={tw`text-sm text-white/65`}>
-              {r}
-            </Bullet>
-          ))}
+        <View style={tw`rounded-xl border border-white/10 bg-white/2 px-4 py-3`}>
+          <T style={tw`text-[11px] font-semibold tracking-wider text-white/50 uppercase`}>
+            Why it matched
+          </T>
+          <View style={tw`mt-1.5 gap-1`}>
+            {reasonsToShow.map((r) => (
+              <Bullet key={r} textStyle={tw`text-sm leading-relaxed text-white/75`}>
+                {r}
+              </Bullet>
+            ))}
+          </View>
         </View>
       )}
 
-      {renderedThemes && (
-        <View
-          style={
-            film.explanation || reasonsToShow.length > 0 || (film.explanation && film.overview) ? divided : tw`mt-1.5`
-          }
-        >
-          {renderedThemes}
+      {/* Split Footer Cards: Values & Other Famous Films */}
+      {hasFooterMeta && (
+        <View style={wide ? tw`flex-row gap-3` : tw`gap-3`}>
+          {hasValues && (
+            <View style={[tw`rounded-xl border border-white/10 bg-white/2 px-4 py-3`, wide && tw`flex-1`]}>
+              <T style={tw`text-[11px] font-semibold tracking-wider text-white/50 uppercase`}>
+                Values
+              </T>
+              <View style={tw`mt-2 flex-row flex-wrap gap-1.5`}>
+                {themes.values.map((val) => (
+                  <View key={val} style={tw`rounded-md border border-white/10 bg-white/4 px-2 py-0.5`}>
+                    <T style={tw`text-xs text-white/80`}>{val}</T>
+                  </View>
+                ))}
+              </View>
+            </View>
+          )}
+
+          {hasOtherFilms && (
+            <View style={[tw`rounded-xl border border-white/10 bg-white/2 px-4 py-3`, wide && tw`flex-1`]}>
+              <T style={tw`text-[11px] font-semibold tracking-wider text-white/50 uppercase`}>
+                Other Famous Films
+              </T>
+              <View style={tw`mt-2 flex-row flex-wrap gap-1.5`}>
+                {themes.otherFilms.map((title) => {
+                  const isSearching = searchingTitle === title
+                  return onSelectFilm ? (
+                    <Tap
+                      key={title}
+                      onPress={() => onSelectFilm(title)}
+                      disabled={Boolean(searchingTitle)}
+                      accessibilityLabel={`View ${title}`}
+                      style={tw`flex-row items-center gap-1 rounded-md border border-amber-500/25 bg-amber-500/8 px-2 py-0.5`}
+                      activeStyle={tw`bg-amber-500/20`}
+                    >
+                      <T style={tw`text-xs text-amber-200`}>{title}</T>
+                      <T style={tw`text-[10px] text-amber-200/80`}>{isSearching ? '…' : '↗'}</T>
+                    </Tap>
+                  ) : (
+                    <View key={title} style={tw`rounded-md border border-white/10 bg-white/4 px-2 py-0.5`}>
+                      <T style={tw`text-xs text-white/80`}>{title}</T>
+                    </View>
+                  )
+                })}
+              </View>
+            </View>
+          )}
+        </View>
+      )}
+
+      {/* Any extra theme lines or unformatted themes note */}
+      {hasExtraThemes && (
+        <View style={tw`rounded-xl border border-white/10 bg-white/2 px-4 py-3`}>
+          {themes.rawNote ? (
+            <T style={tw`text-sm leading-relaxed text-white/75`}>{themes.rawNote}</T>
+          ) : (
+            <View style={tw`gap-1.5`}>
+              {themes.extraItems.map((item) => (
+                <Bullet key={item.key} textStyle={tw`text-sm leading-relaxed text-white/75`}>
+                  {item.label ? (
+                    <T style={tw`text-sm leading-relaxed text-white/75`}>
+                      <T style={tw`text-sm font-medium leading-relaxed text-white/90`}>{item.label}</T> {item.value}
+                    </T>
+                  ) : (
+                    item.value
+                  )}
+                </Bullet>
+              ))}
+            </View>
+          )}
         </View>
       )}
     </View>
@@ -1514,57 +1793,6 @@ function parseFilmTitles(text: string): string[] {
     .filter(Boolean)
 }
 
-/** Film names in a themes note, each a button that opens that film. */
-function OtherFilmsLinks({
-  text,
-  onSelect,
-  searchingTitle,
-}: {
-  text: string
-  onSelect: (title: string) => void
-  searchingTitle?: string | null
-}) {
-  const titles = parseFilmTitles(text)
-  if (titles.length === 0) return <T style={tw`text-sm leading-relaxed text-white/70`}>{text}</T>
-
-  return (
-    <>
-      {titles.map((title, i) => {
-        const isSearching = searchingTitle === title
-        return (
-          <View key={title} style={tw`flex-row items-center`}>
-            {i > 0 && <T style={tw`text-sm leading-relaxed text-white/40`}>, </T>}
-            <Tap
-              onPress={() => onSelect(title)}
-              disabled={Boolean(searchingTitle)}
-              accessibilityLabel={`View ${title}`}
-              style={tw`flex-row items-center rounded`}
-            >
-              {({ pressed, focused }) => (
-                <>
-                  <T
-                    style={[
-                      tw`text-sm leading-relaxed text-white/70`,
-                      {
-                        textDecorationLine: 'underline',
-                        textDecorationColor: pressed || focused ? colors.accent : 'rgba(245,165,36,0.4)',
-                      },
-                      (pressed || focused) && tw`text-white`,
-                    ]}
-                  >
-                    {title}
-                  </T>
-                  {isSearching && <T style={tw`ml-1 text-xs text-accent`}>…</T>}
-                </>
-              )}
-            </Tap>
-          </View>
-        )
-      })}
-    </>
-  )
-}
-
 function isRealStoryNegative(value: string): boolean {
   const v = value.trim().toLowerCase().replace(/^[.,;:\s]+|[.,;:\s]+$/g, '')
   if (!v) return true
@@ -1608,7 +1836,7 @@ function ThemeFeatureChips({
   const active = chips.find((c) => c.kind === expanded)
 
   return (
-    <View style={tw`mb-2.5`}>
+    <View>
       <View style={tw`flex-row flex-wrap items-center gap-1.5`}>
         {chips.map((chip) => {
           const isOpen = expanded === chip.kind
@@ -1639,77 +1867,6 @@ function ThemeFeatureChips({
       )}
     </View>
   )
-}
-
-function renderThemesNote(note: string, onSelectFilm?: (title: string) => void, searchingTitle?: string | null) {
-  const lines = note
-    .split('\n')
-    .map((l) => l.trim())
-    .filter(Boolean)
-  const isBulletList = lines.some((l) => /^[•\-*]\s+/.test(l))
-  if (isBulletList) {
-    const chips: Array<{ kind: 'real_story' | 'remake'; label: string; detail: string }> = []
-    const items = lines
-      .map((line, idx) => {
-        const content = line.replace(/^[•\-*]\s+/, '')
-        const match = content.match(/^(\*\*[^*]+?\*\*|[^:]+?:)\s*(.*)$/)
-        if (!match) return { key: idx, raw: content }
-        const rawLabel = match[1].replace(/^\*\*|\*\*$/g, '').trim()
-        const label = rawLabel.endsWith(':') ? rawLabel : `${rawLabel}:`
-        const value = match[2].trim()
-        const lower = rawLabel.toLowerCase().replace(/:$/, '')
-        if (lower.includes('real story') || lower.includes('true story')) {
-          if (!isRealStoryNegative(value)) {
-            chips.push({ kind: 'real_story', label: 'Real story', detail: value })
-          }
-          return null
-        }
-        if (lower.includes('remake')) {
-          if (!isRemakeNegative(value)) {
-            chips.push({ kind: 'remake', label: 'Remake', detail: value })
-          }
-          return null
-        }
-        const isOtherFilms = lower.includes('other famous films')
-        if (isOtherFilms && isOtherFilmsNegative(value)) {
-          return null
-        }
-        return { key: idx, label, value, isOtherFilms }
-      })
-      .filter((item): item is NonNullable<typeof item> => item !== null)
-
-    if (items.length === 0 && chips.length === 0) return null
-
-    const text = tw`text-sm leading-relaxed text-white/70`
-    return (
-      <View>
-        <ThemeFeatureChips chips={chips} />
-        {items.length > 0 && (
-          <View style={tw`gap-1.5`}>
-            {items.map((item) => (
-              <Bullet key={item.key} textStyle={text}>
-                {'raw' in item ? (
-                  item.raw
-                ) : item.isOtherFilms && onSelectFilm ? (
-                  <View style={tw`flex-row flex-wrap items-center`}>
-                    <T style={text}>
-                      <T style={tw`text-sm font-medium leading-relaxed text-white/90`}>{item.label}</T>{' '}
-                    </T>
-                    <OtherFilmsLinks text={item.value} onSelect={onSelectFilm} searchingTitle={searchingTitle} />
-                  </View>
-                ) : (
-                  <T style={text}>
-                    <T style={tw`text-sm font-medium leading-relaxed text-white/90`}>{item.label}</T> {item.value}
-                  </T>
-                )}
-              </Bullet>
-            ))}
-          </View>
-        )}
-      </View>
-    )
-  }
-  return <T style={tw`text-sm leading-relaxed text-white/70`}>{note}</T>
 }
 
 type AdvisoryKey = 'sex_nudity' | 'violence_gore' | 'profanity' | 'substances' | 'frightening'

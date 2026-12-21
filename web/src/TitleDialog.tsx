@@ -671,7 +671,7 @@ function Details({
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       {/* Sticky Header */}
-      <div className="shrink-0 border-b border-white/10 bg-[#11141b] p-4 pb-3 sm:p-5 sm:pb-3.5">
+      <div className="shrink-0 border-b border-white/10 bg-[#11141b] p-3.5 pb-3 sm:p-5 sm:pb-4">
         {onBack && (
           <Button
             variant="ghost"
@@ -683,37 +683,86 @@ function Details({
         )}
 
         <div className="flex items-start justify-between gap-3 sm:gap-4">
-          {/* Left: Poster + English Title + Facts + Badges */}
-          <div className="flex min-w-0 gap-3 sm:gap-4">
-            <div className="w-16 shrink-0 sm:w-20">
+          {/* Left: Poster + English Title + Facts + Badges (+ Chips/Related on sm+) */}
+          <div className="flex min-w-0 flex-1 gap-3 sm:gap-4">
+            <div className="w-14 shrink-0 sm:w-20">
               <Poster path={film.poster_path} title={film.title} />
             </div>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="line-clamp-2 text-base font-bold leading-tight text-white sm:text-xl">
-                  {film.title}
-                </h2>
-                <a
-                  href={trailer.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  title={trailer.direct ? 'Watch trailer on YouTube' : 'Search trailer on YouTube'}
-                  aria-label={
-                    trailer.direct
-                      ? `Watch ${film.title} trailer on YouTube`
-                      : `Search ${film.title} trailer on YouTube`
-                  }
-                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-red-500/35 bg-red-500/15 px-2.5 py-0.5 text-xs font-medium text-red-200 transition-colors hover:bg-red-500/25 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
-                >
-                  <YouTubeIcon className="size-3.5 text-red-400" />
-                  <span>Trailer</span>
-                </a>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
+                  <h2 className="line-clamp-2 text-base font-bold leading-tight text-white sm:text-xl">
+                    {film.title}
+                  </h2>
+                  <a
+                    href={trailer.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    title={trailer.direct ? 'Watch trailer on YouTube' : 'Search trailer on YouTube'}
+                    aria-label={
+                      trailer.direct
+                        ? `Watch ${film.title} trailer on YouTube`
+                        : `Search ${film.title} trailer on YouTube`
+                    }
+                    className="inline-flex shrink-0 items-center gap-1 rounded-full border border-red-500/35 bg-red-500/15 px-2 py-0.5 text-[11px] font-medium text-red-200 transition-colors hover:bg-red-500/25 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent sm:px-2.5 sm:text-xs"
+                  >
+                    <YouTubeIcon className="size-3.5 text-red-400" />
+                    <span>Trailer</span>
+                  </a>
+                </div>
+
+                {/* Mobile-only top-right compact actions */}
+                <div className="flex shrink-0 items-center gap-1 sm:hidden">
+                  <button
+                    type="button"
+                    aria-pressed={film.shortlisted}
+                    onClick={() => shortlist.mutate({ tmdbId, save: !film.shortlisted })}
+                    title={film.shortlisted ? 'On your shortlist' : 'Add to shortlist'}
+                    aria-label={film.shortlisted ? 'On your shortlist' : 'Add to shortlist'}
+                    className={`flex size-7 items-center justify-center rounded-full border text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent ${
+                      film.shortlisted
+                        ? 'border-accent/40 bg-accent/15 text-accent-strong'
+                        : 'border-white/10 bg-white/5 text-white/70 hover:border-white/20 hover:text-white'
+                    }`}
+                  >
+                    <BookmarkIcon filled={film.shortlisted} className="size-3.5" />
+                  </button>
+
+                  <DeclutterMarkButton
+                    tmdbId={tmdbId}
+                    title={film.title}
+                    onServer={film.availability.on_jellyfin || Boolean(film.radarr?.has_file)}
+                  />
+
+                  {!me?.is_child && (children.data?.length ?? 0) > 0 && (
+                    <AssignToChildButton
+                      tmdbId={tmdbId}
+                      title={film.title}
+                      assigned={film.assigned_children ?? []}
+                      childProfiles={children.data ?? []}
+                      compact
+                    />
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    aria-label="Close dialog"
+                    className="flex size-7 items-center justify-center rounded-full text-white/50 transition-colors hover:bg-white/10 hover:text-white"
+                  >
+                    <svg viewBox="0 0 20 20" fill="currentColor" className="size-4" aria-hidden="true">
+                      <path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z" />
+                    </svg>
+                  </button>
+                </div>
               </div>
+
               <p className="mt-1 text-xs text-white/55 sm:text-sm">
                 {facts(film).join(' · ')}
               </p>
+
               {(film.match !== null || film.imdb || film.directors.length > 0) && (
-                <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                <div className="mt-2 flex flex-wrap items-center gap-1.5 sm:mt-2.5 sm:gap-2">
                   {film.match !== null && <MatchBadge match={film.match} />}
                   {film.imdb && <ImdbBadge imdb={film.imdb} isLink showVotes />}
                   {film.directors.map((p) => (
@@ -721,36 +770,41 @@ function Details({
                   ))}
                 </div>
               )}
-              {hasRelated && (
-                <button
-                  type="button"
-                  onClick={() => selectTab('remakes')}
-                  title={
-                    related.data?.suggested_by_ai
-                      ? 'Suggested by AI. Show remakes and original'
-                      : 'Show remakes and original'
-                  }
-                  className="mt-2 inline-flex max-w-full items-center gap-1 rounded-full border border-amber-500/35 bg-amber-500/15 px-2.5 py-0.5 text-xs font-medium text-amber-200 transition-colors hover:bg-amber-500/25 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
-                >
-                  <TagIcon tagId="remake" />
-                  <span className="truncate">
-                    {[
-                      originals.length > 0 && `Remake of ${originals[0].title}`,
-                      remakes.length > 0 && `Remade ${remakes.length}×`,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </span>
-                  {related.data?.suggested_by_ai && <SparkleIcon className="size-3 shrink-0" />}
-                </button>
-              )}
+
+              {/* Desktop mood & genre chips + related badge */}
+              <div className="hidden sm:block">
+                <Chips genres={film.genres} moods={film.moods} className="mt-2" />
+                {hasRelated && (
+                  <button
+                    type="button"
+                    onClick={() => selectTab('remakes')}
+                    title={
+                      related.data?.suggested_by_ai
+                        ? 'Suggested by AI. Show remakes and original'
+                        : 'Show remakes and original'
+                    }
+                    className="mt-2 inline-flex max-w-full items-center gap-1 rounded-full border border-amber-500/35 bg-amber-500/15 px-2.5 py-0.5 text-xs font-medium text-amber-200 transition-colors hover:bg-amber-500/25 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+                  >
+                    <TagIcon tagId="remake" />
+                    <span className="truncate">
+                      {[
+                        originals.length > 0 && `Remake of ${originals[0].title}`,
+                        remakes.length > 0 && `Remade ${remakes.length}×`,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </span>
+                    {related.data?.suggested_by_ai && <SparkleIcon className="size-3 shrink-0" />}
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 
-          {/* Right: Actions, Streaming Dock, Rating Controls */}
-          <div className="flex shrink-0 flex-col items-end gap-2 sm:gap-2.5">
+          {/* Desktop Right: Actions, Streaming Dock, Rating Controls */}
+          <div className="hidden shrink-0 flex-col items-end gap-2.5 sm:flex">
             {/* Row 1: Actions Toolbar */}
-            <div className="flex items-center gap-1.5 sm:gap-2">
+            <div className="flex items-center gap-2">
               <button
                 type="button"
                 aria-pressed={film.shortlisted}
@@ -764,7 +818,7 @@ function Details({
                 }`}
               >
                 <BookmarkIcon filled={film.shortlisted} className="size-3.5" />
-                <span className="hidden sm:inline">
+                <span>
                   {film.shortlisted ? 'Shortlisted' : 'Shortlist'}
                 </span>
               </button>
@@ -808,6 +862,44 @@ function Details({
           </div>
         </div>
 
+        {/* Mobile Band 2: Full-width Mood & Genre Chips + Related badge */}
+        {(film.moods.length > 0 || film.genres.length > 0 || hasRelated) && (
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5 sm:hidden">
+            <Chips genres={film.genres} moods={film.moods} />
+            {hasRelated && (
+              <button
+                type="button"
+                onClick={() => selectTab('remakes')}
+                title={
+                  related.data?.suggested_by_ai
+                    ? 'Suggested by AI. Show remakes and original'
+                    : 'Show remakes and original'
+                }
+                className="inline-flex max-w-full items-center gap-1 rounded-full border border-amber-500/35 bg-amber-500/15 px-2.5 py-0.5 text-xs font-medium text-amber-200 transition-colors hover:bg-amber-500/25 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+              >
+                <TagIcon tagId="remake" />
+                <span className="truncate">
+                  {[
+                    originals.length > 0 && `Remake of ${originals[0].title}`,
+                    remakes.length > 0 && `Remade ${remakes.length}×`,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </span>
+                {related.data?.suggested_by_ai && <SparkleIcon className="size-3 shrink-0" />}
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Mobile Band 3: Full-width Streaming / Radarr + Rating Dock */}
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-white/8 pt-2.5 sm:hidden">
+          <StreamingDock
+            film={film}
+            onNavigateToWhereToWatch={() => selectTab('watch')}
+          />
+          <RatingHeaderDock tmdbId={tmdbId} />
+        </div>
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
@@ -884,9 +976,9 @@ function Details({
               role="tabpanel"
               id="title-panel-details"
               aria-labelledby="title-tab-details"
-              className="space-y-5"
+              className="space-y-3.5"
             >
-              {/* Why section */}
+              {/* Why & overview cards */}
               <WhySection
                 film={film}
                 isAnalyzing={aiAnalysis.isPending}
@@ -896,15 +988,6 @@ function Details({
 
               {/* Clash section */}
               <ClashSection film={film} />
-
-              {/* Tagline & Overview */}
-              {film.tagline && <p className="text-sm italic text-white/70">{film.tagline}</p>}
-              {!film.explanation && film.overview && (
-                <p className="text-sm leading-relaxed text-white/75">{film.overview}</p>
-              )}
-
-              {/* Genres & Moods */}
-              <Chips genres={film.genres} moods={film.moods} />
             </div>
           )}
 
@@ -1310,43 +1393,109 @@ function SparkleIcon({ className = 'size-4' }: { className?: string }) {
   )
 }
 
-function renderFitExplanation(explanation: string) {
+type ParsedFitExplanation = {
+  strengths: string[]
+  watchOuts: string[]
+  prose: string | null
+}
+
+function parseFitExplanation(explanation: string | null | undefined): ParsedFitExplanation {
+  if (!explanation) return { strengths: [], watchOuts: [], prose: null }
   const lines = explanation
     .split('\n')
     .map((l) => l.trim())
     .filter(Boolean)
   const isBulletList = lines.some((l) => /^[+–—-]\s+/.test(l))
 
-  if (isBulletList) {
-    return (
-      <ul className="space-y-1.5 text-sm leading-relaxed">
-        {lines.map((line, idx) => {
-          const isNegative = /^[-–—]\s+/.test(line)
-          const text = line.replace(/^[+–—-]\s+/, '')
-          return (
-            <li key={idx} className="flex items-start gap-2">
-              <span
-                className={`mt-0.5 inline-flex size-4 shrink-0 items-center justify-center rounded-full text-xs font-bold leading-none ${
-                  isNegative
-                    ? 'bg-amber-500/15 text-amber-300'
-                    : 'bg-emerald-500/15 text-emerald-400'
-                }`}
-                aria-label={isNegative ? 'Drawback' : 'Strength'}
-              >
-                {isNegative ? '−' : '+'}
-              </span>
-              <span className={isNegative ? 'text-white/70' : 'text-white/85'}>{text}</span>
-            </li>
-          )
-        })}
-      </ul>
-    )
+  if (!isBulletList) {
+    return { strengths: [], watchOuts: [], prose: explanation.trim() || null }
   }
 
-  return <p className="text-sm leading-relaxed text-white/70">{explanation}</p>
+  const strengths: string[] = []
+  const watchOuts: string[] = []
+  for (const line of lines) {
+    const isNegative = /^[-–—]\s+/.test(line)
+    const text = line.replace(/^[+–—-]\s+/, '').trim()
+    if (!text) continue
+    if (isNegative) watchOuts.push(text)
+    else strengths.push(text)
+  }
+  return { strengths, watchOuts, prose: null }
 }
 
-/** The reasons this film fits the user: algorithmic signals, personal critique, and themes & values. */
+type ParsedThemesNote = {
+  chips: Array<{ kind: 'real_story' | 'remake'; label: string; detail: string }>
+  values: string[]
+  otherFilms: string[]
+  extraItems: Array<{ key: number; label?: string; value: string }>
+  rawNote: string | null
+}
+
+function parseValueList(text: string): string[] {
+  return text
+    .trim()
+    .replace(/\.$/, '')
+    .split(/[,;]+/)
+    .map((v) => v.trim())
+    .filter(Boolean)
+}
+
+function parseThemesNote(note: string | null | undefined): ParsedThemesNote {
+  if (!note) return { chips: [], values: [], otherFilms: [], extraItems: [], rawNote: null }
+  const lines = note
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+  const isBulletList = lines.some((l) => /^[•\-*]\s+/.test(l))
+  if (!isBulletList) {
+    return { chips: [], values: [], otherFilms: [], extraItems: [], rawNote: note.trim() || null }
+  }
+
+  const chips: ParsedThemesNote['chips'] = []
+  const values: string[] = []
+  const otherFilms: string[] = []
+  const extraItems: ParsedThemesNote['extraItems'] = []
+
+  lines.forEach((line, idx) => {
+    const content = line.replace(/^[•\-*]\s+/, '')
+    const match = content.match(/^(\*\*[^*]+?\*\*|[^:]+?:)\s*(.*)$/)
+    if (!match) {
+      extraItems.push({ key: idx, value: content })
+      return
+    }
+    const rawLabel = match[1].replace(/^\*\*|\*\*$/g, '').trim()
+    const label = rawLabel.endsWith(':') ? rawLabel : `${rawLabel}:`
+    const value = match[2].trim()
+    const lower = rawLabel.toLowerCase().replace(/:$/, '')
+    if (lower.includes('real story') || lower.includes('true story')) {
+      if (!isRealStoryNegative(value)) {
+        chips.push({ kind: 'real_story', label: 'Real story', detail: value })
+      }
+      return
+    }
+    if (lower.includes('remake')) {
+      if (!isRemakeNegative(value)) {
+        chips.push({ kind: 'remake', label: 'Remake', detail: value })
+      }
+      return
+    }
+    if (lower.includes('other famous films')) {
+      if (!isOtherFilmsNegative(value)) {
+        otherFilms.push(...parseFilmTitles(value))
+      }
+      return
+    }
+    if (lower === 'values' || lower === 'themes' || lower === 'themes & values' || lower === 'values & themes') {
+      values.push(...parseValueList(value))
+      return
+    }
+    extraItems.push({ key: idx, label, value })
+  })
+
+  return { chips, values, otherFilms, extraItems, rawNote: null }
+}
+
+/** The reasons this film fits the user: overview hero, emerald/amber fit cards, and values/related cards. */
 function WhySection({
   film,
   isAnalyzing,
@@ -1361,72 +1510,216 @@ function WhySection({
   const nonAiReasons = film.reasons.filter((r) => !r.startsWith('AI'))
   const reasonsToShow = film.explanation ? nonAiReasons : film.reasons
   const hasAiNote = Boolean(film.explanation || film.themes_note)
-  const renderedThemes = film.themes_note
-    ? renderThemesNote(film.themes_note, onSelectFilm, searchingTitle)
-    : null
   const showLoading = isAnalyzing && !film.explanation
-  const hasContent = Boolean(
-    film.explanation || renderedThemes || film.reasons.length > 0 || showLoading
+  const fit = parseFitExplanation(film.explanation)
+  const themes = parseThemesNote(film.themes_note)
+  const hasHero = Boolean(
+    film.overview || film.tagline || showLoading || fit.prose || themes.chips.length > 0,
   )
+  const hasFitCards = fit.strengths.length > 0 || fit.watchOuts.length > 0
+  const hasBothFitCards = fit.strengths.length > 0 && fit.watchOuts.length > 0
+  const hasValues = themes.values.length > 0
+  const hasOtherFilms = themes.otherFilms.length > 0
+  const hasFooterMeta = hasValues || hasOtherFilms
+  const hasBothFooterMeta = hasValues && hasOtherFilms
+  const hasExtraThemes = themes.extraItems.length > 0 || Boolean(themes.rawNote)
 
-  if (!hasContent) return null
+  if (!hasHero && !hasFitCards && reasonsToShow.length === 0 && !hasFooterMeta && !hasExtraThemes) {
+    return null
+  }
 
   return (
-    <section className="rounded-xl border border-white/10 bg-white/[0.02] p-3.5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-medium text-white/80">How it fits you</h3>
-        {hasAiNote && (
-          <span className="rounded-full bg-accent/10 px-2 py-0.5 text-[11px] font-medium text-accent-strong">
-            AI-written
-          </span>
-        )}
-      </div>
+    <div className="space-y-3.5">
+      {/* Hero Overview Card */}
+      {hasHero && (
+        <section className="rounded-xl border border-white/10 bg-white/[0.03] p-3.5 sm:p-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-full border border-white/15 bg-white/8 px-2.5 py-0.5 text-xs font-semibold text-white/90">
+              {hasAiNote || showLoading || film.reasons.length > 0 ? 'How it fits you' : 'Overview'}
+            </span>
+            {film.tagline && (
+              <span className="text-xs italic text-white/50">“{film.tagline}”</span>
+            )}
+            {hasAiNote && (
+              <span className="ml-auto rounded-full bg-accent/10 px-2 py-0.5 text-[11px] font-medium text-accent-strong">
+                AI-written
+              </span>
+            )}
+          </div>
 
-      {showLoading && (
-        <div className="mt-2.5 flex items-center gap-2.5 text-xs text-white/60">
-          <span className="size-3.5 shrink-0 animate-spin rounded-full border-2 border-accent border-t-transparent" />
-          <span>Analyzing taste fit, themes, and family watchability…</span>
+          {showLoading && (
+            <div className="mt-2.5 flex items-center gap-2.5 text-xs text-white/60">
+              <span className="size-3.5 shrink-0 animate-spin rounded-full border-2 border-accent border-t-transparent" />
+              <span>Analyzing taste fit, themes, and family watchability…</span>
+            </div>
+          )}
+
+          {film.overview && (
+            <p className="mt-2.5 text-sm leading-relaxed text-white/85">{film.overview}</p>
+          )}
+
+          {fit.prose && (
+            <p
+              className={`text-sm leading-relaxed text-white/75 ${
+                film.overview ? 'mt-3 border-t border-white/5 pt-2.5' : 'mt-2.5'
+              }`}
+            >
+              {fit.prose}
+            </p>
+          )}
+
+          {themes.chips.length > 0 && (
+            <div className="mt-2.5">
+              <ThemeFeatureChips chips={themes.chips} />
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Strengths & Watch-Outs (mirrors What People Say) */}
+      {hasFitCards && (
+        <div className={`grid gap-3 ${hasBothFitCards ? 'sm:grid-cols-2' : ''}`}>
+          {fit.strengths.length > 0 && (
+            <section className="rounded-xl border border-emerald-500/20 bg-emerald-500/[0.04] p-3.5">
+              <h3 className="text-xs font-semibold tracking-wider text-emerald-300 uppercase">
+                Strengths for You
+              </h3>
+              <ul className="mt-2 space-y-2">
+                {fit.strengths.map((item, idx) => (
+                  <li key={idx} className="flex items-start gap-2 text-sm leading-relaxed text-white/80">
+                    <span
+                      className="mt-0.5 inline-flex size-4 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 text-[11px] font-bold leading-none text-emerald-300"
+                      aria-label="Strength"
+                    >
+                      +
+                    </span>
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {fit.watchOuts.length > 0 && (
+            <section className="rounded-xl border border-amber-500/20 bg-amber-500/[0.04] p-3.5">
+              <h3 className="text-xs font-semibold tracking-wider text-amber-300 uppercase">
+                Watch-Outs
+              </h3>
+              <ul className="mt-2 space-y-2">
+                {fit.watchOuts.map((item, idx) => (
+                  <li key={idx} className="flex items-start gap-2 text-sm leading-relaxed text-white/80">
+                    <span
+                      className="mt-0.5 inline-flex size-4 shrink-0 items-center justify-center rounded-full bg-amber-500/20 text-[11px] font-bold leading-none text-amber-300"
+                      aria-label="Drawback"
+                    >
+                      −
+                    </span>
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
         </div>
       )}
 
-      {film.explanation && film.overview && (
-        <p className="mt-2 text-sm leading-relaxed text-white/80">{film.overview}</p>
-      )}
-
-      {film.explanation && (
-        <div
-          className={`${
-            film.overview ? 'mt-3 border-t border-white/5 pt-2.5' : 'mt-1.5'
-          }`}
-        >
-          {renderFitExplanation(film.explanation)}
-        </div>
-      )}
-
+      {/* Non-AI algorithmic reasons */}
       {reasonsToShow.length > 0 && (
-        <ul
-          className={`list-disc space-y-1 pl-5 text-sm text-white/65 ${
-            film.explanation || film.overview ? 'mt-3 border-t border-white/5 pt-2.5' : 'mt-1.5'
-          }`}
-        >
-          {reasonsToShow.map((r) => (
-            <li key={r}>{r}</li>
-          ))}
-        </ul>
+        <section className="rounded-xl border border-white/10 bg-white/[0.02] px-4 py-3">
+          <h3 className="text-[11px] font-semibold tracking-wider text-white/50 uppercase">
+            Why it matched
+          </h3>
+          <ul className="mt-1.5 list-disc space-y-1 pl-5 text-sm leading-relaxed text-white/75">
+            {reasonsToShow.map((r) => (
+              <li key={r}>{r}</li>
+            ))}
+          </ul>
+        </section>
       )}
 
-      {renderedThemes && (
-        <div
-          className={`${
-            film.explanation || reasonsToShow.length > 0 || (film.explanation && film.overview)
-              ? 'mt-3 border-t border-white/5 pt-2.5'
-              : 'mt-1.5'
-          }`}
-        >
-          {renderedThemes}
+      {/* Split Footer Cards: Values & Other Famous Films */}
+      {hasFooterMeta && (
+        <div className={`grid gap-3 ${hasBothFooterMeta ? 'sm:grid-cols-2' : ''}`}>
+          {hasValues && (
+            <section className="rounded-xl border border-white/10 bg-white/[0.02] px-4 py-3">
+              <h3 className="text-[11px] font-semibold tracking-wider text-white/50 uppercase">
+                Values
+              </h3>
+              <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Values">
+                {themes.values.map((val) => (
+                  <li
+                    key={val}
+                    className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 text-xs text-white/80"
+                  >
+                    {val}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {hasOtherFilms && (
+            <section className="rounded-xl border border-white/10 bg-white/[0.02] px-4 py-3">
+              <h3 className="text-[11px] font-semibold tracking-wider text-white/50 uppercase">
+                Other Famous Films
+              </h3>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {themes.otherFilms.map((title) => {
+                  const isSearching = searchingTitle === title
+                  return onSelectFilm ? (
+                    <button
+                      key={title}
+                      type="button"
+                      onClick={() => onSelectFilm(title)}
+                      disabled={Boolean(searchingTitle)}
+                      title={`View ${title}`}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-amber-500/25 bg-amber-500/[0.06] px-2 py-0.5 text-xs text-amber-200 transition-colors hover:bg-amber-500/15 focus-visible:ring-1 focus-visible:ring-accent focus-visible:outline-none disabled:opacity-50"
+                    >
+                      <span>{title}</span>
+                      <span aria-hidden="true" className="text-[10px] opacity-80">
+                        {isSearching ? '…' : '↗'}
+                      </span>
+                    </button>
+                  ) : (
+                    <span
+                      key={title}
+                      className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 text-xs text-white/80"
+                    >
+                      {title}
+                    </span>
+                  )
+                })}
+              </div>
+            </section>
+          )}
         </div>
       )}
-    </section>
+
+      {/* Any extra theme lines or unformatted themes note */}
+      {hasExtraThemes && (
+        <section className="rounded-xl border border-white/10 bg-white/[0.02] px-4 py-3">
+          {themes.rawNote ? (
+            <p className="text-sm leading-relaxed text-white/75 whitespace-pre-line">
+              {themes.rawNote}
+            </p>
+          ) : (
+            <ul className="list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-white/75">
+              {themes.extraItems.map((item) => (
+                <li key={item.key}>
+                  {item.label ? (
+                    <>
+                      <span className="font-medium text-white/90">{item.label}</span> {item.value}
+                    </>
+                  ) : (
+                    item.value
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+    </div>
   )
 }
 
@@ -1482,42 +1775,6 @@ function parseFilmTitles(text: string): string[] {
     .filter(Boolean)
 }
 
-function OtherFilmsLinks({
-  text,
-  onSelect,
-  searchingTitle,
-}: {
-  text: string
-  onSelect: (title: string) => void
-  searchingTitle?: string | null
-}) {
-  const titles = parseFilmTitles(text)
-  if (titles.length === 0) return <span>{text}</span>
-
-  return (
-    <span>
-      {titles.map((title, i) => {
-        const isSearching = searchingTitle === title
-        return (
-          <span key={title}>
-            {i > 0 && <span className="text-white/40">, </span>}
-            <button
-              type="button"
-              onClick={() => onSelect(title)}
-              disabled={Boolean(searchingTitle)}
-              title={`View ${title}`}
-              className="inline cursor-pointer underline decoration-accent/40 underline-offset-2 transition-colors hover:text-white hover:decoration-accent focus-visible:ring-1 focus-visible:ring-accent focus-visible:outline-none disabled:opacity-50"
-            >
-              {title}
-              {isSearching && <span className="ml-1 text-xs text-accent">…</span>}
-            </button>
-          </span>
-        )
-      })}
-    </span>
-  )
-}
-
 function isRealStoryNegative(value: string): boolean {
   const v = value.trim().toLowerCase().replace(/^[.,;:\s]+|[.,;:\s]+$/g, '')
   if (!v) return true
@@ -1561,7 +1818,7 @@ function ThemeFeatureChips({
   const active = chips.find((c) => c.kind === expanded)
 
   return (
-    <div className="mb-2.5">
+    <div>
       <div className="flex flex-wrap items-center gap-1.5">
         {chips.map((chip) => {
           const isOpen = expanded === chip.kind
@@ -1590,78 +1847,6 @@ function ThemeFeatureChips({
       )}
     </div>
   )
-}
-
-function renderThemesNote(
-  note: string,
-  onSelectFilm?: (title: string) => void,
-  searchingTitle?: string | null
-) {
-  const lines = note
-    .split('\n')
-    .map((l) => l.trim())
-    .filter(Boolean)
-  const isBulletList = lines.some((l) => /^[•\-*]\s+/.test(l))
-  if (isBulletList) {
-    const chips: Array<{ kind: 'real_story' | 'remake'; label: string; detail: string }> = []
-    const items = lines
-      .map((line, idx) => {
-        const content = line.replace(/^[•\-*]\s+/, '')
-        const match = content.match(/^(\*\*[^*]+?\*\*|[^:]+?:)\s*(.*)$/)
-        if (!match) return { key: idx, raw: content }
-        const rawLabel = match[1].replace(/^\*\*|\*\*$/g, '').trim()
-        const label = rawLabel.endsWith(':') ? rawLabel : `${rawLabel}:`
-        const value = match[2].trim()
-        const lower = rawLabel.toLowerCase().replace(/:$/, '')
-        if (lower.includes('real story') || lower.includes('true story')) {
-          if (!isRealStoryNegative(value)) {
-            chips.push({ kind: 'real_story', label: 'Real story', detail: value })
-          }
-          return null
-        }
-        if (lower.includes('remake')) {
-          if (!isRemakeNegative(value)) {
-            chips.push({ kind: 'remake', label: 'Remake', detail: value })
-          }
-          return null
-        }
-        const isOtherFilms = lower.includes('other famous films')
-        if (isOtherFilms && isOtherFilmsNegative(value)) {
-          return null
-        }
-        return { key: idx, label, value, isOtherFilms }
-      })
-      .filter((item): item is NonNullable<typeof item> => item !== null)
-
-    if (items.length === 0 && chips.length === 0) return null
-
-    return (
-      <div>
-        <ThemeFeatureChips chips={chips} />
-        {items.length > 0 && (
-          <ul className="list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-white/70">
-            {items.map((item) => (
-              <li key={item.key}>
-                {'raw' in item ? (
-                  item.raw
-                ) : (
-                  <>
-                    <span className="font-medium text-white/90">{item.label}</span>{' '}
-                    {item.isOtherFilms && onSelectFilm ? (
-                      <OtherFilmsLinks text={item.value} onSelect={onSelectFilm} searchingTitle={searchingTitle} />
-                    ) : (
-                      item.value
-                    )}
-                  </>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    )
-  }
-  return <p className="text-sm leading-relaxed text-white/70 whitespace-pre-line">{note}</p>
 }
 
 type AdvisoryKey = 'sex_nudity' | 'violence_gore' | 'profanity' | 'substances' | 'frightening'
