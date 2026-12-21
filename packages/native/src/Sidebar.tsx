@@ -299,6 +299,10 @@ export default function Sidebar({
     if (next) setLevel(next)
     if (!next || drillOpensPage) onNavigate(to)
   }
+  const goHome = () => {
+    setLevel('root')
+    onNavigate('/')
+  }
   const isAt = (to: string) => path === to || (to !== '/' && path.startsWith(`${to}/`))
   const section = level.startsWith('settings/') ? settingsItems.find((item) => `settings/${item.id}` === level) : undefined
 
@@ -392,7 +396,9 @@ export default function Sidebar({
     <View accessibilityRole="menu" accessibilityLabel="Main navigation" style={tw`flex-1`}>
       <View style={tw`flex-row items-center justify-between gap-2 px-4 pt-4 pb-3`}>
         <View style={tw`min-w-0`}>
-          <Logo />
+          <Tap onPress={goHome} accessibilityLabel="Discover" style={tw`rounded-lg`}>
+            <Logo />
+          </Tap>
           {version && (
             <T
               accessibilityRole="link"

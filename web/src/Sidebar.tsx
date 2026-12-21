@@ -311,6 +311,10 @@ export default function Sidebar({
     if (next) setLevel(next)
     if (!next || drillOpensPage) onNavigate(to)
   }
+  const goHome = () => {
+    setLevel('root')
+    onNavigate('/')
+  }
   const isAt = (to: string) => path === to || (to !== '/' && path.startsWith(`${to}/`))
   const section = level.startsWith('settings/') ? settingsItems.find((item) => `settings/${item.id}` === level) : undefined
 
@@ -404,7 +408,14 @@ export default function Sidebar({
     <nav aria-label="Main navigation" className="flex h-full min-h-0 flex-col">
       <div className="flex items-center justify-between gap-2 px-4 pt-4 pb-3">
         <div className="min-w-0">
-          <Logo />
+          <button
+            type="button"
+            onClick={goHome}
+            aria-label="iWantToWatch — Go to Discover"
+            className="cursor-pointer rounded-lg text-left transition-opacity hover:opacity-85 focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
+          >
+            <Logo />
+          </button>
           {version && (
             <a
               href="https://github.com/sinoop/iwanttowatch/releases"

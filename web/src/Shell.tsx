@@ -82,9 +82,14 @@ export default function Shell({ me }: { me: Me }) {
           >
             <MenuIcon />
           </button>
-          <div className={collapsed ? '' : 'md:hidden'}>
+          <button
+            type="button"
+            onClick={() => void navigate('/')}
+            aria-label="iWantToWatch — Go to Discover"
+            className={`cursor-pointer rounded-lg text-left transition-opacity hover:opacity-85 focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none ${collapsed ? '' : 'md:hidden'}`}
+          >
             <Logo />
-          </div>
+          </button>
           {!isDiscover && <HeaderSearch className="order-last w-full sm:order-none sm:ml-auto sm:w-80 lg:w-96" />}
         </header>
       <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
