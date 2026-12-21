@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react'
 import { ScrollView, View } from 'react-native'
 import { api, useChildren, useServerSettings } from './api'
 import { useNav } from './nav'
+import { usePlatform } from './platform'
 import {
   HouseholdIcon,
   ImportIcon,
@@ -280,6 +281,8 @@ export default function Sidebar({
   headerAction: ReactNode
 }) {
   const { path } = useNav()
+  const { openUrl } = usePlatform()
+  const version = useServerSettings().data?.version
   const settingsMenu = useSettingsMenu(me)
   const settingsItems = [...settingsMenu.personal, ...settingsMenu.admin]
   const [menu, setMenu] = useState<{ level: Level; path: string }>(() => ({ level: levelFor(path, settingsItems), path }))
@@ -388,7 +391,18 @@ export default function Sidebar({
   return (
     <View accessibilityRole="menu" accessibilityLabel="Main navigation" style={tw`flex-1`}>
       <View style={tw`flex-row items-center justify-between gap-2 px-4 pt-4 pb-3`}>
-        <Logo />
+        <View style={tw`min-w-0`}>
+          <Logo />
+          {version && (
+            <T
+              accessibilityRole="link"
+              onPress={() => void openUrl('https://github.com/sinoop/iwanttowatch/releases')}
+              style={tw`mt-0.5 ml-[42px] text-[11px] text-white/40`}
+            >
+              v{version}
+            </T>
+          )}
+        </View>
         {headerAction}
       </View>
       <ScrollView style={tw`flex-1`} contentContainerStyle={tw`px-2 pb-2`} keyboardShouldPersistTaps="handled">

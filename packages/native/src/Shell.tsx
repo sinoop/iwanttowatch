@@ -5,7 +5,6 @@ import { BackHandler, Pressable, ScrollView, StyleSheet, View, useWindowDimensio
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useServerSettings } from './api'
 import { useNav } from './nav'
-import { usePlatform } from './platform'
 import HeaderSearch from './Search'
 import { useServer } from './server'
 import Sidebar, { MENU_ICON } from './Sidebar'
@@ -25,7 +24,6 @@ export default function Shell({ me, children }: { me: Me; children: ReactNode })
   const isDiscover = path === '/'
   const settings = useServerSettings()
   const server = useServer()
-  const { openUrl } = usePlatform()
   const insets = useSafeAreaInsets()
   const wide = useWindowDimensions().width >= 768
   const [collapsed, setCollapsed] = useState(false)
@@ -99,11 +97,6 @@ export default function Shell({ me, children }: { me: Me; children: ReactNode })
               {children}
             </View>
             <View style={[tw`w-full max-w-5xl self-center px-4 pb-8 sm:px-6`, { paddingBottom: 32 + insets.bottom }]}>
-              {settings.data && (
-                <T style={tw`mb-2 text-xs text-white/35`} onPress={() => void openUrl('https://github.com/sinoop/iwanttowatch/releases')}>
-                  iWantToWatch v{settings.data.version}
-                </T>
-              )}
               <T style={tw`text-xs text-white/35`}>
                 This product uses the TMDB API but is not endorsed or certified by TMDB. <JustWatchCredit />
                 {settings.data?.imdb.enabled && ' Ratings: information courtesy of IMDb. Used with permission.'}

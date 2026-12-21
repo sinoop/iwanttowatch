@@ -294,6 +294,7 @@ export default function Sidebar({
   headerAction: ReactNode
 }) {
   const path = useLocation().pathname
+  const version = useServerSettings().data?.version
   const settingsMenu = useSettingsMenu(me)
   const settingsItems = [...settingsMenu.personal, ...settingsMenu.admin]
   const [menu, setMenu] = useState<{ level: Level; path: string }>(() => ({ level: levelFor(path, settingsItems), path }))
@@ -402,7 +403,19 @@ export default function Sidebar({
   return (
     <nav aria-label="Main navigation" className="flex h-full min-h-0 flex-col">
       <div className="flex items-center justify-between gap-2 px-4 pt-4 pb-3">
-        <Logo />
+        <div className="min-w-0">
+          <Logo />
+          {version && (
+            <a
+              href="https://github.com/sinoop/iwanttowatch/releases"
+              target="_blank"
+              rel="noreferrer"
+              className="mt-0.5 ml-[42px] block text-[11px] text-white/40 underline-offset-2 hover:text-white/70 hover:underline"
+            >
+              v{version}
+            </a>
+          )}
+        </div>
         {headerAction}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
