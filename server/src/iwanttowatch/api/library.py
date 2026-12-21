@@ -12,7 +12,12 @@ from iwanttowatch.api.schemas import ClashHypothesis, clash_hypotheses_out
 from iwanttowatch.catalog import search_catalog_ai, search_catalog_all, search_movies
 from iwanttowatch.children import library_owners
 from iwanttowatch.feed import clear_user_rated_matches_cache, user_rated_matches
-from iwanttowatch.llm import LlmError, llm_order, provider_from_settings
+from iwanttowatch.llm import (
+    LlmError,
+    is_purpose_enabled,
+    llm_order,
+    provider_from_settings,
+)
 from iwanttowatch.models import (
     Availability,
     DeclutterMark,
@@ -575,7 +580,12 @@ def search_catalog_ai_endpoint(
 ) -> SearchCatalogOut:
     llm = provider_from_settings(session, "ask", user.id)
     if llm is None:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Connect Ollama or Gemini in Settings first")
+        detail = (
+            "This AI feature is turned off in Settings"
+            if llm_order(session) and not is_purpose_enabled(session, "ask")
+            else "Connect Ollama or Gemini in Settings first"
+        )
+        raise HTTPException(status.HTTP_409_CONFLICT, detail)
     try:
         results = search_catalog_ai(llm, tmdb, body.query)
     except LlmError as error:
@@ -627,7 +637,7 @@ def _persona_out(session: DbSession, user_id: int) -> PersonaOut:
         based_on_ratings=persona.rating_count if persona else 0,
         current_ratings=rating_count(session, user_id),
         min_ratings=MIN_RATINGS_FOR_PERSONA,
-        llm_configured=bool(llm_order(session)),
+        llm_configured=bool(llm_order(session)) and is_purpose_enabled(session, "persona"),
         refreshing=is_refreshing(user_id),
     )
 
@@ -642,7 +652,12 @@ def regenerate_persona(user: CurrentUser, session: DbSession) -> PersonaOut:
     """Ask the configured LLM to write a fresh persona from the user's ratings."""
     llm = provider_from_settings(session, "persona", user.id)
     if llm is None:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Connect Ollama or Gemini in Settings first")
+        detail = (
+            "This AI feature is turned off in Settings"
+            if llm_order(session) and not is_purpose_enabled(session, "persona")
+            else "Connect Ollama or Gemini in Settings first"
+        )
+        raise HTTPException(status.HTTP_409_CONFLICT, detail)
     try:
         persona = generate_persona(session, user.id, llm)
     except LlmError as error:

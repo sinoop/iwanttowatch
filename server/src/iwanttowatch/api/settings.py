@@ -36,6 +36,7 @@ from iwanttowatch.llm import (
     DEFAULT_GEMINI_MODEL,
     DEFAULT_OPENAI_MODEL,
     DEFAULT_OPENAI_URL,
+    DISABLED_PURPOSES_SETTING,
     GEMINI_KEY_SETTING,
     GEMINI_MODEL_SETTING,
     OLLAMA_MODEL_SETTING,
@@ -46,11 +47,14 @@ from iwanttowatch.llm import (
     OPENAI_MODEL_SETTING,
     OPENAI_URL_SETTING,
     ORDER_SETTING,
+    TOGGLEABLE_PURPOSES,
     LlmError,
     ProviderName,
+    ToggleablePurpose,
     clean_api_key,
     clean_openai_base_url,
     default_openai_model_for,
+    disabled_purposes,
     llm_order,
     make_provider,
 )
@@ -86,6 +90,8 @@ class LlmSettings(BaseModel):
     claude_configured: bool = False
     claude_model: str | None = None
     default_claude_model: str = DEFAULT_CLAUDE_MODEL
+    # AI call purposes manually turned off by an admin.
+    disabled_purposes: list[ToggleablePurpose] = Field(default_factory=list)
 
 
 class JellyfinSettings(BaseModel):
@@ -361,6 +367,7 @@ def _settings_out(session: Session, is_admin: bool) -> ServerSettings:
             openai_model=get_setting(session, OPENAI_MODEL_SETTING),
             claude_configured=get_setting(session, CLAUDE_KEY_SETTING) is not None,
             claude_model=get_setting(session, CLAUDE_MODEL_SETTING),
+            disabled_purposes=disabled_purposes(session),
         ),
     )
 
@@ -654,6 +661,22 @@ def set_ai_auto_analyze(
 ) -> ServerSettings:
     """Toggle automatic AI movie analysis when opening a film popup."""
     set_setting(session, AI_AUTO_ANALYZE_SETTING, "on" if body.enabled else None)
+    session.commit()
+    return _settings_out(session, True)
+
+
+class LlmPurposesUpdate(BaseModel):
+    disabled_purposes: list[ToggleablePurpose]
+
+
+@router.put("/llm/purposes")
+def set_llm_purposes(
+    body: LlmPurposesUpdate, _admin: AdminUser, session: DbSession
+) -> ServerSettings:
+    """Enable or disable individual AI call types."""
+    disabled_set = set(body.disabled_purposes)
+    ordered = [purpose for purpose in TOGGLEABLE_PURPOSES if purpose in disabled_set]
+    set_setting(session, DISABLED_PURPOSES_SETTING, ",".join(ordered) if ordered else None)
     session.commit()
     return _settings_out(session, True)
 

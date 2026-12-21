@@ -5,6 +5,60 @@ import { api, copyToClipboard, errorMessage } from '../api'
 import { Button, ErrorText, Field } from '../ui'
 
 type Provider = ServerSettings['llm']['order'][number]
+type ToggleablePurpose = NonNullable<ServerSettings['llm']['disabled_purposes']>[number]
+
+const AI_FEATURES: { id: ToggleablePurpose; label: string; description: string }[] = [
+  {
+    id: 'why',
+    label: 'Why this?',
+    description: 'Personalized fit note explaining why a film matches your taste.',
+  },
+  {
+    id: 'watchability',
+    label: 'Family watchability',
+    description: 'Content advisories and family viewing score in movie popups.',
+  },
+  {
+    id: 'reception',
+    label: 'What people say',
+    description: 'Spoiler-free audience reception summary in movie popups.',
+  },
+  {
+    id: 'themes',
+    label: 'Themes note',
+    description: 'Themes and values notes for child profiles.',
+  },
+  {
+    id: 'remakes',
+    label: 'Remakes',
+    description: 'AI fallback for finding remakes and originals when Wikidata has none.',
+  },
+  {
+    id: 'clash',
+    label: 'Opinion clash',
+    description: 'Hypotheses when your rating differs sharply from IMDb.',
+  },
+  {
+    id: 'ask',
+    label: 'Ask',
+    description: 'Natural-language film search and feed questions.',
+  },
+  {
+    id: 'suggestions',
+    label: 'Feed ideas',
+    description: 'AI review and extra film suggestions during feed builds.',
+  },
+  {
+    id: 'persona',
+    label: 'Taste summary',
+    description: 'Written taste profile generated from your ratings.',
+  },
+  {
+    id: 'moods',
+    label: 'Mood tags',
+    description: 'Mood classification for films in your feed.',
+  },
+]
 
 const PROVIDER_LABELS: Record<Provider, string> = {
   ollama: 'Ollama (local)',
@@ -45,6 +99,7 @@ export function AiSettings({
     <div className="space-y-6">
       <LlmSection me={me} settings={settings} />
       <AutoAnalyzeSection me={me} settings={settings} />
+      <AiFeaturesSection me={me} settings={settings} />
     </div>
   )
 }
@@ -453,6 +508,85 @@ function AutoAnalyzeSection({ me, settings }: { me: Me; settings: ServerSettings
           Configure an AI provider above before automatic analysis can run.
         </p>
       )}
+      {!me.is_admin && <p className="mt-3 text-sm text-white/50">Only an admin can change this.</p>}
+      {save.error && (
+        <div className="mt-3">
+          <ErrorText>{save.error.message}</ErrorText>
+        </div>
+      )}
+    </section>
+  )
+}
+
+function AiFeaturesSection({ me, settings }: { me: Me; settings: ServerSettings }) {
+  const queryClient = useQueryClient()
+  const save = useMutation({
+    mutationFn: async (disabledPurposes: ToggleablePurpose[]) => {
+      const { data, error } = await api.PUT('/api/v1/settings/llm/purposes', {
+        body: { disabled_purposes: disabledPurposes },
+      })
+      if (error) throw new Error(errorMessage(error))
+      return data
+    },
+    onSuccess: (data) => {
+      queryClient.setQueryData(['settings'], data)
+    },
+  })
+  const disabledList = save.isPending
+    ? save.variables
+    : (settings.llm.disabled_purposes ?? [])
+  const disabledSet = new Set(disabledList)
+
+  const toggle = (purpose: ToggleablePurpose, enabled: boolean) => {
+    const next = new Set(disabledSet)
+    if (enabled) next.delete(purpose)
+    else next.add(purpose)
+    save.mutate([...next])
+  }
+
+  return (
+    <section className="rounded-xl border border-white/10 p-5">
+      <div>
+        <h2 className="font-semibold text-white">AI features</h2>
+        <p className="mt-1 text-sm text-white/60">
+          Turn individual AI calls on or off. Disabling slow or failing features prevents them from
+          running automatically or blocking movie popups.
+        </p>
+      </div>
+      <div className="mt-4 divide-y divide-white/10">
+        {AI_FEATURES.map((feature) => {
+          const enabled = !disabledSet.has(feature.id)
+          return (
+            <div key={feature.id} className="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0">
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-white">{feature.label}</p>
+                <p className="mt-0.5 text-xs text-white/55">{feature.description}</p>
+              </div>
+              {me.is_admin ? (
+                <label className="relative inline-flex shrink-0 cursor-pointer items-center">
+                  <input
+                    type="checkbox"
+                    aria-label={feature.label}
+                    checked={enabled}
+                    onChange={(e) => toggle(feature.id, e.target.checked)}
+                    disabled={save.isPending}
+                    className="peer sr-only"
+                  />
+                  <div className="h-6 w-11 rounded-full bg-white/10 peer-checked:bg-accent peer-focus:ring-2 peer-focus:ring-accent/40 after:absolute after:top-0.5 after:left-[2px] after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-all peer-checked:after:translate-x-full peer-checked:after:border-white" />
+                </label>
+              ) : (
+                <span
+                  className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs ${
+                    enabled ? 'bg-emerald-500/15 text-emerald-300' : 'bg-white/10 text-white/60'
+                  }`}
+                >
+                  {enabled ? 'On' : 'Off'}
+                </span>
+              )}
+            </div>
+          )
+        })}
+      </div>
       {!me.is_admin && <p className="mt-3 text-sm text-white/50">Only an admin can change this.</p>}
       {save.error && (
         <div className="mt-3">

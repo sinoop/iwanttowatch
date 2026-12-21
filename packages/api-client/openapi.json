@@ -590,6 +590,45 @@
         }
       }
     },
+    "/api/v1/settings/llm/purposes": {
+      "put": {
+        "summary": "Set Llm Purposes",
+        "description": "Enable or disable individual AI call types.",
+        "operationId": "set_llm_purposes_api_v1_settings_llm_purposes_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LlmPurposesUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerSettings"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/settings/compaction": {
       "put": {
         "summary": "Set Compaction",
@@ -10299,6 +10338,34 @@
         ],
         "title": "LlmOrder"
       },
+      "LlmPurposesUpdate": {
+        "properties": {
+          "disabled_purposes": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "why",
+                "watchability",
+                "reception",
+                "themes",
+                "remakes",
+                "clash",
+                "ask",
+                "suggestions",
+                "persona",
+                "moods"
+              ]
+            },
+            "type": "array",
+            "title": "Disabled Purposes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "disabled_purposes"
+        ],
+        "title": "LlmPurposesUpdate"
+      },
       "LlmSettings": {
         "properties": {
           "order": {
@@ -10429,6 +10496,25 @@
             "type": "string",
             "title": "Default Claude Model",
             "default": "claude-3-5-haiku-latest"
+          },
+          "disabled_purposes": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "why",
+                "watchability",
+                "reception",
+                "themes",
+                "remakes",
+                "clash",
+                "ask",
+                "suggestions",
+                "persona",
+                "moods"
+              ]
+            },
+            "type": "array",
+            "title": "Disabled Purposes"
           }
         },
         "type": "object",

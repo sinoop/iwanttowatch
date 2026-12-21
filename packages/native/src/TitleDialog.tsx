@@ -545,6 +545,9 @@ function Details({
     enabled: false,
     initialData: null,
   })
+  const [pendingPurposes, setPendingPurposes] = useState<Set<'why' | 'watchability' | 'reception'>>(
+    () => new Set(),
+  )
   const aiAnalysis = useMutation({
     mutationFn: async ({
       force,
@@ -557,52 +560,96 @@ function Details({
       needWatchability: boolean
       needReception: boolean
     }) => {
+      const steps: ('why' | 'watchability' | 'reception')[] = []
+      if (needWhy) steps.push('why')
+      if (needWatchability) steps.push('watchability')
+      if (needReception) steps.push('reception')
+      setPendingPurposes(new Set(steps))
+
       let latest: TitleDetail | undefined
-      if (force || needWhy) {
-        const { data, error } = await api.POST('/api/v1/titles/{tmdb_id}/why', {
-          params: {
-            path: { tmdb_id: tmdbId },
-            query: { force },
-          },
+      const errors: string[] = []
+      const clearStep = (step: 'why' | 'watchability' | 'reception') =>
+        setPendingPurposes((prev) => {
+          const next = new Set(prev)
+          next.delete(step)
+          return next
         })
-        if (error) throw new Error(errorMessage(error))
-        latest = data
+
+      try {
+        if (needWhy) {
+          const { data, error } = await api.POST('/api/v1/titles/{tmdb_id}/why', {
+            params: {
+              path: { tmdb_id: tmdbId },
+              query: { force },
+            },
+          })
+          clearStep('why')
+          if (error) {
+            errors.push(errorMessage(error))
+          } else if (data) {
+            latest = data
+            queryClient.setQueryData(['title', tmdbId], data)
+          }
+        }
+        if (needWatchability && (force || !latest?.family_watchability)) {
+          const { data, error } = await api.POST('/api/v1/titles/{tmdb_id}/watchability', {
+            params: {
+              path: { tmdb_id: tmdbId },
+              query: { force },
+            },
+          })
+          clearStep('watchability')
+          if (error) {
+            errors.push(errorMessage(error))
+          } else if (data) {
+            latest = data
+            queryClient.setQueryData(['title', tmdbId], data)
+          }
+        } else {
+          clearStep('watchability')
+        }
+        if (needReception && (force || !latest?.audience_reception)) {
+          const { data, error } = await api.POST('/api/v1/titles/{tmdb_id}/reception', {
+            params: {
+              path: { tmdb_id: tmdbId },
+              query: { force },
+            },
+          })
+          clearStep('reception')
+          if (error) {
+            errors.push(errorMessage(error))
+          } else if (data) {
+            latest = data
+            queryClient.setQueryData(['title', tmdbId], data)
+          }
+        } else {
+          clearStep('reception')
+        }
+      } finally {
+        setPendingPurposes(new Set())
       }
-      if (!latest?.family_watchability && (needWatchability || force)) {
-        const { data, error } = await api.POST('/api/v1/titles/{tmdb_id}/watchability', {
-          params: {
-            path: { tmdb_id: tmdbId },
-            query: { force },
-          },
-        })
-        if (error) throw new Error(errorMessage(error))
-        latest = data
-      }
-      if (force || (needReception && !latest?.audience_reception)) {
-        const { data, error } = await api.POST('/api/v1/titles/{tmdb_id}/reception', {
-          params: {
-            path: { tmdb_id: tmdbId },
-            query: { force },
-          },
-        })
-        if (error) throw new Error(errorMessage(error))
-        latest = data
-      }
+
+      if (errors.length > 0) throw new Error(errors.join(' · '))
       if (!latest) throw new Error('No AI analysis returned.')
       return latest
     },
     onSuccess: (data) => queryClient.setQueryData(['title', tmdbId], data),
   })
+  const disabledPurposes = new Set(settings.data?.llm.disabled_purposes ?? [])
+  const whyEnabled = llmConfigured && !disabledPurposes.has('why')
+  const watchabilityEnabled = llmConfigured && !disabledPurposes.has('watchability')
+  const receptionEnabled = llmConfigured && !disabledPurposes.has('reception')
+  const anyPopupAiEnabled = whyEnabled || watchabilityEnabled || receptionEnabled
   const autoAnalyzeEnabled = Boolean(settings.data?.ai_auto_analyze)
   const autoTriggeredRef = useRef(false)
   const mutateAiAnalysis = aiAnalysis.mutate
   useEffect(() => {
     const filmData = title.data
-    if (autoTriggeredRef.current || !autoAnalyzeEnabled || !llmConfigured || !filmData) return
+    if (autoTriggeredRef.current || !autoAnalyzeEnabled || !anyPopupAiEnabled || !filmData) return
     if (filmData.tmdb_id !== tmdbId) return
-    const missingWhy = !filmData.explanation
-    const missingWatchability = !filmData.family_watchability
-    const missingReception = !filmData.audience_reception
+    const missingWhy = whyEnabled && !filmData.explanation
+    const missingWatchability = watchabilityEnabled && !filmData.family_watchability
+    const missingReception = receptionEnabled && !filmData.audience_reception
     if (!missingWhy && !missingWatchability && !missingReception) return
     if (aiAnalysis.isPending || aiAnalysis.isSuccess || aiAnalysis.isError) return
     autoTriggeredRef.current = true
@@ -614,7 +661,10 @@ function Details({
     })
   }, [
     autoAnalyzeEnabled,
-    llmConfigured,
+    anyPopupAiEnabled,
+    whyEnabled,
+    watchabilityEnabled,
+    receptionEnabled,
     title.data,
     tmdbId,
     aiAnalysis.isPending,
@@ -665,8 +715,13 @@ function Details({
   const hasExplanation = Boolean(film.explanation)
   const hasWatchability = Boolean(film.family_watchability)
   const hasReception = Boolean(film.audience_reception)
-  const hasAllAi = hasExplanation && hasWatchability && hasReception
-  const familyAnalysisPending = aiAnalysis.isPending
+  const hasAllAi =
+    (!whyEnabled || hasExplanation) &&
+    (!watchabilityEnabled || hasWatchability) &&
+    (!receptionEnabled || hasReception)
+  const whyPending = pendingPurposes.has('why')
+  const watchabilityPending = pendingPurposes.has('watchability')
+  const receptionPending = pendingPurposes.has('reception')
   const receptionMeta = film.audience_reception
     ? RECEPTION_META[film.audience_reception.consensus]
     : null
@@ -706,7 +761,7 @@ function Details({
               {film.family_watchability.score}/10
             </T>
           </View>
-        ) : familyAnalysisPending ? (
+        ) : watchabilityPending ? (
           <Pulse style={tw`size-2 rounded-full bg-accent`} />
         ) : null,
     },
@@ -719,7 +774,7 @@ function Details({
             {receptionMeta.pill}
           </T>
         </View>
-      ) : familyAnalysisPending ? (
+      ) : receptionPending ? (
         <Pulse style={tw`size-2 rounded-full bg-accent`} />
       ) : null,
     },
@@ -754,14 +809,14 @@ function Details({
     </View>
   )
 
-  const aiButton = llmConfigured && (
+  const aiButton = anyPopupAiEnabled && (
     <Tap
       onPress={() =>
         aiAnalysis.mutate({
           force: hasAllAi,
-          needWhy: !hasExplanation,
-          needWatchability: !hasWatchability,
-          needReception: !hasReception,
+          needWhy: whyEnabled && (hasAllAi || !hasExplanation),
+          needWatchability: watchabilityEnabled && (hasAllAi || !hasWatchability),
+          needReception: receptionEnabled && (hasAllAi || !hasReception),
         })
       }
       disabled={aiAnalysis.isPending}
@@ -992,7 +1047,7 @@ function Details({
               {/* Why & overview cards */}
               <WhySection
                 film={film}
-                isAnalyzing={aiAnalysis.isPending}
+                isAnalyzing={whyPending}
                 wide={wide}
                 onSelectFilm={onSelectFilm}
                 searchingTitle={searchingTitle}
@@ -1041,21 +1096,25 @@ function Details({
           )}
 
           {activeTab === 'family' && (
-            <FamilyWatchabilityTab film={film} llmConfigured={llmConfigured} isAnalyzing={familyAnalysisPending} />
+            <FamilyWatchabilityTab
+              film={film}
+              llmConfigured={watchabilityEnabled}
+              isAnalyzing={watchabilityPending}
+            />
           )}
 
           {activeTab === 'reception' && (
             <WhatPeopleSayTab
               film={film}
-              llmConfigured={llmConfigured}
-              isAnalyzing={familyAnalysisPending}
+              llmConfigured={receptionEnabled}
+              isAnalyzing={receptionPending}
               wide={wide}
               onAnalyze={() =>
                 aiAnalysis.mutate({
                   force: false,
                   needWhy: false,
                   needWatchability: false,
-                  needReception: true,
+                  needReception: receptionEnabled,
                 })
               }
             />
@@ -1742,7 +1801,9 @@ function WhySection({
 
 function ClashSection({ film }: { film: TitleDetail }) {
   const settings = useServerSettings()
-  const llmConfigured = Boolean(settings.data?.llm.order.length)
+  const llmConfigured =
+    Boolean(settings.data?.llm.order.length) &&
+    !(settings.data?.llm.disabled_purposes ?? []).includes('clash')
 
   const userRating = film.seen?.rating
   const audienceRating = film.imdb?.rating

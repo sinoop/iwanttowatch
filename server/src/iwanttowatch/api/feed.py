@@ -56,7 +56,14 @@ from iwanttowatch.feed import (
     shortlisted,
 )
 from iwanttowatch.jellyfin import URL_SETTING as JELLYFIN_URL_SETTING
-from iwanttowatch.llm import LlmError, provider_from_settings
+from iwanttowatch.llm import (
+    LlmError,
+    LlmProvider,
+    Purpose,
+    is_purpose_enabled,
+    llm_order,
+    provider_from_settings,
+)
 from iwanttowatch.models import (
     Availability,
     Explanation,
@@ -88,6 +95,19 @@ from iwanttowatch.tmdb import client_from_settings
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1")
+
+
+def _require_llm(session: DbSession, purpose: Purpose, user_id: int | None = None) -> LlmProvider:
+    llm = provider_from_settings(session, purpose, user_id)
+    if llm is None:
+        detail = (
+            "This AI feature is turned off in Settings"
+            if llm_order(session) and not is_purpose_enabled(session, purpose)
+            else "Connect Ollama or Gemini in Settings first"
+        )
+        raise HTTPException(status.HTTP_409_CONFLICT, detail)
+    return llm
+
 
 FeedStatus = Literal["none", "queued", "building", "ready", "failed"]
 FeedSort = Literal["recommended", "match", "rating", "newest", "oldest", "shortest"]
@@ -440,9 +460,7 @@ def ask_feed(
 ) -> AskAnswer:
     """Ask the configured LLM which films near the top of the feed, with the same
     filters, fit a request such as "a light Malayalam comedy under 2 hours"."""
-    llm = provider_from_settings(session, "ask", user.id)
-    if llm is None:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Connect Ollama or Gemini in Settings first")
+    llm = _require_llm(session, "ask", user.id)
     page = read_feed(
         user,
         session,
@@ -1016,9 +1034,7 @@ def write_title_themes(
 ) -> TitleDetail:
     """Ask the configured LLM to write a 'themes and values' note for this film."""
     title = load_title(session, request, tmdb_id)
-    llm = provider_from_settings(session, "themes", user.id)
-    if llm is None:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Connect Ollama or Gemini in Settings first")
+    llm = _require_llm(session, "themes", user.id)
     try:
         generate_themes_note(session, title, llm, user_id=user.id, force=force)
     except LlmError as error:
@@ -1037,9 +1053,7 @@ def analyze_title_watchability(
 ) -> TitleDetail:
     """Ask the configured LLM to assess family watchability and content advisories."""
     title = load_title(session, request, tmdb_id)
-    llm = provider_from_settings(session, "watchability", user.id)
-    if llm is None:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Connect Ollama or Gemini in Settings first")
+    llm = _require_llm(session, "watchability", user.id)
     try:
         generate_family_watchability(session, title, llm, force=force)
     except LlmError as error:
@@ -1058,9 +1072,7 @@ def analyze_title_reception(
 ) -> TitleDetail:
     """Ask the configured LLM for a spoiler-free 'What People Say' audience summary."""
     title = load_title(session, request, tmdb_id)
-    llm = provider_from_settings(session, "reception", user.id)
-    if llm is None:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Connect Ollama or Gemini in Settings first")
+    llm = _require_llm(session, "reception", user.id)
     try:
         generate_audience_reception(session, title, llm, tmdb=tmdb, force=force)
     except LlmError as error:
@@ -1079,9 +1091,7 @@ def explain_title(
 ) -> TitleDetail:
     """Ask the configured LLM how well this film fits the user's taste; asked once."""
     title = load_title(session, request, tmdb_id)
-    llm = provider_from_settings(session, "why", user.id)
-    if llm is None:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Connect Ollama or Gemini in Settings first")
+    llm = _require_llm(session, "why", user.id)
     effective = effective_ratings(user.id)
     rated = session.execute(
         select(effective.c.rating, effective.c.reaction).where(effective.c.tmdb_id == title.tmdb_id)
@@ -1106,9 +1116,7 @@ def explain_title_clash(
 ) -> TitleDetail:
     """Ask the configured LLM to propose hypotheses for why the user's opinion conflicts."""
     title = load_title(session, request, tmdb_id)
-    llm = provider_from_settings(session, "clash", user.id)
-    if llm is None:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Connect Ollama or Gemini in Settings first")
+    llm = _require_llm(session, "clash", user.id)
     effective = effective_ratings(user.id)
     rated = session.execute(select(effective).where(effective.c.tmdb_id == title.tmdb_id)).first()
     if rated is None or (rated.rating is None and rated.reaction is None):

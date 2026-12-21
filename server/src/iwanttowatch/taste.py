@@ -17,7 +17,13 @@ from sqlalchemy.orm import Session
 
 from iwanttowatch.children import parse_family_watchability_lines, user_watched_titles
 from iwanttowatch.db import utcnow
-from iwanttowatch.llm import LlmError, LlmProvider, llm_order, provider_from_settings
+from iwanttowatch.llm import (
+    LlmError,
+    LlmProvider,
+    is_purpose_enabled,
+    llm_order,
+    provider_from_settings,
+)
 from iwanttowatch.models import Explanation, OpinionClash, Persona, Title, UserTitle
 from iwanttowatch.moods import MAX_MOODS, MOODS, moods_for, parse_moods
 from iwanttowatch.recommender import _features
@@ -448,8 +454,8 @@ def is_refreshing(user_id: int) -> bool:
 
 
 def mark_persona_stale(session: Session, user_id: int) -> bool:
-    """Flag the persona as being rewritten; False when no LLM is configured."""
-    if not llm_order(session):
+    """Flag the persona as being rewritten; False when no LLM is configured or persona is off."""
+    if not llm_order(session) or not is_purpose_enabled(session, "persona"):
         return False
     _refreshing.add(user_id)
     return True

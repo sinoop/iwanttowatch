@@ -91,6 +91,7 @@ def test_gemini_persona_from_ratings(
         "claude_configured": False,
         "claude_model": None,
         "default_claude_model": "claude-3-5-haiku-latest",
+        "disabled_purposes": [],
     }
     assert "g-key" not in saved.text
 
@@ -319,3 +320,77 @@ def test_ai_auto_analyze_setting(client: TestClient) -> None:
     assert disabled.status_code == 200
     assert disabled.json()["ai_auto_analyze"] is False
     assert client.get("/api/v1/settings").json()["ai_auto_analyze"] is False
+
+
+def test_llm_disabled_purposes_setting(client: TestClient) -> None:
+    """Admin can disable individual AI call purposes; disabled purposes are skipped."""
+    from sqlalchemy.orm import Session
+
+    from iwanttowatch.llm import (
+        OLLAMA_MODEL_SETTING,
+        OLLAMA_URL_SETTING,
+        ORDER_SETTING,
+        provider_from_settings,
+    )
+    from iwanttowatch.models import Title, set_setting
+    from iwanttowatch.tmdb import API_KEY_SETTING
+
+    initial = client.get("/api/v1/settings")
+    assert initial.status_code == 200
+    assert initial.json()["llm"]["disabled_purposes"] == []
+
+    invite = client.post("/api/v1/invites", json={"display_name": "Viewer"}).json()
+    guest = TestClient(client.app)
+    accepted = guest.post(
+        f"/api/v1/invites/{invite['token']}/accept",
+        json={"username": "viewer2", "display_name": "Viewer", "password": "viewer-pass"},
+    )
+    assert accepted.status_code == 201
+    assert (
+        guest.put(
+            "/api/v1/settings/llm/purposes", json={"disabled_purposes": ["reception"]}
+        ).status_code
+        == 403
+    )
+
+    updated = client.put(
+        "/api/v1/settings/llm/purposes",
+        json={"disabled_purposes": ["remakes", "reception", "reception"]},
+    )
+    assert updated.status_code == 200
+    assert updated.json()["llm"]["disabled_purposes"] == ["reception", "remakes"]
+    assert guest.get("/api/v1/settings").json()["llm"]["disabled_purposes"] == [
+        "reception",
+        "remakes",
+    ]
+
+    with Session(client.app.state.engine) as session:  # type: ignore[attr-defined]
+        set_setting(session, API_KEY_SETTING, "test-tmdb-key-123456")
+        set_setting(session, ORDER_SETTING, "ollama")
+        set_setting(session, OLLAMA_URL_SETTING, "http://ollama.local:11434")
+        set_setting(session, OLLAMA_MODEL_SETTING, "llama3")
+        session.add(
+            Title(
+                tmdb_id=1949,
+                title="Zodiac",
+                original_title="Zodiac",
+                original_language="en",
+                year=2007,
+            )
+        )
+        session.commit()
+
+        assert provider_from_settings(session, "reception") is None
+        assert provider_from_settings(session, "remakes") is None
+        assert provider_from_settings(session, "why") is not None
+        assert provider_from_settings(session, "test") is not None
+
+    resp = client.post("/api/v1/titles/1949/reception")
+    assert resp.status_code == 409
+    assert "turned off in Settings" in resp.json()["detail"]
+
+    cleared = client.put("/api/v1/settings/llm/purposes", json={"disabled_purposes": []})
+    assert cleared.status_code == 200
+    assert cleared.json()["llm"]["disabled_purposes"] == []
+    with Session(client.app.state.engine) as session:  # type: ignore[attr-defined]
+        assert provider_from_settings(session, "reception") is not None

@@ -9,6 +9,60 @@ import { Button, Checkbox, ErrorText, Field, T, Tap } from '../ui'
 import { OnBadge, ToggleSwitch, mono } from './SettingsLayout'
 
 type Provider = ServerSettings['llm']['order'][number]
+type ToggleablePurpose = NonNullable<ServerSettings['llm']['disabled_purposes']>[number]
+
+const AI_FEATURES: { id: ToggleablePurpose; label: string; description: string }[] = [
+  {
+    id: 'why',
+    label: 'Why this?',
+    description: 'Personalized fit note explaining why a film matches your taste.',
+  },
+  {
+    id: 'watchability',
+    label: 'Family watchability',
+    description: 'Content advisories and family viewing score in movie popups.',
+  },
+  {
+    id: 'reception',
+    label: 'What people say',
+    description: 'Spoiler-free audience reception summary in movie popups.',
+  },
+  {
+    id: 'themes',
+    label: 'Themes note',
+    description: 'Themes and values notes for child profiles.',
+  },
+  {
+    id: 'remakes',
+    label: 'Remakes',
+    description: 'AI fallback for finding remakes and originals when Wikidata has none.',
+  },
+  {
+    id: 'clash',
+    label: 'Opinion clash',
+    description: 'Hypotheses when your rating differs sharply from IMDb.',
+  },
+  {
+    id: 'ask',
+    label: 'Ask',
+    description: 'Natural-language film search and feed questions.',
+  },
+  {
+    id: 'suggestions',
+    label: 'Feed ideas',
+    description: 'AI review and extra film suggestions during feed builds.',
+  },
+  {
+    id: 'persona',
+    label: 'Taste summary',
+    description: 'Written taste profile generated from your ratings.',
+  },
+  {
+    id: 'moods',
+    label: 'Mood tags',
+    description: 'Mood classification for films in your feed.',
+  },
+]
 
 const PROVIDER_LABELS: Record<Provider, string> = {
   ollama: 'Ollama (local)',
@@ -49,6 +103,7 @@ export function AiSettings({
     <View style={tw`gap-6`}>
       <LlmSection me={me} settings={settings} />
       <AutoAnalyzeSection me={me} settings={settings} />
+      <AiFeaturesSection me={me} settings={settings} />
     </View>
   )
 }
@@ -427,6 +482,80 @@ function AutoAnalyzeSection({ me, settings }: { me: Me; settings: ServerSettings
       {settings.llm.order.length === 0 && (
         <T style={tw`mt-3 text-xs text-amber-300/80`}>Configure an AI provider above before automatic analysis can run.</T>
       )}
+      {!me.is_admin && <T style={tw`mt-3 text-sm text-white/50`}>Only an admin can change this.</T>}
+      {save.error && <ErrorText style={tw`mt-3`}>{save.error.message}</ErrorText>}
+    </View>
+  )
+}
+
+function AiFeaturesSection({ me, settings }: { me: Me; settings: ServerSettings }) {
+  const queryClient = useQueryClient()
+  const save = useMutation({
+    mutationFn: async (disabledPurposes: ToggleablePurpose[]) => {
+      const { data, error } = await api.PUT('/api/v1/settings/llm/purposes', {
+        body: { disabled_purposes: disabledPurposes },
+      })
+      if (error) throw new Error(errorMessage(error))
+      return data
+    },
+    onSuccess: (data) => {
+      queryClient.setQueryData(['settings'], data)
+    },
+  })
+  const disabledList = save.isPending
+    ? save.variables
+    : (settings.llm.disabled_purposes ?? [])
+  const disabledSet = new Set(disabledList)
+
+  const toggle = (purpose: ToggleablePurpose, enabled: boolean) => {
+    const next = new Set(disabledSet)
+    if (enabled) next.delete(purpose)
+    else next.add(purpose)
+    save.mutate([...next])
+  }
+
+  return (
+    <View style={tw`rounded-xl border border-white/10 p-5`}>
+      <T accessibilityRole="header" style={tw`font-semibold text-white`}>
+        AI features
+      </T>
+      <T style={tw`mt-1 text-sm text-white/60`}>
+        Turn individual AI calls on or off. Disabling slow or failing features prevents them from running automatically or
+        blocking movie popups.
+      </T>
+      <View style={tw`mt-4`}>
+        {AI_FEATURES.map((feature, index) => {
+          const enabled = !disabledSet.has(feature.id)
+          return (
+            <View
+              key={feature.id}
+              style={[
+                tw`flex-row items-center justify-between gap-4 py-3`,
+                index > 0 && tw`border-t border-white/10`,
+                index === 0 && tw`pt-0`,
+                index === AI_FEATURES.length - 1 && tw`pb-0`,
+              ]}
+            >
+              <View style={tw`min-w-0 shrink`}>
+                <T style={tw`text-sm font-medium text-white`}>{feature.label}</T>
+                <T style={tw`mt-0.5 text-xs text-white/55`}>{feature.description}</T>
+              </View>
+              {me.is_admin ? (
+                <ToggleSwitch
+                  label={feature.label}
+                  checked={enabled}
+                  onChange={(v) => toggle(feature.id, v)}
+                  disabled={save.isPending}
+                />
+              ) : (
+                <View style={tw`shrink-0`}>
+                  <OnBadge on={enabled}>{enabled ? 'On' : 'Off'}</OnBadge>
+                </View>
+              )}
+            </View>
+          )
+        })}
+      </View>
       {!me.is_admin && <T style={tw`mt-3 text-sm text-white/50`}>Only an admin can change this.</T>}
       {save.error && <ErrorText style={tw`mt-3`}>{save.error.message}</ErrorText>}
     </View>

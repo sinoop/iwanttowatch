@@ -30,7 +30,13 @@ from iwanttowatch.availability import availability, watchable
 from iwanttowatch.catalog import ensure_titles, find_by_title
 from iwanttowatch.children import allowed_for, family_tagged_films, library_owners, refresh_limit
 from iwanttowatch.db import utcnow
-from iwanttowatch.llm import LlmError, LlmProvider, llm_order, provider_from_settings
+from iwanttowatch.llm import (
+    LlmError,
+    LlmProvider,
+    is_purpose_enabled,
+    llm_order,
+    provider_from_settings,
+)
 from iwanttowatch.models import (
     AiPick,
     Availability,
@@ -1006,24 +1012,31 @@ def build_feed(
             # Show the recommender's order at once; the LLM's review can take a while.
             scored = rank(ids)
             if llm_order(session):
-                step("Asking the AI to review your picks")
-                ai_review(session, tmdb, user, scored, titles)
-                session.commit()
-                step("Asking the AI for mood tags")
-                tag_feed_moods(session, user, scored, titles)
-                session.commit()
-                new = [i for i in stored_picks(session, user_id) if i not in titles]
-                titles |= ensure_titles(session, tmdb, new)
-                new = [
-                    i
-                    for i in stored_picks(session, user_id)
-                    if i not in ids
-                    and i not in exclude
-                    and i in titles
-                    and matches_content_type(titles[i], active_content_type)
-                ]
-                availability(session, tmdb, new, user.region)
-                ids = [*ids, *new]
+                suggestions_on = is_purpose_enabled(session, "suggestions")
+                moods_on = is_purpose_enabled(session, "moods")
+                if suggestions_on:
+                    step("Asking the AI to review your picks")
+                    ai_review(session, tmdb, user, scored, titles)
+                    session.commit()
+                else:
+                    session.execute(delete(AiPick).where(AiPick.user_id == user_id))
+                if moods_on:
+                    step("Asking the AI for mood tags")
+                    tag_feed_moods(session, user, scored, titles)
+                    session.commit()
+                if suggestions_on:
+                    new = [i for i in stored_picks(session, user_id) if i not in titles]
+                    titles |= ensure_titles(session, tmdb, new)
+                    new = [
+                        i
+                        for i in stored_picks(session, user_id)
+                        if i not in ids
+                        and i not in exclude
+                        and i in titles
+                        and matches_content_type(titles[i], active_content_type)
+                    ]
+                    availability(session, tmdb, new, user.region)
+                    ids = [*ids, *new]
             else:
                 session.execute(delete(AiPick).where(AiPick.user_id == user_id))
             rank(ids)
@@ -1144,15 +1157,26 @@ def build_scoped_feed(
 
             scored = rank(ids)
             if llm_order(session) and scored:
-                step("Asking the AI to review your picks")
-                ai_review(
-                    session, tmdb, user, scored, titles, add_suggestions=False, replace_all=False
-                )
-                session.commit()
-                step("Asking the AI for mood tags")
-                tag_feed_moods(session, user, scored, titles)
-                session.commit()
-                rank(ids)
+                suggestions_on = is_purpose_enabled(session, "suggestions")
+                moods_on = is_purpose_enabled(session, "moods")
+                if suggestions_on:
+                    step("Asking the AI to review your picks")
+                    ai_review(
+                        session,
+                        tmdb,
+                        user,
+                        scored,
+                        titles,
+                        add_suggestions=False,
+                        replace_all=False,
+                    )
+                    session.commit()
+                if moods_on:
+                    step("Asking the AI for mood tags")
+                    tag_feed_moods(session, user, scored, titles)
+                    session.commit()
+                if suggestions_on or moods_on:
+                    rank(ids)
         except TmdbError as error:
             session.rollback()
             state.status, state.step = "failed", None

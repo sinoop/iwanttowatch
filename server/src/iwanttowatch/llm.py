@@ -25,6 +25,8 @@ log = logging.getLogger(__name__)
 
 # The providers in use, first choice first, comma-separated: "gemini,ollama".
 ORDER_SETTING = "llm_order"
+# Comma-separated AI call purposes manually turned off by an admin.
+DISABLED_PURPOSES_SETTING = "llm_disabled_purposes"
 OLLAMA_URL_SETTING = "ollama_url"
 OLLAMA_MODEL_SETTING = "ollama_model"
 OLLAMA_WEB_SEARCH_KEY_SETTING = "ollama_web_search_api_key"
@@ -93,6 +95,30 @@ Purpose = Literal[
     "clash",
     "remakes",
 ]
+ToggleablePurpose = Literal[
+    "why",
+    "watchability",
+    "reception",
+    "themes",
+    "remakes",
+    "clash",
+    "ask",
+    "suggestions",
+    "persona",
+    "moods",
+]
+TOGGLEABLE_PURPOSES: tuple[ToggleablePurpose, ...] = (
+    "why",
+    "watchability",
+    "reception",
+    "themes",
+    "remakes",
+    "clash",
+    "ask",
+    "suggestions",
+    "persona",
+    "moods",
+)
 ProviderName = Literal["ollama", "gemini", "openai", "claude"]
 PROVIDERS: tuple[ProviderName, ...] = ("ollama", "gemini", "openai", "claude")
 
@@ -676,6 +702,23 @@ def llm_order(session: Session) -> list[ProviderName]:
     return sorted((name for name in PROVIDERS if name in names), key=names.index)
 
 
+def disabled_purposes(session: Session) -> list[ToggleablePurpose]:
+    """AI call purposes manually turned off in Settings."""
+    names = {
+        name.strip()
+        for name in (get_setting(session, DISABLED_PURPOSES_SETTING) or "").split(",")
+        if name.strip()
+    }
+    return [purpose for purpose in TOGGLEABLE_PURPOSES if purpose in names]
+
+
+def is_purpose_enabled(session: Session, purpose: Purpose) -> bool:
+    """Whether this AI call purpose is allowed to run."""
+    if purpose not in TOGGLEABLE_PURPOSES:
+        return True
+    return purpose not in disabled_purposes(session)
+
+
 def model_for(session: Session, name: ProviderName) -> str:
     if name == "ollama":
         return get_setting(session, OLLAMA_MODEL_SETTING) or ""
@@ -691,7 +734,9 @@ def model_for(session: Session, name: ProviderName) -> str:
 def provider_from_settings(
     session: Session, purpose: Purpose, user_id: int | None = None
 ) -> LlmProvider | None:
-    """The LLMs set up in Settings, in the admin's order, or None when there are none."""
+    """The LLMs set up in Settings, in the admin's order, or None when none or disabled."""
+    if not is_purpose_enabled(session, purpose):
+        return None
     providers = [
         make_provider(
             session,

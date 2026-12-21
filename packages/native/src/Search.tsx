@@ -127,7 +127,9 @@ export default function HeaderSearch() {
   const [openTitle, setOpenTitle] = useState<number | null>(null)
   const [openPerson, setOpenPerson] = useState<number | null>(null)
 
-  const llmConfigured = (settings.data?.llm.order.length ?? 0) > 0
+  const llmConfigured =
+    (settings.data?.llm.order.length ?? 0) > 0 &&
+    !(settings.data?.llm.disabled_purposes ?? []).includes('ask')
 
   const search = useQuery({
     queryKey: ['catalog-search-all', debouncedText],

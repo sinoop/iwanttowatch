@@ -797,7 +797,9 @@ function DivergentSection({
   onSelectFilm: (tmdbId: number) => void
 }) {
   const settings = useServerSettings()
-  const llmConfigured = Boolean(settings.data?.llm.order.length)
+  const llmConfigured =
+    Boolean(settings.data?.llm.order.length) &&
+    !(settings.data?.llm.disabled_purposes ?? []).includes('clash')
 
   const divergent = useQuery({
     queryKey: ['against-the-grain'],
