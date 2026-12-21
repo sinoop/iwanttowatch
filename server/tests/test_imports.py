@@ -144,6 +144,7 @@ def _summary(tmdb_id: int) -> dict[str, Any]:
         "original_language": m["lang"],
         "release_date": m["date"],
         "poster_path": f"/{tmdb_id}.jpg",
+        "backdrop_path": m.get("backdrop_path"),
         "vote_count": m.get("votes", 0),
     }
 

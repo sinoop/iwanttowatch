@@ -4978,6 +4978,8 @@ export interface components {
             certificate?: string | null;
             /** Poster Path */
             poster_path: string | null;
+            /** Backdrop Path */
+            backdrop_path?: string | null;
             /** Overview */
             overview: string;
             /** Tagline */

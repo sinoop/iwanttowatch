@@ -138,6 +138,7 @@ def _title_fields(d: dict[str, Any]) -> dict[str, Any]:
         "vote_count": d.get("vote_count"),
         "popularity": d.get("popularity"),
         "poster_path": d.get("poster_path"),
+        "backdrop_path": d.get("backdrop_path") or "",
         "trailer_key": _trailer_key(d.get("videos")),
     }
 
@@ -208,13 +209,14 @@ def _people(credits: list[dict[str, Any]], limit: int | None = None) -> list[dic
 
 
 def backfill_title_metadata(session: Session, tmdb: TmdbClient, title: Title) -> None:
-    """Populate missing profile_path keys and trailer_key on cached Title rows once from TMDb."""
+    """Populate missing profile_path, trailer_key, and backdrop_path on cached Title rows."""
     people_lists = (title.directors, title.cast[:8])
     needs_profiles = any(
         "profile_path" not in p for lst in people_lists for p in lst if isinstance(p, dict)
     )
     needs_trailer = title.trailer_key is None
-    if not needs_profiles and not needs_trailer:
+    needs_backdrop = title.backdrop_path is None
+    if not needs_profiles and not needs_trailer and not needs_backdrop:
         return
     try:
         details = _details(tmdb, title.tmdb_id)
@@ -240,6 +242,8 @@ def backfill_title_metadata(session: Session, tmdb: TmdbClient, title: Title) ->
         title.writers = with_profiles(title.writers)
     if needs_trailer:
         title.trailer_key = _trailer_key(details.get("videos"))
+    if needs_backdrop:
+        title.backdrop_path = details.get("backdrop_path") or ""
     session.commit()
 
 

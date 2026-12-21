@@ -1339,3 +1339,50 @@ def test_title_detail_trailer_url_selection_and_backfill(
         stored_995 = session.get(Title, 995)
         assert stored_995 is not None
         assert stored_995.trailer_key == ""
+
+
+def test_title_detail_backdrop_path_and_backfill(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    movie_with_backdrop: dict[str, object] = {
+        "title": "Backdrop Film",
+        "original_title": "Backdrop Film",
+        "lang": "en",
+        "date": "2026-12-11",
+        "imdb": None,
+        "certs": {},
+        "backdrop_path": "/backdrop-996.jpg",
+    }
+    movie_without_backdrop: dict[str, object] = {
+        "title": "No Backdrop Film",
+        "original_title": "No Backdrop Film",
+        "lang": "en",
+        "date": "2026-12-11",
+        "imdb": None,
+        "certs": {},
+        "backdrop_path": None,
+    }
+    monkeypatch.setitem(test_imports.MOVIES, 996, movie_with_backdrop)
+    monkeypatch.setitem(test_imports.MOVIES, 997, movie_without_backdrop)
+
+    client.put("/api/v1/settings/tmdb", json={"api_key": KEY})
+
+    detail = client.get("/api/v1/titles/996").json()
+    assert detail["backdrop_path"] == "/backdrop-996.jpg"
+
+    no_backdrop = client.get("/api/v1/titles/997").json()
+    assert no_backdrop["backdrop_path"] is None
+
+    # Simulate a legacy cached Title with backdrop_path=None and verify backfill populates it.
+    with Session(client.app.state.engine) as session:  # type: ignore[attr-defined]
+        stored = session.get(Title, 996)
+        assert stored is not None
+        stored.backdrop_path = None
+        session.commit()
+
+    refreshed = client.get("/api/v1/titles/996").json()
+    assert refreshed["backdrop_path"] == "/backdrop-996.jpg"
+    with Session(client.app.state.engine) as session:  # type: ignore[attr-defined]
+        stored_997 = session.get(Title, 997)
+        assert stored_997 is not None
+        assert stored_997.backdrop_path == ""

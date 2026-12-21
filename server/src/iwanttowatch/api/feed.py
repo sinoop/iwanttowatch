@@ -707,6 +707,7 @@ class TitleDetail(BaseModel):
     # Film certificate in the user's region, e.g. "U/A 7+" or "PG".
     certificate: str | None = None
     poster_path: str | None
+    backdrop_path: str | None = None
     overview: str
     tagline: str
     genres: list[str]
@@ -826,6 +827,7 @@ def _title_detail(
         runtime=title.runtime,
         certificate=(title.certifications or {}).get(user.region),
         poster_path=title.poster_path,
+        backdrop_path=title.backdrop_path or None,
         overview=title.overview,
         tagline=title.tagline,
         genres=title.genres,

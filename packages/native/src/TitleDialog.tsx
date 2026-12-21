@@ -16,6 +16,7 @@ import {
   Image,
   Modal,
   ScrollView,
+  StyleSheet,
   View,
   useWindowDimensions,
   type ScrollViewInstance,
@@ -23,7 +24,7 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native'
-import Svg, { Circle, G, Path } from 'react-native-svg'
+import Svg, { Circle, Defs, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg'
 import { ClashPlayground } from './ClashPlayground'
 import {
   api,
@@ -395,6 +396,42 @@ function StreamingDock({
   )
 }
 
+const BACKDROP_BASE = 'https://image.tmdb.org/t/p/w1280'
+
+function HeaderBackdrop({ path }: { path?: string | null }) {
+  const [failed, setFailed] = useState(false)
+  if (!path || failed) return null
+  return (
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, tw`overflow-hidden`]}>
+      <Image
+        source={{ uri: BACKDROP_BASE + path }}
+        resizeMode="cover"
+        onError={() => setFailed(true)}
+        style={[StyleSheet.absoluteFill, { opacity: 0.7 }]}
+      />
+      <Svg width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 100 100" style={StyleSheet.absoluteFill}>
+        <Defs>
+          <LinearGradient id="backdropH" x1="0" y1="0" x2="1" y2="0">
+            <Stop offset="0" stopColor="#11141b" stopOpacity="1" />
+            <Stop offset="0.28" stopColor="#11141b" stopOpacity="1" />
+            <Stop offset="0.52" stopColor="#11141b" stopOpacity="0.38" />
+            <Stop offset="0.72" stopColor="#11141b" stopOpacity="0.48" />
+            <Stop offset="0.89" stopColor="#11141b" stopOpacity="0.92" />
+            <Stop offset="1" stopColor="#11141b" stopOpacity="1" />
+          </LinearGradient>
+          <LinearGradient id="backdropV" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor="#11141b" stopOpacity="0.28" />
+            <Stop offset="0.55" stopColor="#11141b" stopOpacity="0.12" />
+            <Stop offset="1" stopColor="#11141b" stopOpacity="1" />
+          </LinearGradient>
+        </Defs>
+        <Rect x="0" y="0" width="100" height="100" fill="url(#backdropH)" />
+        <Rect x="0" y="0" width="100" height="100" fill="url(#backdropV)" />
+      </Svg>
+    </View>
+  )
+}
+
 function TitleSkeleton({
   preview,
   shortlisted = false,
@@ -501,7 +538,9 @@ function Details({
   searchingTitle?: string | null
 }) {
   const queryClient = useQueryClient()
-  const wide = useWindowDimensions().width >= 640
+  const { width: windowWidth } = useWindowDimensions()
+  const wide = windowWidth >= 640
+  const extraWide = windowWidth >= 1024
   const { openUrl } = usePlatform()
   const me = queryClient.getQueryData<Me>(['me'])
   const children = useChildren(!me?.is_child)
@@ -842,7 +881,8 @@ function Details({
   return (
     <View style={tw`min-h-0 flex-1 overflow-hidden`}>
       {/* Sticky Header */}
-      <View style={tw`shrink-0 border-b border-white/10 bg-dialog p-3.5 pb-3 sm:p-5 sm:pb-4`}>
+      <View style={tw`relative shrink-0 overflow-hidden border-b border-white/10 bg-dialog p-3.5 pb-3 sm:p-5 sm:pb-4`}>
+        {wide && <HeaderBackdrop path={film.backdrop_path} />}
         {onBack && <BackButton onPress={onBack} />}
 
         <View style={tw`flex-row items-start justify-between gap-3 sm:gap-4`}>
@@ -974,11 +1014,12 @@ function Details({
                 <CloseDialogButton onPress={onClose} />
               </View>
 
-              {/* Row 2: Streaming Dock (pure icons only, no "STREAM ON:" text) */}
-              <StreamingDock film={film} onNavigateToWhereToWatch={() => selectTab('watch')} />
-
-              {/* Row 3: Rating Controls anchored right below Stream section */}
-              <RatingHeaderDock tmdbId={tmdbId} />
+              {/* Row 2: Streaming Dock + Rating Controls (merged on wide screens) */}
+              <View style={extraWide ? tw`flex-row items-center gap-2.5 pt-0.5` : tw`items-end gap-2.5`}>
+                <StreamingDock film={film} onNavigateToWhereToWatch={() => selectTab('watch')} />
+                {extraWide && <View style={tw`h-5 w-px bg-white/15`} />}
+                <RatingHeaderDock tmdbId={tmdbId} />
+              </View>
             </View>
           )}
         </View>

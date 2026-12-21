@@ -290,6 +290,41 @@ function StreamingDock({
   )
 }
 
+const BACKDROP_BASE = 'https://image.tmdb.org/t/p/w1280'
+
+function HeaderBackdrop({ path }: { path?: string | null }) {
+  const [failed, setFailed] = useState(false)
+  if (!path || failed) return null
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 hidden overflow-hidden sm:block"
+    >
+      <img
+        src={BACKDROP_BASE + path}
+        alt=""
+        loading="lazy"
+        onError={() => setFailed(true)}
+        className="h-full w-full object-cover object-center opacity-70"
+      />
+      <div
+        className="absolute inset-0"
+        style={{
+          background:
+            'linear-gradient(90deg, #11141b 0%, #11141b 28%, rgba(17,20,27,0.38) 52%, rgba(17,20,27,0.48) 72%, rgba(17,20,27,0.92) 89%, #11141b 100%)',
+        }}
+      />
+      <div
+        className="absolute inset-0"
+        style={{
+          background:
+            'linear-gradient(180deg, rgba(17,20,27,0.28) 0%, rgba(17,20,27,0.12) 55%, #11141b 100%)',
+        }}
+      />
+    </div>
+  )
+}
+
 function TitleSkeleton({
   preview,
   shortlisted = false,
@@ -726,7 +761,9 @@ function Details({
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       {/* Sticky Header */}
-      <div className="shrink-0 border-b border-white/10 bg-[#11141b] p-3.5 pb-3 sm:p-5 sm:pb-4">
+      <div className="relative shrink-0 overflow-hidden border-b border-white/10 bg-[#11141b] p-3.5 pb-3 sm:p-5 sm:pb-4">
+        <HeaderBackdrop path={film.backdrop_path} />
+        <div className="relative z-10">
         {onBack && (
           <Button
             variant="ghost"
@@ -906,14 +943,15 @@ function Details({
               </button>
             </div>
 
-            {/* Row 2: Streaming Dock (pure icons only, no "STREAM ON:" text) */}
-            <StreamingDock
-              film={film}
-              onNavigateToWhereToWatch={() => selectTab('watch')}
-            />
-
-            {/* Row 3: Rating Controls anchored right below Stream section */}
-            <RatingHeaderDock tmdbId={tmdbId} />
+            {/* Row 2: Streaming Dock + Rating Controls (merged on lg+ to fill wide header cleanly) */}
+            <div className="flex flex-col items-end gap-2.5 lg:flex-row lg:items-center lg:gap-2.5 lg:pt-0.5">
+              <StreamingDock
+                film={film}
+                onNavigateToWhereToWatch={() => selectTab('watch')}
+              />
+              <span aria-hidden="true" className="hidden h-5 w-px bg-white/15 lg:block" />
+              <RatingHeaderDock tmdbId={tmdbId} />
+            </div>
           </div>
         </div>
 
@@ -954,6 +992,7 @@ function Details({
             onNavigateToWhereToWatch={() => selectTab('watch')}
           />
           <RatingHeaderDock tmdbId={tmdbId} />
+        </div>
         </div>
       </div>
 
