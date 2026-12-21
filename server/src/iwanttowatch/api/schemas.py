@@ -152,3 +152,16 @@ def audience_reception_out(raw: dict[str, Any] | None) -> AudienceReception | No
     if normalized is None:
         return None
     return AudienceReception.model_validate(normalized)
+
+
+class TmdbReview(BaseModel):
+    id: str
+    author: str
+    rating: float | None = None
+    content: str
+    created_at: str | None = None
+    url: str | None = None
+
+
+class TmdbReviewsOut(BaseModel):
+    reviews: list[TmdbReview] = Field(default_factory=list)

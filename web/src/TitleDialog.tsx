@@ -2262,8 +2262,149 @@ function WhatPeopleSayTab({
   onAnalyze: () => void
 }) {
   const reception: AudienceReception | null | undefined = film.audience_reception
+  const showTmdbFallback = !reception && !llmConfigured
+  const [expandedReviews, setExpandedReviews] = useState<Set<string>>(() => new Set())
+  const reviewsQuery = useQuery({
+    queryKey: ['title-reviews', film.tmdb_id],
+    enabled: showTmdbFallback,
+    staleTime: 30 * 60_000,
+    queryFn: async () => {
+      const { data, error } = await api.GET('/api/v1/titles/{tmdb_id}/reviews', {
+        params: { path: { tmdb_id: film.tmdb_id } },
+      })
+      if (error) throw new Error(errorMessage(error))
+      return data?.reviews ?? []
+    },
+  })
 
   if (!reception) {
+    if (showTmdbFallback) {
+      if (reviewsQuery.isPending) {
+        return (
+          <div className="space-y-4">
+            <div className="rounded-xl border border-white/10 bg-white/[0.02] p-5">
+              <div className="flex items-center gap-3">
+                <span className="size-5 shrink-0 animate-spin rounded-full border-2 border-accent border-t-transparent" />
+                <div>
+                  <h3 className="text-sm font-semibold text-white">Loading TMDb reviews…</h3>
+                  <p className="text-xs text-white/55">
+                    Fetching audience reviews directly from TMDb.
+                  </p>
+                </div>
+              </div>
+              <div className="mt-4 space-y-2.5">
+                <div className="h-20 animate-pulse rounded-lg bg-white/[0.04]" />
+                <div className="h-20 animate-pulse rounded-lg bg-white/[0.04]" />
+              </div>
+            </div>
+          </div>
+        )
+      }
+      if (reviewsQuery.error) {
+        return <ErrorText>{reviewsQuery.error.message}</ErrorText>
+      }
+      const reviews = reviewsQuery.data ?? []
+      if (reviews.length === 0) {
+        return (
+          <div className="rounded-xl border border-white/10 bg-white/[0.02] p-5">
+            <h3 className="text-sm font-semibold text-white">What People Say</h3>
+            <p className="mt-1.5 text-sm leading-relaxed text-white/60">
+              No TMDb audience reviews are available for this film yet.
+            </p>
+            <p className="mt-3 text-xs text-white/45">
+              Turn on What people say in Settings → AI to generate a spoiler-free AI summary instead.
+            </p>
+          </div>
+        )
+      }
+      const toggleReview = (id: string) =>
+        setExpandedReviews((prev) => {
+          const next = new Set(prev)
+          if (next.has(id)) next.delete(id)
+          else next.add(id)
+          return next
+        })
+      return (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-xs font-semibold text-white/80">
+              TMDb reviews ({reviews.length})
+            </span>
+            <span className="ml-auto text-[11px] text-white/45">AI summary off</span>
+          </div>
+          {reviews.map((rev) => {
+            const expanded = expandedReviews.has(rev.id)
+            const isLong = rev.content.length > 360
+            const shownText =
+              isLong && !expanded ? `${rev.content.slice(0, 360).trimEnd()}…` : rev.content
+            const ratingBadgeClass =
+              rev.rating != null
+                ? rev.rating >= 7
+                  ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                  : rev.rating >= 5
+                    ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                    : 'border-rose-500/40 bg-rose-500/15 text-rose-300'
+                : ''
+            const dateLabel = rev.created_at
+              ? new Date(rev.created_at).toLocaleDateString(undefined, {
+                  year: 'numeric',
+                  month: 'short',
+                  day: 'numeric',
+                })
+              : null
+            return (
+              <article
+                key={rev.id}
+                className="rounded-xl border border-white/10 bg-white/[0.03] p-4"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-semibold text-white">{rev.author}</span>
+                  {dateLabel && <span className="text-xs text-white/45">{dateLabel}</span>}
+                  {rev.rating != null && (
+                    <span
+                      className={`ml-auto rounded-full border px-2 py-0.5 text-[11px] font-bold tabular-nums ${ratingBadgeClass}`}
+                    >
+                      {Number.isInteger(rev.rating) ? rev.rating : rev.rating.toFixed(1)}/10
+                    </span>
+                  )}
+                </div>
+                <p className="mt-2.5 whitespace-pre-line text-sm leading-relaxed text-white/80">
+                  {shownText}
+                </p>
+                {(isLong || rev.url) && (
+                  <div className="mt-2.5 flex flex-wrap items-center gap-3 text-xs">
+                    {isLong && (
+                      <button
+                        type="button"
+                        onClick={() => toggleReview(rev.id)}
+                        className="font-medium text-accent-strong hover:underline"
+                      >
+                        {expanded ? 'Show less' : 'Read more'}
+                      </button>
+                    )}
+                    {rev.url && (
+                      <a
+                        href={rev.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-white/50 hover:text-white/80 hover:underline"
+                      >
+                        Read on TMDb ↗
+                      </a>
+                    )}
+                  </div>
+                )}
+              </article>
+            )
+          })}
+          <p className="text-[11px] text-white/40">
+            Showing audience reviews directly from TMDb because AI summarization for What people say
+            is turned off.
+          </p>
+        </div>
+      )
+    }
+
     return (
       <div className="space-y-4">
         <div className="rounded-xl border border-white/10 bg-white/[0.02] p-5">

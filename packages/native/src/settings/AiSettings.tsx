@@ -25,7 +25,8 @@ const AI_FEATURES: { id: ToggleablePurpose; label: string; description: string }
   {
     id: 'reception',
     label: 'What people say',
-    description: 'Spoiler-free audience reception summary in movie popups.',
+    description:
+      'Spoiler-free AI audience reception summary in movie popups (falls back to TMDb reviews when off).',
   },
   {
     id: 'themes',

@@ -18,6 +18,8 @@ from iwanttowatch.api.schemas import (
     ClashHypothesis,
     FamilyWatchability,
     ImdbScore,
+    TmdbReview,
+    TmdbReviewsOut,
     audience_reception_out,
     clash_hypotheses_out,
     family_watchability_out,
@@ -81,7 +83,7 @@ from iwanttowatch.models import (
     get_setting,
 )
 from iwanttowatch.moods import moods_for
-from iwanttowatch.reception import generate_audience_reception
+from iwanttowatch.reception import fetch_tmdb_reviews_detail, generate_audience_reception
 from iwanttowatch.remakes import ai_related_ids, related_ids
 from iwanttowatch.taste import (
     REACTION_FALLBACK,
@@ -1059,6 +1061,13 @@ def analyze_title_watchability(
     except LlmError as error:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(error)) from error
     return _title_detail(session, user, tmdb, title)
+
+
+@router.get("/titles/{tmdb_id}/reviews")
+def read_title_reviews(tmdb_id: int, _user: CurrentUser, tmdb: Tmdb) -> TmdbReviewsOut:
+    """Return cached TMDb audience reviews for this film without calling an LLM."""
+    raw = fetch_tmdb_reviews_detail(tmdb, tmdb_id)
+    return TmdbReviewsOut(reviews=[TmdbReview.model_validate(item) for item in raw])
 
 
 @router.post("/titles/{tmdb_id}/reception")

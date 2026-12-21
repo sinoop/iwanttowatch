@@ -272,3 +272,49 @@ def test_audience_reception_web_grounding_with_gemini_and_searxng(
     assert captured_prompts
     assert "[imdb.com]" in captured_prompts[0]
     assert "Viewers praise Fahadh Faasil" in captured_prompts[0]
+
+
+def test_tmdb_reviews_fallback_endpoint(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """GET /titles/{tmdb_id}/reviews returns TMDb audience reviews without any LLM."""
+    client.put("/api/v1/settings/tmdb", json={"api_key": KEY})
+    monkeypatch.setitem(
+        test_imports.REVIEWS,
+        201,
+        [
+            {
+                "id": "rev-1",
+                "author": "Asha",
+                "author_details": {"name": "Asha M", "rating": 9.0},
+                "content": "Warm ensemble performances and unforgettable music.",
+                "created_at": "2024-01-15T10:00:00.000Z",
+                "url": "https://www.themoviedb.org/review/rev-1",
+            },
+            {
+                "id": "rev-2",
+                "author": "Dev",
+                "author_details": {"rating": None},
+                "content": "Takes a little time to settle in, but deeply rewarding.",
+            },
+        ],
+    )
+
+    resp = client.get("/api/v1/titles/201/reviews")
+    assert resp.status_code == 200
+    reviews = resp.json()["reviews"]
+    assert len(reviews) == 2
+    assert reviews[0] == {
+        "id": "rev-1",
+        "author": "Asha M",
+        "rating": 9.0,
+        "content": "Warm ensemble performances and unforgettable music.",
+        "created_at": "2024-01-15T10:00:00.000Z",
+        "url": "https://www.themoviedb.org/review/rev-1",
+    }
+    assert reviews[1]["author"] == "Dev"
+    assert reviews[1]["rating"] is None
+
+    empty = client.get("/api/v1/titles/202/reviews")
+    assert empty.status_code == 200
+    assert empty.json() == {"reviews": []}

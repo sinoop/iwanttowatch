@@ -1223,6 +1223,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/titles/{tmdb_id}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Title Reviews
+         * @description Return cached TMDb audience reviews for this film without calling an LLM.
+         */
+        get: operations["read_title_reviews_api_v1_titles__tmdb_id__reviews_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/titles/{tmdb_id}/reception": {
         parameters: {
             query?: never;
@@ -5033,6 +5053,26 @@ export interface components {
             /** Api Key */
             api_key: string;
         };
+        /** TmdbReview */
+        TmdbReview: {
+            /** Id */
+            id: string;
+            /** Author */
+            author: string;
+            /** Rating */
+            rating?: number | null;
+            /** Content */
+            content: string;
+            /** Created At */
+            created_at?: string | null;
+            /** Url */
+            url?: string | null;
+        };
+        /** TmdbReviewsOut */
+        TmdbReviewsOut: {
+            /** Reviews */
+            reviews?: components["schemas"]["TmdbReview"][];
+        };
         /** TogetherOptions */
         TogetherOptions: {
             /** Household */
@@ -7322,6 +7362,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TitleDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_title_reviews_api_v1_titles__tmdb_id__reviews_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tmdb_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TmdbReviewsOut"];
                 };
             };
             /** @description Validation Error */

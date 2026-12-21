@@ -2253,9 +2253,145 @@ function WhatPeopleSayTab({
   wide: boolean
   onAnalyze: () => void
 }) {
+  const { openUrl } = usePlatform()
   const reception: AudienceReception | null | undefined = film.audience_reception
+  const showTmdbFallback = !reception && !llmConfigured
+  const [expandedReviews, setExpandedReviews] = useState<Set<string>>(() => new Set())
+  const reviewsQuery = useQuery({
+    queryKey: ['title-reviews', film.tmdb_id],
+    enabled: showTmdbFallback,
+    staleTime: 30 * 60_000,
+    queryFn: async () => {
+      const { data, error } = await api.GET('/api/v1/titles/{tmdb_id}/reviews', {
+        params: { path: { tmdb_id: film.tmdb_id } },
+      })
+      if (error) throw new Error(errorMessage(error))
+      return data?.reviews ?? []
+    },
+  })
 
   if (!reception) {
+    if (showTmdbFallback) {
+      if (reviewsQuery.isPending) {
+        return (
+          <View style={tw`gap-4`}>
+            <View style={tw`rounded-xl border border-white/10 bg-white/2 p-5`}>
+              <View style={tw`flex-row items-center gap-3`}>
+                <MiniSpinner size={20} color={colors.accent} />
+                <View style={tw`flex-1`}>
+                  <T accessibilityRole="header" style={tw`text-sm font-semibold text-white`}>
+                    Loading TMDb reviews…
+                  </T>
+                  <T style={tw`text-xs text-white/55`}>
+                    Fetching audience reviews directly from TMDb.
+                  </T>
+                </View>
+              </View>
+              <View style={tw`mt-4 gap-2.5`}>
+                <Pulse style={tw`h-20 rounded-lg bg-white/4`} />
+                <Pulse style={tw`h-20 rounded-lg bg-white/4`} />
+              </View>
+            </View>
+          </View>
+        )
+      }
+      if (reviewsQuery.error) {
+        return <ErrorText>{reviewsQuery.error.message}</ErrorText>
+      }
+      const reviews = reviewsQuery.data ?? []
+      if (reviews.length === 0) {
+        return (
+          <View style={tw`rounded-xl border border-white/10 bg-white/2 p-5`}>
+            <T accessibilityRole="header" style={tw`text-sm font-semibold text-white`}>
+              What People Say
+            </T>
+            <T style={tw`mt-1.5 text-sm leading-relaxed text-white/60`}>
+              No TMDb audience reviews are available for this film yet.
+            </T>
+            <T style={tw`mt-3 text-xs text-white/45`}>
+              Turn on What people say in Settings → AI to generate a spoiler-free AI summary instead.
+            </T>
+          </View>
+        )
+      }
+      const toggleReview = (id: string) =>
+        setExpandedReviews((prev) => {
+          const next = new Set(prev)
+          if (next.has(id)) next.delete(id)
+          else next.add(id)
+          return next
+        })
+      return (
+        <View style={tw`gap-3`}>
+          <View style={tw`flex-row flex-wrap items-center gap-2`}>
+            <View style={tw`rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5`}>
+              <T style={tw`text-xs font-semibold leading-4 text-white/80`}>
+                TMDb reviews ({reviews.length})
+              </T>
+            </View>
+            <T style={tw`ml-auto text-[11px] text-white/45`}>AI summary off</T>
+          </View>
+          {reviews.map((rev) => {
+            const expanded = expandedReviews.has(rev.id)
+            const isLong = rev.content.length > 360
+            const shownText =
+              isLong && !expanded ? `${rev.content.slice(0, 360).trimEnd()}…` : rev.content
+            const ratingBadge =
+              rev.rating != null
+                ? rev.rating >= 7
+                  ? { box: tw`border border-emerald-500/40 bg-emerald-500/15`, text: tw`text-emerald-300` }
+                  : rev.rating >= 5
+                    ? { box: tw`border border-amber-500/40 bg-amber-500/15`, text: tw`text-amber-300` }
+                    : { box: tw`border border-rose-500/40 bg-rose-500/15`, text: tw`text-rose-300` }
+                : null
+            const dateLabel = rev.created_at
+              ? new Date(rev.created_at).toLocaleDateString(undefined, {
+                  year: 'numeric',
+                  month: 'short',
+                  day: 'numeric',
+                })
+              : null
+            return (
+              <View key={rev.id} style={tw`rounded-xl border border-white/10 bg-white/3 p-4`}>
+                <View style={tw`flex-row flex-wrap items-center gap-2`}>
+                  <T style={tw`text-sm font-semibold text-white`}>{rev.author}</T>
+                  {dateLabel && <T style={tw`text-xs text-white/45`}>{dateLabel}</T>}
+                  {rev.rating != null && ratingBadge && (
+                    <View style={[tw`ml-auto rounded-full px-2 py-0.5`, ratingBadge.box]}>
+                      <T style={[tw`text-[11px] font-bold leading-4 tabular-nums`, ratingBadge.text]}>
+                        {Number.isInteger(rev.rating) ? rev.rating : rev.rating.toFixed(1)}/10
+                      </T>
+                    </View>
+                  )}
+                </View>
+                <T style={tw`mt-2.5 text-sm leading-relaxed text-white/80`}>{shownText}</T>
+                {(isLong || Boolean(rev.url)) && (
+                  <View style={tw`mt-2.5 flex-row flex-wrap items-center gap-3`}>
+                    {isLong && (
+                      <Tap onPress={() => toggleReview(rev.id)}>
+                        <T style={tw`text-xs font-medium text-accent-strong`}>
+                          {expanded ? 'Show less' : 'Read more'}
+                        </T>
+                      </Tap>
+                    )}
+                    {rev.url && (
+                      <Tap onPress={() => openUrl(rev.url!)}>
+                        <T style={tw`text-xs text-white/50`}>Read on TMDb ↗</T>
+                      </Tap>
+                    )}
+                  </View>
+                )}
+              </View>
+            )
+          })}
+          <T style={tw`text-[11px] leading-4 text-white/40`}>
+            Showing audience reviews directly from TMDb because AI summarization for What people say
+            is turned off.
+          </T>
+        </View>
+      )
+    }
+
     return (
       <View style={tw`gap-4`}>
         <View style={tw`rounded-xl border border-white/10 bg-white/2 p-5`}>

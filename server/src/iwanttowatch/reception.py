@@ -144,6 +144,58 @@ def fetch_tmdb_reviews(tmdb: TmdbClient | None, tmdb_id: int) -> list[dict[str, 
     return out
 
 
+MAX_DISPLAY_REVIEW_CHARS = 2000
+
+
+def fetch_tmdb_reviews_detail(tmdb: TmdbClient | None, tmdb_id: int) -> list[dict[str, Any]]:
+    """Fetch up to MAX_TMDB_REVIEWS TMDb reviews with author metadata for direct UI display."""
+    if tmdb is None:
+        return []
+    try:
+        data = tmdb.get(
+            f"/movie/{tmdb_id}/reviews",
+            params={"language": "en-US", "page": 1},
+            cache_for=REVIEWS_CACHE_TTL,
+        )
+    except TmdbError as err:
+        log.debug("Could not fetch TMDb reviews for %s: %s", tmdb_id, err)
+        return []
+    results = data.get("results")
+    if not isinstance(results, list):
+        return []
+    out: list[dict[str, Any]] = []
+    for idx, item in enumerate(results):
+        if not isinstance(item, dict):
+            continue
+        raw_content = str(item.get("content") or "").replace("\r\n", "\n").strip()
+        content = re.sub(r"\n{3,}", "\n\n", raw_content)[:MAX_DISPLAY_REVIEW_CHARS].strip()
+        if not content:
+            continue
+        author_details = item.get("author_details")
+        rating = author_details.get("rating") if isinstance(author_details, dict) else None
+        author = ""
+        if isinstance(author_details, dict):
+            author = str(author_details.get("name") or author_details.get("username") or "").strip()
+        if not author:
+            author = str(item.get("author") or "").strip() or "TMDb user"
+        review_id = str(item.get("id") or f"tmdb-{idx}")
+        created_at = str(item.get("created_at") or "").strip() or None
+        url = str(item.get("url") or "").strip() or None
+        out.append(
+            {
+                "id": review_id,
+                "author": author,
+                "rating": float(rating) if isinstance(rating, (int, float)) else None,
+                "content": content,
+                "created_at": created_at,
+                "url": url,
+            }
+        )
+        if len(out) >= MAX_TMDB_REVIEWS:
+            break
+    return out
+
+
 def fetch_web_reception_snippets(session: Session, title: Title) -> list[dict[str, str]]:
     """Search for IMDb user reviews and audience reception via configured web search."""
     year = f" {title.year}" if title.year else ""
