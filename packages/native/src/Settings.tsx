@@ -52,7 +52,7 @@ export default function Settings({ me }: { me: Me }) {
   const pageDescription = activeSub ? activeSub.description : sectionMeta.description
 
   return (
-    <SettingsLayout me={me} parentTitle={pageParent} title={pageTitle} description={pageDescription}>
+    <SettingsLayout parentTitle={pageParent} title={pageTitle} description={pageDescription}>
       {sectionMeta.id === 'profile' && <ProfileSettings me={me} subsection={activeSub?.id} />}
       {sectionMeta.id === 'imports' && <ImportExportSettings subsection={activeSub?.id} />}
       {sectionMeta.id === 'streaming' && (

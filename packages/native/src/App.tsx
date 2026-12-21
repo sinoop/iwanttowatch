@@ -110,7 +110,7 @@ function Routes({ me }: { me: Me }) {
   const { path } = useNav()
   let page = <Discover me={me} />
   if (path === '/together') page = <Together me={me} />
-  else if (path === '/taste') page = <Taste me={me} />
+  else if (path === '/taste' || path === '/taste/grain' || path === '/taste/people') page = <Taste me={me} />
   else if (!me.is_child && matchPath('/taste/imports/:jobId', path)) page = <Review />
   else if (!me.is_child && path.startsWith('/settings')) page = <Settings me={me} />
   return <Shell me={me}>{page}</Shell>

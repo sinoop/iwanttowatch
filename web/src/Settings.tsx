@@ -69,7 +69,6 @@ export default function Settings({ me }: { me: Me }) {
 
   return (
     <SettingsLayout
-      me={me}
       parentTitle={pageParent}
       title={pageTitle}
       description={pageDescription}

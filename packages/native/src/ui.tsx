@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { createContext, useContext, useState, type ReactNode } from 'react'
 import {
   ActivityIndicator,
   Image,
@@ -533,6 +533,9 @@ export function Details({
  * Columns of equal width with gaps, for the web app's CSS grids. cols takes the web's
  * breakpoints: { base: 2, sm: 3, lg: 4 } for grid-cols-2 sm:grid-cols-3 lg:grid-cols-4.
  */
+/** Width the app sidebar takes beside the page, so grids count columns from the space the page has. */
+export const SidebarWidth = createContext(0)
+
 export function Grid({
   cols,
   gap = 16,
@@ -547,7 +550,7 @@ export function Grid({
   style?: StyleProp<ViewStyle>
 }) {
   const [width, setWidth] = useState(0)
-  const window = useWindowDimensions().width
+  const window = useWindowDimensions().width - useContext(SidebarWidth)
   // A 1080p TV is 960 points wide, just under the web's lg breakpoint, so TVs get the
   // desktop column count like the website on a laptop.
   const lg = usePlatform().isTv ? 960 : 1024

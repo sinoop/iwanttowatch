@@ -51,6 +51,8 @@ function Main() {
           <Route index element={<Discover me={me.data} />} />
           <Route path="together" element={<Together me={me.data} />} />
           <Route path="taste" element={<Taste me={me.data} />} />
+          <Route path="taste/grain" element={<Taste me={me.data} />} />
+          <Route path="taste/people" element={<Taste me={me.data} />} />
           {!me.data.is_child && (
             <>
               <Route path="taste/imports/:jobId" element={<Review />} />

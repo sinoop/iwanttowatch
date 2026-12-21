@@ -1,7 +1,7 @@
 import type { DivergentTitle, Me, RatedTitle, Reaction, TitleAvailability } from '@iwanttowatch/api-client'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { api, NEGATIVE_TAG_IDS, ratingToReaction, REACTIONS, TAG_LABELS, useAvailability, useImports, usePeopleTaste, useServerSettings } from './api'
 import { ClashPlayground } from './ClashPlayground'
 import { ReactionBadge, ReactionIcon } from './RateDialog'
@@ -12,12 +12,14 @@ import { FilmSearch } from './Search'
 import { WatchBadges } from './Streaming'
 import TitleDialog, { DeclutterMarkButton, MatchBadge } from './TitleDialog'
 import { TrashIcon } from './settings/SettingsLayout'
-import { segmentedBadgeClass, segmentedTabClass } from './tabs'
-import { Button, ErrorText, Poster, SegmentedCapsule } from './ui'
+import { segmentedBadgeClass } from './tabs'
+import { TASTE_VIEWS } from './tasteViews'
+import { Button, ErrorText, Poster } from './ui'
 import { YearFilter } from './YearFilter'
 
 const languageName = new Intl.DisplayNames(['en'], { type: 'language' })
 const PAGE = 48
+
 
 export default function Taste({ me }: { me: Me }) {
   const [detailId, setDetailId] = useState<number | null>(null)
@@ -72,7 +74,9 @@ function Ratings({
 }: {
   onSelectFilm: (tmdbId: number) => void
 }) {
-  const [tab, setTab] = useState<'all' | 'divergent' | 'people'>('all')
+  const location = useLocation()
+  const view = TASTE_VIEWS.find((v) => v.to === location.pathname) ?? TASTE_VIEWS[0]
+  const tab = view.id
   const [personDetailId, setPersonDetailId] = useState<number | null>(null)
   const [reviewOutliersOpen, setReviewOutliersOpen] = useState(false)
   const peopleTaste = usePeopleTaste()
@@ -218,49 +222,19 @@ function Ratings({
   return (
     <section>
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="max-w-full overflow-x-auto pb-1">
-          <SegmentedCapsule role="tablist" aria-label="Taste views">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === 'all'}
-              onClick={() => setTab('all')}
-              className={segmentedTabClass({ active: tab === 'all' })}
-            >
-              <span>Your ratings</span>
-              <span className={segmentedBadgeClass({ active: tab === 'all' })}>
-                {first.total_unfiltered || first.total}
+        <div className="min-w-0">
+          <h1 className="flex items-center gap-2.5 text-2xl font-semibold tracking-tight text-white">
+            <span>{view.label}</span>
+            {tab === 'all' && (
+              <span className={segmentedBadgeClass({ active: false })}>{first.total_unfiltered || first.total}</span>
+            )}
+            {tab === 'divergent' && <span className={segmentedBadgeClass({ active: false, variant: 'accent' })}>Hot takes</span>}
+            {tab === 'people' && (peopleTaste.data?.favorites?.length ?? 0) > 0 && (
+              <span className={segmentedBadgeClass({ active: false, variant: 'danger' })}>
+                {peopleTaste.data?.favorites?.length} fav
               </span>
-            </button>
-
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === 'divergent'}
-              onClick={() => setTab('divergent')}
-              className={segmentedTabClass({ active: tab === 'divergent' })}
-            >
-              <span>Against the grain</span>
-              <span className={segmentedBadgeClass({ active: tab === 'divergent', variant: 'accent' })}>
-                Hot takes
-              </span>
-            </button>
-
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === 'people'}
-              onClick={() => setTab('people')}
-              className={segmentedTabClass({ active: tab === 'people' })}
-            >
-              <span>Directors & Cast</span>
-              {(peopleTaste.data?.favorites?.length ?? 0) > 0 && (
-                <span className={segmentedBadgeClass({ active: tab === 'people', variant: 'danger' })}>
-                  {peopleTaste.data?.favorites?.length} fav
-                </span>
-              )}
-            </button>
-          </SegmentedCapsule>
+            )}
+          </h1>
         </div>
 
         <div className="flex items-center gap-2">

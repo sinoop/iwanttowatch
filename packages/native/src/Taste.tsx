@@ -15,7 +15,7 @@ import {
 } from './api'
 import { ClashPlayground } from './ClashPlayground'
 import { languageName } from './intl'
-import { Link } from './nav'
+import { Link, useNav } from './nav'
 import OutlierReviewDialog from './OutlierReviewDialog'
 import PersonDialog, { HeartIcon } from './PersonDialog'
 import { ReactionBadge, ReactionIcon } from './RateDialog'
@@ -23,6 +23,7 @@ import { FilmSearch } from './Search'
 import { TrashIcon } from './settings/SettingsLayout'
 import { WatchBadges } from './Streaming'
 import { TagIcon } from './TagIcon'
+import { TASTE_VIEWS } from './tasteViews'
 import TitleDialog, { DeclutterMarkButton, MatchBadge } from './TitleDialog'
 import { tw } from './tw'
 import {
@@ -32,8 +33,6 @@ import {
   Input,
   Poster,
   SegmentedBadge,
-  SegmentedCapsule,
-  SegmentedTab,
   Select,
   Spinner,
   T,
@@ -139,7 +138,9 @@ function FilterPill({
 }
 
 function Ratings({ onSelectFilm }: { onSelectFilm: (tmdbId: number) => void }) {
-  const [tab, setTab] = useState<'all' | 'divergent' | 'people'>('all')
+  const { path } = useNav()
+  const view = TASTE_VIEWS.find((v) => v.to === path) ?? TASTE_VIEWS[0]
+  const tab = view.id
   const [personDetailId, setPersonDetailId] = useState<number | null>(null)
   const [reviewOutliersOpen, setReviewOutliersOpen] = useState(false)
   const peopleTaste = usePeopleTaste()
@@ -293,34 +294,22 @@ function Ratings({ onSelectFilm }: { onSelectFilm: (tmdbId: number) => void }) {
   return (
     <View>
       <View style={tw`flex-row flex-wrap items-center justify-between gap-4`}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={tw`max-w-full`} contentContainerStyle={tw`pb-1`}>
-          <SegmentedCapsule>
-            <SegmentedTab active={tab === 'all'} onPress={() => setTab('all')}>
-              <T style={[tw`text-sm font-semibold`, tab === 'all' ? tw`text-white` : tw`text-white/60`]}>Your ratings</T>
-              <SegmentedBadge active={tab === 'all'}>{first.total_unfiltered || first.total}</SegmentedBadge>
-            </SegmentedTab>
-
-            <SegmentedTab active={tab === 'divergent'} onPress={() => setTab('divergent')}>
-              <T style={[tw`text-sm font-semibold`, tab === 'divergent' ? tw`text-white` : tw`text-white/60`]}>
-                Against the grain
-              </T>
-              <SegmentedBadge active={tab === 'divergent'} variant="accent">
-                Hot takes
-              </SegmentedBadge>
-            </SegmentedTab>
-
-            <SegmentedTab active={tab === 'people'} onPress={() => setTab('people')}>
-              <T style={[tw`text-sm font-semibold`, tab === 'people' ? tw`text-white` : tw`text-white/60`]}>
-                Directors & Cast
-              </T>
-              {(peopleTaste.data?.favorites?.length ?? 0) > 0 && (
-                <SegmentedBadge active={tab === 'people'} variant="danger">
-                  {peopleTaste.data?.favorites?.length} fav
-                </SegmentedBadge>
-              )}
-            </SegmentedTab>
-          </SegmentedCapsule>
-        </ScrollView>
+        <View style={tw`min-w-0 shrink flex-row flex-wrap items-center gap-2.5`}>
+          <T accessibilityRole="header" style={tw`text-2xl font-semibold tracking-tight text-white`}>
+            {view.label}
+          </T>
+          {tab === 'all' && <SegmentedBadge active={false}>{first.total_unfiltered || first.total}</SegmentedBadge>}
+          {tab === 'divergent' && (
+            <SegmentedBadge active={false} variant="accent">
+              Hot takes
+            </SegmentedBadge>
+          )}
+          {tab === 'people' && (peopleTaste.data?.favorites?.length ?? 0) > 0 && (
+            <SegmentedBadge active={false} variant="danger">
+              {peopleTaste.data?.favorites?.length} fav
+            </SegmentedBadge>
+          )}
+        </View>
 
         <View style={tw`flex-row items-center gap-2`}>
           <Tap
