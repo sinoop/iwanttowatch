@@ -13,11 +13,13 @@ import {
 import { ReactionBadge, ReactionIcon } from './RateDialog'
 import { JellyfinLogo, ProviderLogo } from './Streaming'
 import { ImdbBadge, MatchBadge } from './TitleDialog'
-import { segmentedBadgeClass, segmentedTabClass } from './tabs'
-import { Button, ErrorText, Poster, SegmentedCapsule } from './ui'
+import { Button, ErrorText, Poster } from './ui'
 
 type PersonCredit = components['schemas']['PersonCredit']
 type PersonDetail = components['schemas']['PersonDetail']
+
+const isFilmAvailable = (f: PersonCredit) =>
+  Boolean(f.in_library || (f.streaming_offers?.length ?? f.streaming_services?.length ?? 0) > 0)
 
 export function HeartIcon({ filled, className = 'size-4' }: { filled: boolean; className?: string }) {
   return (
@@ -68,95 +70,115 @@ function FilmCreditTile({
       : `as ${film.character}`
     : film.job || ''
 
+  const isAvailable = isFilmAvailable(film)
   const hasWatchBadges = Boolean(film.in_library || (film.streaming_offers?.length ?? 0) > 0)
+
+  const posterCard = (
+    <div
+      className={`relative overflow-hidden rounded-xl transition-all duration-200 ${
+        isPopular
+          ? 'bg-[#11141b]'
+          : 'border border-white/10 bg-white/[0.03] shadow-lg group-hover:-translate-y-0.5 group-hover:border-accent/60 group-hover:shadow-[0_10px_28px_rgba(0,0,0,0.6)]'
+      }`}
+    >
+      <button
+        type="button"
+        onMouseEnter={() => onPrefetchSchedule(film.tmdb_id)}
+        onMouseLeave={onPrefetchCancel}
+        onFocus={() => onPrefetchImmediate(film.tmdb_id)}
+        onClick={() => onSelect(film)}
+        className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+        aria-label={`${film.title}${film.year ? ` (${film.year})` : ''}`}
+      >
+        <Poster
+          path={film.poster_path ?? null}
+          title={film.title}
+          className="w-full rounded-none"
+        />
+
+        {/* Top-left Match + IMDb/TMDb overlay */}
+        <div className="pointer-events-none absolute top-2 left-2 flex flex-wrap items-center gap-1">
+          {film.match !== null && film.match !== undefined ? (
+            <MatchBadge match={film.match} className="shadow-lg shadow-black/60" />
+          ) : scoringMatch ? (
+            <span
+              title="Calculating match…"
+              aria-label="Calculating match"
+              className="inline-grid size-8 shrink-0 animate-pulse place-items-center rounded-full bg-black/75 ring-1 ring-white/15 backdrop-blur-sm"
+            >
+              <span className="size-3 animate-spin rounded-full border-2 border-amber-300/80 border-t-transparent" />
+            </span>
+          ) : null}
+          {film.imdb_rating !== null && film.imdb_rating !== undefined ? (
+            <ImdbBadge
+              imdb={{ id: '', rating: film.imdb_rating, votes: film.imdb_votes ?? 0 }}
+              className="shadow-lg shadow-black/60"
+            />
+          ) : film.vote_average ? (
+            <span className="rounded-full border border-white/10 bg-black/75 px-1.5 py-0.5 text-[10px] font-semibold text-white/80 tabular-nums shadow-md backdrop-blur-sm">
+              TMDb {film.vote_average.toFixed(1)}
+            </span>
+          ) : null}
+        </div>
+
+        {/* Bottom-left Available to watch badge (fades out on hover when quick-rate dock appears) */}
+        {isAvailable && (
+          <span
+            title="Available to watch"
+            aria-label="Available to watch"
+            className="pointer-events-none absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full border border-emerald-400/40 bg-black/75 px-2 py-0.5 text-[10px] font-semibold text-emerald-300 shadow-md backdrop-blur-md transition-opacity duration-150 group-hover:opacity-0 group-focus-within:opacity-0"
+          >
+            <span className="text-[8px]" aria-hidden="true">
+              ▶
+            </span>
+            <span>Watch</span>
+          </span>
+        )}
+      </button>
+
+      {/* Bottom quick-rate hover dock */}
+      <div
+        className="absolute inset-x-2 bottom-2 z-10 flex items-center justify-center gap-0.5 rounded-full border border-white/15 bg-black/75 p-0.5 opacity-0 shadow-xl shadow-black/60 backdrop-blur-md transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100"
+        role="group"
+        aria-label={`Quick rate ${film.title}`}
+        onClick={(e) => e.stopPropagation()}
+      >
+        {(
+          [
+            { id: 'watched', label: 'Watched', active: Boolean(film.watched && !reaction), activeCls: 'bg-white/20 text-white' },
+            { id: 'disliked', label: 'Didn’t like', active: reaction === 'disliked', activeCls: 'bg-rose-500/30 text-rose-300' },
+            { id: 'liked', label: 'Liked', active: reaction === 'liked', activeCls: 'bg-emerald-500/30 text-emerald-300' },
+            { id: 'loved', label: 'Loved', active: reaction === 'loved', activeCls: 'bg-rose-500/30 text-rose-300' },
+          ] as const
+        ).map((btn) => (
+          <button
+            key={btn.id}
+            type="button"
+            disabled={ratingBusy}
+            title={btn.label}
+            aria-label={btn.label}
+            aria-pressed={btn.active}
+            onClick={() => onQuickRate(film, btn.id)}
+            className={`rounded-full p-1.5 transition-colors disabled:opacity-50 ${
+              btn.active ? btn.activeCls : 'text-white/75 hover:bg-white/15 hover:text-white'
+            }`}
+          >
+            <ReactionIcon reaction={btn.id} className="size-3.5" />
+          </button>
+        ))}
+      </div>
+    </div>
+  )
 
   return (
     <div className="group flex flex-col text-left">
-      <div className="relative overflow-hidden rounded-xl border border-white/10 bg-white/[0.03] shadow-lg transition-all duration-200 group-hover:-translate-y-0.5 group-hover:border-accent/60 group-hover:shadow-[0_10px_28px_rgba(0,0,0,0.6)]">
-        <button
-          type="button"
-          onMouseEnter={() => onPrefetchSchedule(film.tmdb_id)}
-          onMouseLeave={onPrefetchCancel}
-          onFocus={() => onPrefetchImmediate(film.tmdb_id)}
-          onClick={() => onSelect(film)}
-          className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
-          aria-label={`${film.title}${film.year ? ` (${film.year})` : ''}`}
-        >
-          <Poster
-            path={film.poster_path ?? null}
-            title={film.title}
-            className="w-full rounded-none"
-          />
-
-          {/* Top-left Match + IMDb/TMDb overlay */}
-          <div className="pointer-events-none absolute top-2 left-2 flex flex-wrap items-center gap-1">
-            {film.match !== null && film.match !== undefined ? (
-              <MatchBadge match={film.match} className="shadow-lg shadow-black/60" />
-            ) : scoringMatch ? (
-              <span
-                title="Calculating match…"
-                aria-label="Calculating match"
-                className="inline-grid size-8 shrink-0 animate-pulse place-items-center rounded-full bg-black/75 ring-1 ring-white/15 backdrop-blur-sm"
-              >
-                <span className="size-3 animate-spin rounded-full border-2 border-amber-300/80 border-t-transparent" />
-              </span>
-            ) : null}
-            {film.imdb_rating !== null && film.imdb_rating !== undefined ? (
-              <ImdbBadge
-                imdb={{ id: '', rating: film.imdb_rating, votes: film.imdb_votes ?? 0 }}
-                className="shadow-lg shadow-black/60"
-              />
-            ) : film.vote_average ? (
-              <span className="rounded-full border border-white/10 bg-black/75 px-1.5 py-0.5 text-[10px] font-semibold text-white/80 tabular-nums shadow-md backdrop-blur-sm">
-                TMDb {film.vote_average.toFixed(1)}
-              </span>
-            ) : null}
-          </div>
-
-          {/* Top-right Popular star indicator */}
-          {isPopular && (
-            <span
-              title="Popular film"
-              aria-label="Popular film"
-              className="pointer-events-none absolute top-2 right-2 inline-flex items-center rounded-full border border-amber-400/40 bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-200 shadow-md backdrop-blur-md"
-            >
-              ★
-            </span>
-          )}
-        </button>
-
-        {/* Bottom quick-rate hover dock */}
-        <div
-          className="absolute inset-x-2 bottom-2 z-10 flex items-center justify-center gap-0.5 rounded-full border border-white/15 bg-black/75 p-0.5 opacity-0 shadow-xl shadow-black/60 backdrop-blur-md transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100"
-          role="group"
-          aria-label={`Quick rate ${film.title}`}
-          onClick={(e) => e.stopPropagation()}
-        >
-          {(
-            [
-              { id: 'watched', label: 'Watched', active: Boolean(film.watched && !reaction), activeCls: 'bg-white/20 text-white' },
-              { id: 'disliked', label: 'Didn’t like', active: reaction === 'disliked', activeCls: 'bg-rose-500/30 text-rose-300' },
-              { id: 'liked', label: 'Liked', active: reaction === 'liked', activeCls: 'bg-emerald-500/30 text-emerald-300' },
-              { id: 'loved', label: 'Loved', active: reaction === 'loved', activeCls: 'bg-rose-500/30 text-rose-300' },
-            ] as const
-          ).map((btn) => (
-            <button
-              key={btn.id}
-              type="button"
-              disabled={ratingBusy}
-              title={btn.label}
-              aria-label={btn.label}
-              aria-pressed={btn.active}
-              onClick={() => onQuickRate(film, btn.id)}
-              className={`rounded-full p-1.5 transition-colors disabled:opacity-50 ${
-                btn.active ? btn.activeCls : 'text-white/75 hover:bg-white/15 hover:text-white'
-              }`}
-            >
-              <ReactionIcon reaction={btn.id} className="size-3.5" />
-            </button>
-          ))}
+      {isPopular ? (
+        <div className="rounded-[13px] bg-[linear-gradient(155deg,rgba(252,211,77,0.9)_0%,rgba(245,158,11,0.55)_45%,rgba(245,158,11,0.18)_100%)] p-[1.5px] shadow-lg transition-all duration-200 group-hover:-translate-y-0.5 group-hover:shadow-[0_10px_28px_rgba(0,0,0,0.6)]">
+          {posterCard}
         </div>
-      </div>
+      ) : (
+        posterCard
+      )}
 
       {/* Metadata below poster */}
       <div className="mt-2 flex items-start justify-between gap-1.5 px-0.5">
@@ -236,9 +258,8 @@ export default function PersonDialog({
   const favoriteMutation = useFavoritePerson()
   const quickRate = useQuickRate()
   const [prevPersonId, setPrevPersonId] = useState<number | null>(personId)
-  const [tab, setTab] = useState<'available' | 'all'>('available')
   const [roleFilter, setRoleFilter] = useState<'all' | 'directed' | 'acted'>('all')
-  const [sortBy, setSortBy] = useState<'popular' | 'newest' | 'rating'>('popular')
+  const [sortBy, setSortBy] = useState<'popular' | 'available' | 'newest' | 'rating'>('popular')
   const [filmSearch, setFilmSearch] = useState('')
   const [bioExpanded, setBioExpanded] = useState(false)
   const [scoringMatchIds, setScoringMatchIds] = useState<Set<number>>(new Set())
@@ -246,7 +267,6 @@ export default function PersonDialog({
 
   if (personId !== prevPersonId) {
     setPrevPersonId(personId)
-    setTab('available')
     setRoleFilter('all')
     setSortBy('popular')
     setFilmSearch('')
@@ -273,9 +293,6 @@ export default function PersonDialog({
   const hasDirected = allFilms.some((f) => f.job === 'Director')
   const hasActed = allFilms.some((f) => Boolean(f.character) || !f.job)
   const isDualRole = hasDirected && hasActed
-  const availableFilms = allFilms.filter(
-    (f) => f.in_library || (f.streaming_offers?.length ?? f.streaming_services?.length ?? 0) > 0,
-  )
   const filterByRole = (films: PersonCredit[]) =>
     !isDualRole || roleFilter === 'all'
       ? films
@@ -283,8 +300,7 @@ export default function PersonDialog({
           roleFilter === 'directed' ? f.job === 'Director' : Boolean(f.character) || !f.job,
         )
 
-  const tabFilms = tab === 'available' ? availableFilms : allFilms
-  const roleFilteredFilms = filterByRole(tabFilms)
+  const roleFilteredFilms = filterByRole(allFilms)
 
   const normalizedQuery = filmSearch.trim().toLowerCase()
   const isSearching = normalizedQuery.length > 0
@@ -303,14 +319,18 @@ export default function PersonDialog({
     sortBy === 'popular'
       ? baseFilms
       : [...baseFilms].sort((a, b) => {
+          if (sortBy === 'available') {
+            return Number(isFilmAvailable(b)) - Number(isFilmAvailable(a))
+          }
           if (sortBy === 'newest') {
             return (b.year ?? -1) - (a.year ?? -1) || (b.vote_count ?? 0) - (a.vote_count ?? 0)
           }
           return (b.vote_average ?? -1) - (a.vote_average ?? -1) || (b.vote_count ?? 0) - (a.vote_count ?? 0)
         })
 
+  const availableDisplayedCount = displayedFilms.filter(isFilmAvailable).length
   const hasAudienceVotes = (f: PersonCredit) => (f.vote_count ?? 0) > 0 || (f.imdb_votes ?? 0) > 0
-  const canHighlightPopular = tab === 'all' && roleFilteredFilms.length >= 5
+  const canHighlightPopular = roleFilteredFilms.length >= 5
   const maxPopular = Math.min(5, Math.floor(roleFilteredFilms.length / 2))
   const popularFilms = canHighlightPopular
     ? roleFilteredFilms.filter(hasAudienceVotes).slice(0, maxPopular)
@@ -320,10 +340,8 @@ export default function PersonDialog({
     ? roleFilteredFilms.filter((f) => !popularIds.has(f.tmdb_id))
     : roleFilteredFilms
   const hasPopularHighlights = canHighlightPopular && popularFilms.length > 0 && otherFilms.length > 0
-  const allSearchMatchesCount =
-    isSearching && tab === 'available' ? filterByRole(allFilms).filter(matchesFilmQuery).length : 0
 
-  const matchScopeFilms = tab === 'all' && isDualRole && roleFilter !== 'all' ? roleFilteredFilms : allFilms
+  const matchScopeFilms = isDualRole && roleFilter !== 'all' ? roleFilteredFilms : allFilms
   const matchScopeVoted = matchScopeFilms.filter(hasAudienceVotes)
   const topFivePopular = (matchScopeVoted.length > 0 ? matchScopeVoted : matchScopeFilms).slice(0, 5)
   const popularTargetCsv = topFivePopular
@@ -710,32 +728,18 @@ export default function PersonDialog({
           <section className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[#11141b]">
             {/* Sticky Toolbar */}
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-white/10 px-4 py-3 sm:px-5 sm:py-3.5">
-              <SegmentedCapsule role="tablist" aria-label="Filmography tabs">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === 'available'}
-                  onClick={() => setTab('available')}
-                  className={segmentedTabClass({ active: tab === 'available', size: 'xs' })}
-                >
-                  <span>Available to watch</span>
-                  <span className={segmentedBadgeClass({ active: tab === 'available', size: 'xs' })}>
-                    {availableFilms.length}
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-semibold text-white">Filmography</span>
+                <span className="rounded-full bg-white/10 px-2 py-0.5 text-xs font-semibold tabular-nums text-white/75">
+                  {displayedFilms.length}
+                </span>
+                {availableDisplayedCount > 0 && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-2 py-0.5 text-xs font-medium text-emerald-300">
+                    <span className="size-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
+                    <span className="tabular-nums">{availableDisplayedCount} available</span>
                   </span>
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === 'all'}
-                  onClick={() => setTab('all')}
-                  className={segmentedTabClass({ active: tab === 'all', size: 'xs' })}
-                >
-                  <span>All filmography</span>
-                  <span className={segmentedBadgeClass({ active: tab === 'all', size: 'xs' })}>
-                    {allFilms.length}
-                  </span>
-                </button>
-              </SegmentedCapsule>
+                )}
+              </div>
 
               <div className="flex flex-wrap items-center gap-2">
                 {isDualRole && (
@@ -797,11 +801,14 @@ export default function PersonDialog({
 
                 <select
                   value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value as 'popular' | 'newest' | 'rating')}
+                  onChange={(e) =>
+                    setSortBy(e.target.value as 'popular' | 'available' | 'newest' | 'rating')
+                  }
                   aria-label="Sort filmography"
                   className="rounded-lg border border-white/10 bg-[#0b0d12] px-2.5 py-1.5 text-xs text-white/80 outline-none transition-colors hover:border-white/25 focus:border-accent"
                 >
                   <option value="popular">Popular</option>
+                  <option value="available">Available first</option>
                   <option value="newest">Newest</option>
                   <option value="rating">Top rated</option>
                 </select>
@@ -825,42 +832,13 @@ export default function PersonDialog({
                 <div className="flex h-full min-h-48 flex-col items-center justify-center py-12 text-center text-xs text-white/45">
                   {isSearching ? (
                     <div className="space-y-2.5">
-                      <p>
-                        {tab === 'available'
-                          ? `No available films matching “${filmSearch.trim()}”.`
-                          : `No films matching “${filmSearch.trim()}”.`}
-                      </p>
-                      <div className="flex flex-wrap items-center justify-center gap-3">
-                        {tab === 'available' && allSearchMatchesCount > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => setTab('all')}
-                            className="font-medium text-accent hover:underline"
-                          >
-                            Show {allSearchMatchesCount}{' '}
-                            {allSearchMatchesCount === 1 ? 'match' : 'matches'} in All filmography →
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => setFilmSearch('')}
-                          className="font-medium text-white/70 hover:text-white hover:underline"
-                        >
-                          Clear search
-                        </button>
-                      </div>
-                    </div>
-                  ) : tab === 'available' ? (
-                    <div className="flex flex-col items-center">
-                      <p className="max-w-xs leading-relaxed">
-                        No films currently found in your Jellyfin library or subscribed streaming services.
-                      </p>
+                      <p>No films matching “{filmSearch.trim()}”.</p>
                       <button
                         type="button"
-                        onClick={() => setTab('all')}
-                        className="mt-3 rounded-full border border-accent/35 bg-accent/15 px-3.5 py-1.5 text-xs font-semibold text-accent-strong transition-colors hover:bg-accent/25"
+                        onClick={() => setFilmSearch('')}
+                        className="font-medium text-white/70 hover:text-white hover:underline"
                       >
-                        Browse full filmography ({allFilms.length}) →
+                        Clear search
                       </button>
                     </div>
                   ) : (
@@ -877,14 +855,30 @@ export default function PersonDialog({
                         ? ' · Calculating matches…'
                         : ' · Hover a poster to quick-rate'}
                     </span>
-                    {hasPopularHighlights && (
-                      <span className="text-amber-300/80">★ = Popular</span>
-                    )}
+                    <div className="flex flex-wrap items-center gap-3">
+                      {hasPopularHighlights && (
+                        <span className="inline-flex items-center gap-1.5 text-amber-300/90">
+                          <span
+                            className="inline-block size-2.5 rounded-sm border border-amber-400 bg-amber-400/20"
+                            aria-hidden="true"
+                          />
+                          <span>Popular</span>
+                        </span>
+                      )}
+                      {availableDisplayedCount > 0 && (
+                        <span className="inline-flex items-center gap-1.5 text-emerald-300/90">
+                          <span
+                            className="inline-flex size-3.5 items-center justify-center rounded-full bg-emerald-500/25 text-[8px] text-emerald-300"
+                            aria-hidden="true"
+                          >
+                            ▶
+                          </span>
+                          <span>Available to watch</span>
+                        </span>
+                      )}
+                    </div>
                   </div>
-                  <div
-                    key={tab}
-                    className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4"
-                  >
+                  <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
                     {displayedFilms.map((film) => (
                       <FilmCreditTile
                         key={film.tmdb_id}
