@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Image,
@@ -7,10 +7,17 @@ import {
   StyleSheet,
   Text,
   View,
+  type ScrollViewInstance,
 } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { FeedbackKind } from '@iwanttowatch/api-client'
+import {
+  hasRelatedFilms,
+  RelatedFilmsChip,
+  RelatedFilmsSection,
+  useRelatedFilms,
+} from '@iwanttowatch/native'
 import { useServer } from '../context/ServerContext'
 import { TvFocusable } from '../components/TvFocusable'
 import type { TvMovieItem } from '../components/TvMovieCard'
@@ -31,12 +38,21 @@ export function MovieDetailModal({ item, visible, onClose }: MovieDetailModalPro
   const queryClient = useQueryClient()
   const [launchNotice, setLaunchNotice] = useState<string | null>(null)
   const [shortlistedOverride, setShortlistedOverride] = useState<boolean | null>(null)
+  // Remakes and originals opened from this popup; Back returns through them.
+  const [opened, setOpened] = useState<number[]>([])
+  const scrollRef = useRef<ScrollViewInstance>(null)
+  const relatedY = useRef(0)
 
-  const tmdbId = item?.tmdb_id ?? null
+  useEffect(() => {
+    setOpened([])
+  }, [item?.tmdb_id, visible])
+
+  const tmdbId = opened.at(-1) ?? item?.tmdb_id ?? null
 
   useEffect(() => {
     setLaunchNotice(null)
     setShortlistedOverride(null)
+    scrollRef.current?.scrollTo({ y: 0, animated: false })
   }, [tmdbId, visible])
 
   const { data: detail, isLoading: detailLoading } = useQuery({
@@ -51,6 +67,7 @@ export function MovieDetailModal({ item, visible, onClose }: MovieDetailModalPro
     },
     enabled: visible && tmdbId !== null,
   })
+  const related = useRelatedFilms(client, tmdbId, visible).data
 
   const feedbackMutation = useMutation({
     mutationFn: async (kind: FeedbackKind) => {
@@ -101,15 +118,28 @@ export function MovieDetailModal({ item, visible, onClose }: MovieDetailModalPro
   })
 
   if (!item) return null
+  // A remake or original opened from here shows once its details load.
+  const film = opened.length > 0 ? detail : item
+  const goBack = () => (opened.length > 0 ? setOpened(opened.slice(0, -1)) : onClose())
 
-  const title = detail?.title ?? item.title
-  const originalTitle = detail?.original_title ?? item.original_title
-  const posterPath = detail?.poster_path ?? item.poster_path
+  if (!film) {
+    return (
+      <Modal visible={visible} animationType="fade" transparent onRequestClose={goBack}>
+        <View style={[styles.backdrop, styles.loadingRow]}>
+          <ActivityIndicator size="large" color="#818cf8" />
+        </View>
+      </Modal>
+    )
+  }
+
+  const title = detail?.title ?? film.title
+  const originalTitle = detail?.original_title ?? film.original_title
+  const posterPath = detail?.poster_path ?? film.poster_path
   const posterUrl = posterPath ? `https://image.tmdb.org/t/p/w500${posterPath}` : null
-  const availability = detail?.availability ?? item.availability
+  const availability = detail?.availability ?? film.availability
   const jellyfinUrl = detail?.jellyfin_url ?? null
-  const match = detail?.match ?? item.match
-  const reasons = detail?.reasons ?? item.reasons
+  const match = detail?.match ?? film.match
+  const reasons = detail?.reasons ?? film.reasons
 
   // Deduplicate streaming offers by provider_id
   const uniqueOffers = availability.offers.filter(
@@ -143,7 +173,7 @@ export function MovieDetailModal({ item, visible, onClose }: MovieDetailModalPro
   const hasFirstService = availability.on_jellyfin || uniqueOffers.length > 0
 
   return (
-    <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose}>
+    <Modal visible={visible} animationType="fade" transparent onRequestClose={goBack}>
       <View style={styles.backdrop}>
         <View style={styles.panel}>
           <View style={styles.topBar}>
@@ -151,7 +181,7 @@ export function MovieDetailModal({ item, visible, onClose }: MovieDetailModalPro
               {title}
             </Text>
             <TvFocusable
-              onPress={onClose}
+              onPress={goBack}
               hasTVPreferredFocus={!hasFirstService}
               borderRadius={8}
               style={styles.closeBtn}
@@ -161,7 +191,7 @@ export function MovieDetailModal({ item, visible, onClose }: MovieDetailModalPro
             </TvFocusable>
           </View>
 
-          <ScrollView contentContainerStyle={styles.scrollBody}>
+          <ScrollView ref={scrollRef} contentContainerStyle={styles.scrollBody}>
             <View style={styles.heroRow}>
               {posterUrl ? (
                 <Image source={{ uri: posterUrl }} style={styles.poster} resizeMode="cover" />
@@ -183,24 +213,33 @@ export function MovieDetailModal({ item, visible, onClose }: MovieDetailModalPro
                       <Text style={styles.matchPillText}>{match}% Match</Text>
                     </View>
                   ) : null}
-                  {item.imdb?.rating ? (
+                  {film.imdb?.rating ? (
                     <View style={styles.imdbPill}>
                       <Text style={styles.imdbPillText}>
-                        IMDb {item.imdb.rating.toFixed(1)}
+                        IMDb {film.imdb.rating.toFixed(1)}
                       </Text>
                     </View>
                   ) : null}
-                  {item.year ? <Text style={styles.metaText}>{item.year}</Text> : null}
-                  {item.runtime ? (
-                    <Text style={styles.metaText}>{item.runtime} min</Text>
+                  {film.year ? <Text style={styles.metaText}>{film.year}</Text> : null}
+                  {film.runtime ? (
+                    <Text style={styles.metaText}>{film.runtime} min</Text>
                   ) : null}
-                  {item.certificate ? (
-                    <Text style={styles.certText}>{item.certificate}</Text>
+                  {film.certificate ? (
+                    <Text style={styles.certText}>{film.certificate}</Text>
                   ) : null}
                 </View>
 
-                {item.genres.length > 0 ? (
-                  <Text style={styles.genresText}>{item.genres.join(' • ')}</Text>
+                {film.genres.length > 0 ? (
+                  <Text style={styles.genresText}>{film.genres.join(' • ')}</Text>
+                ) : null}
+
+                {hasRelatedFilms(related) ? (
+                  <View style={styles.relatedChip}>
+                    <RelatedFilmsChip
+                      related={related}
+                      onPress={() => scrollRef.current?.scrollTo({ y: relatedY.current, animated: true })}
+                    />
+                  </View>
                 ) : null}
 
                 {/* Direct Service Launchers */}
@@ -352,6 +391,22 @@ export function MovieDetailModal({ item, visible, onClose }: MovieDetailModalPro
                 ) : null}
               </View>
             ) : null}
+
+            {hasRelatedFilms(related) ? (
+              <View
+                style={styles.detailBlock}
+                onLayout={(e) => {
+                  relatedY.current = e.nativeEvent.layout.y
+                }}
+              >
+                <RelatedFilmsSection
+                  related={related}
+                  originalLanguage={film.original_language}
+                  onOpenFilm={(id) => setOpened([...opened, id])}
+                  posterWidth={110}
+                />
+              </View>
+            ) : null}
           </ScrollView>
         </View>
       </View>
@@ -460,6 +515,9 @@ const styles = StyleSheet.create({
     color: '#e0e7ff',
     fontSize: 11.5,
     fontWeight: '800',
+  },
+  relatedChip: {
+    marginTop: 10,
   },
   imdbPill: {
     backgroundColor: 'rgba(245, 158, 11, 0.18)',

@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import {
   Modal,
   StyleSheet,
@@ -8,9 +8,17 @@ import {
   Image,
   TouchableOpacity,
   ActivityIndicator,
+  type ScrollViewInstance,
 } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import type { FeedItem } from '@iwanttowatch/api-client'
+import {
+  hasRelatedFilms,
+  RelatedFilmsChip,
+  RelatedFilmsSection,
+  useRelatedFilms,
+} from '@iwanttowatch/native'
+import { useQuery } from '@tanstack/react-query'
 import { useServer } from '../context/ServerContext'
 import { openStreamingProvider } from '../utils/linking'
 
@@ -24,11 +32,54 @@ export function MovieDetailModal({ item, visible, onClose }: MovieDetailModalPro
   const { client } = useServer()
   const [isTriggeringRadarr, setIsTriggeringRadarr] = useState(false)
   const [radarrStatus, setRadarrStatus] = useState<string | null>(null)
+  // Remakes and originals opened from this sheet; Back returns through them.
+  const [opened, setOpened] = useState<number[]>([])
+  const scrollRef = useRef<ScrollViewInstance>(null)
+  const relatedY = useRef(0)
+
+  useEffect(() => {
+    setOpened([])
+  }, [item?.tmdb_id, visible])
+
+  const openedId = opened.at(-1) ?? null
+  const tmdbId = openedId ?? item?.tmdb_id ?? null
+
+  useEffect(() => {
+    setRadarrStatus(null)
+    scrollRef.current?.scrollTo({ y: 0, animated: false })
+  }, [tmdbId])
+
+  const openedDetail = useQuery({
+    queryKey: ['title', openedId],
+    queryFn: async () => {
+      const { data, error } = await client.GET('/api/v1/titles/{tmdb_id}', {
+        params: { path: { tmdb_id: openedId ?? 0 } },
+      })
+      if (error) throw new Error('Could not load this film')
+      return data
+    },
+    enabled: visible && openedId !== null,
+  }).data
+  const related = useRelatedFilms(client, tmdbId, visible).data
 
   if (!item) return null
+  const film = openedId === null ? item : openedDetail
+  const goBack = () => (opened.length > 0 ? setOpened(opened.slice(0, -1)) : onClose())
 
-  const posterUrl = item.poster_path
-    ? `https://image.tmdb.org/t/p/w500${item.poster_path}`
+  if (!film) {
+    return (
+      <Modal visible={visible} animationType="slide" transparent onRequestClose={goBack}>
+        <View style={styles.overlay}>
+          <View style={[styles.sheet, styles.content]}>
+            <ActivityIndicator color="#38bdf8" size="large" />
+          </View>
+        </View>
+      </Modal>
+    )
+  }
+
+  const posterUrl = film.poster_path
+    ? `https://image.tmdb.org/t/p/w500${film.poster_path}`
     : null
 
   const handleDownloadRadarr = async () => {
@@ -37,7 +88,7 @@ export function MovieDetailModal({ item, visible, onClose }: MovieDetailModalPro
     try {
       // POST to Radarr trigger endpoint
       const res = await client.POST('/api/v1/titles/{tmdb_id}/radarr', {
-        params: { path: { tmdb_id: item.tmdb_id } },
+        params: { path: { tmdb_id: film.tmdb_id } },
       })
       if (res.data) {
         setRadarrStatus('Download queued in Radarr!')
@@ -52,50 +103,61 @@ export function MovieDetailModal({ item, visible, onClose }: MovieDetailModalPro
   }
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={goBack}>
       <View style={styles.overlay}>
         <View style={styles.sheet}>
           <View style={styles.header}>
             <Text style={styles.headerTitle} numberOfLines={1}>
-              {item.title}
+              {film.title}
             </Text>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-              <Ionicons name="close" size={24} color="#94a3b8" />
+            <TouchableOpacity onPress={goBack} style={styles.closeBtn}>
+              <Ionicons name={opened.length > 0 ? 'arrow-back' : 'close'} size={24} color="#94a3b8" />
             </TouchableOpacity>
           </View>
 
-          <ScrollView contentContainerStyle={styles.content}>
+          <ScrollView ref={scrollRef} contentContainerStyle={styles.content}>
             <View style={styles.heroRow}>
               {posterUrl ? (
                 <Image source={{ uri: posterUrl }} style={styles.poster} resizeMode="cover" />
               ) : null}
               <View style={styles.heroMeta}>
-                <Text style={styles.title}>{item.title}</Text>
-                {item.original_title && item.original_title !== item.title ? (
-                  <Text style={styles.originalTitle}>{item.original_title}</Text>
+                <Text style={styles.title}>{film.title}</Text>
+                {film.original_title && film.original_title !== film.title ? (
+                  <Text style={styles.originalTitle}>{film.original_title}</Text>
                 ) : null}
 
                 <View style={styles.metaRow}>
-                  {item.year ? <Text style={styles.metaText}>{item.year}</Text> : null}
-                  {item.runtime ? (
-                    <Text style={styles.metaText}> • {item.runtime} mins</Text>
+                  {film.year ? <Text style={styles.metaText}>{film.year}</Text> : null}
+                  {film.runtime ? (
+                    <Text style={styles.metaText}> • {film.runtime} mins</Text>
                   ) : null}
-                  {item.certificate ? (
-                    <Text style={styles.certBadge}>{item.certificate}</Text>
+                  {film.certificate ? (
+                    <Text style={styles.certBadge}>{film.certificate}</Text>
                   ) : null}
                 </View>
 
-                <View style={styles.matchContainer}>
-                  <Text style={styles.matchPercent}>{item.match}% Taste Match</Text>
-                </View>
+                {film.match !== null ? (
+                  <View style={styles.matchContainer}>
+                    <Text style={styles.matchPercent}>{film.match}% Taste Match</Text>
+                  </View>
+                ) : null}
+
+                {hasRelatedFilms(related) ? (
+                  <View style={styles.relatedChip}>
+                    <RelatedFilmsChip
+                      related={related}
+                      onPress={() => scrollRef.current?.scrollTo({ y: relatedY.current, animated: true })}
+                    />
+                  </View>
+                ) : null}
               </View>
             </View>
 
             {/* Reasons */}
-            {item.reasons && item.reasons.length > 0 ? (
+            {film.reasons && film.reasons.length > 0 ? (
               <View style={styles.section}>
                 <Text style={styles.sectionHeading}>Why you might like this</Text>
-                {item.reasons.map((r, i) => (
+                {film.reasons.map((r, i) => (
                   <Text key={i} style={styles.reasonText}>
                     • {r}
                   </Text>
@@ -107,11 +169,11 @@ export function MovieDetailModal({ item, visible, onClose }: MovieDetailModalPro
             <View style={styles.section}>
               <Text style={styles.sectionHeading}>Where to Play Tonight</Text>
               <View style={styles.providersContainer}>
-                {item.availability.on_jellyfin ? (
+                {film.availability.on_jellyfin ? (
                   <TouchableOpacity
                     style={[styles.providerBtn, styles.jellyfinBtn]}
                     onPress={() =>
-                      openStreamingProvider('Jellyfin', item.title, item.availability.link)
+                      openStreamingProvider('Jellyfin', film.title, film.availability.link)
                     }
                   >
                     <Ionicons name="play-circle" size={18} color="#ffffff" />
@@ -119,12 +181,12 @@ export function MovieDetailModal({ item, visible, onClose }: MovieDetailModalPro
                   </TouchableOpacity>
                 ) : null}
 
-                {item.availability.offers?.map((offer, idx) => (
+                {film.availability.offers?.map((offer, idx) => (
                   <TouchableOpacity
                     key={`${offer.name}-${idx}`}
                     style={styles.providerBtn}
                     onPress={() =>
-                      openStreamingProvider(offer.name, item.title, item.availability.link)
+                      openStreamingProvider(offer.name, film.title, film.availability.link)
                     }
                   >
                     <Ionicons name="open-outline" size={16} color="#38bdf8" />
@@ -133,6 +195,21 @@ export function MovieDetailModal({ item, visible, onClose }: MovieDetailModalPro
                 ))}
               </View>
             </View>
+
+            {hasRelatedFilms(related) ? (
+              <View
+                style={styles.section}
+                onLayout={(e) => {
+                  relatedY.current = e.nativeEvent.layout.y
+                }}
+              >
+                <RelatedFilmsSection
+                  related={related}
+                  originalLanguage={film.original_language}
+                  onOpenFilm={(id) => setOpened([...opened, id])}
+                />
+              </View>
+            ) : null}
 
             {/* Radarr trigger option */}
             <View style={styles.section}>
@@ -187,6 +264,9 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#f8fafc',
     flex: 1,
+  },
+  relatedChip: {
+    marginTop: 10,
   },
   closeBtn: {
     padding: 4,
