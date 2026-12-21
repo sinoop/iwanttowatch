@@ -3,7 +3,7 @@
 from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
-from iwanttowatch.api.deps import AdminUser, AdultUser, CurrentUser, DbSession, Tmdb
+from iwanttowatch.api.deps import AdminUser, AdultUser, DbSession, Tmdb
 from iwanttowatch.declutter import (
     clear_marks,
     delete_declutter_candidates,
@@ -96,7 +96,7 @@ class DeclutterMarked(BaseModel):
 
 @router.get("", response_model=DeclutterInspection)
 def get_declutter_candidates(
-    user: CurrentUser,
+    user: AdminUser,
     session: DbSession,
     tmdb: Tmdb,
     category: str | None = Query(

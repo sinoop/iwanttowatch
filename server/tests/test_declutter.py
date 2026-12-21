@@ -956,17 +956,22 @@ def test_declutter_marked_for_deletion(client: TestClient, fake_radarr: FakeRada
     login("anu")
     client.put("/api/v1/titles/301/reaction", json={"reaction": "disliked"})
     client.put("/api/v1/titles/201/reaction", json={"reaction": "liked"})
+    client.put("/api/v1/titles/302/reaction", json={"reaction": "loved"})
     assert mark(301).json() == {"tmdb_ids": [301]}
     assert mark(302).json() == {"tmdb_ids": [301, 302]}
     ratings = client.get("/api/v1/ratings?marked=true").json()
-    assert [r["tmdb_id"] for r in ratings["items"]] == [301]
-    assert ratings["marked_count"] == 1
+    assert [r["tmdb_id"] for r in ratings["items"]] == [302, 301]
+    assert ratings["marked_count"] == 2
     assert mark(301, False, for_everyone=True).status_code == 403
+    assert client.get("/api/v1/library/declutter").status_code == 403
 
     # The admin sees who marked each film; their own marks are theirs alone.
     login("riya")
     assert client.get("/api/v1/library/declutter/marked").json() == {"tmdb_ids": []}
     assert marked_by() == {301: ["Anu"], 302: ["Anu"]}
+    # Anu loves 302, but asking for its deletion means that doesn't protect it.
+    insp = client.get("/api/v1/library/declutter?category=marked").json()
+    assert [i["is_protected"] for i in insp["items"] if i["tmdb_id"] == 302] == [False]
     mark(301)
     assert marked_by() == {301: ["Anu", "Riya Menon"], 302: ["Anu"]}
     insp = client.get("/api/v1/library/declutter?category=marked").json()

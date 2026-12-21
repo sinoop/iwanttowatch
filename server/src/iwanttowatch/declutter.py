@@ -661,6 +661,9 @@ def inspect_declutter_candidates(
             protection_reasons.append(f"On Group shortlist (added by {adder_name})")
 
         for u in all_users:
+            # Whoever asked for the film's deletion doesn't protect it with their own signals.
+            if u.id in marked_by.get(tmdb_id, []):
+                continue
             if u.id == user.id:
                 if (tmdb_id, u.id) in sl_by_tmdb_and_user:
                     is_protected = True
