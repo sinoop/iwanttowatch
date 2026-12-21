@@ -13,7 +13,7 @@ Self-hosted movie recommender: Python API server, React web app, shared generate
 
 ## Git worktree workflow
 
-Every change must be made in its own git worktree inside `.git_worktrees/<task-name>`, never in the main checkout. Keep the main checkout on `main` so multiple people or agents can work in parallel without colliding. Always complete the full workflow before finishing a task—commit and push the changes in the worktree, squash-merge them into `main`, push `main` to `origin`, and clean up the worktree and branch (unless the user explicitly asks to keep them on a separate branch).
+Every change must be made in its own git worktree inside `.git_worktrees/<task-name>`, never in the main checkout. Keep the main checkout on `main` so multiple people or agents can work in parallel without colliding. Always complete the full workflow before finishing a task—commit and push the changes in the worktree, squash-merge them into `main`, push `main` to `origin` and to GitHub, and clean up the worktree and branch (unless the user explicitly asks to keep them on a separate branch).
 
 1. **Create a worktree for each task** before touching any file:
    ```sh
@@ -38,7 +38,9 @@ Every change must be made in its own git worktree inside `.git_worktrees/<task-n
    git merge --squash <task-name>
    git commit -m "short description"
    git push origin main
+   git push https://github.com/sinoop/iwanttowatch.git main
    ```
+   The second push keeps the GitHub mirror in step with `origin`; if it is rejected, fetch GitHub's `main` and check it is behind `origin/main` before pushing again.
 6. **Clean up** after the change lands on `main` and is pushed to `origin`:
    ```sh
    git worktree remove .git_worktrees/<task-name>
