@@ -871,3 +871,45 @@ export function useDismissRatingPrompt() {
     },
   })
 }
+
+/** Films the signed-in user marked for deletion, for an admin to review in Declutter. */
+export function useDeclutterMarked(enabled = true) {
+  return useQuery({
+    queryKey: ['declutter', 'marked'],
+    queryFn: async () => {
+      const { data, error } = await api.GET('/api/v1/library/declutter/marked')
+      if (error) throw new Error(errorMessage(error))
+      return new Set(data.tmdb_ids)
+    },
+    enabled,
+    staleTime: 30_000,
+  })
+}
+
+/** Mark or unmark a film for deletion in Declutter. */
+export function useMarkForDeclutter() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({
+      tmdbId,
+      marked,
+      forEveryone = false,
+    }: {
+      tmdbId: number
+      marked: boolean
+      /** Admin only: unmarking removes every household member's mark. */
+      forEveryone?: boolean
+    }) => {
+      const { data, error } = await api.POST('/api/v1/library/declutter/mark', {
+        body: { tmdb_id: tmdbId, marked, for_everyone: forEveryone },
+      })
+      if (error) throw new Error(errorMessage(error))
+      return new Set(data.tmdb_ids)
+    },
+    onSuccess: (marked) => queryClient.setQueryData(['declutter', 'marked'], marked),
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ['declutter'] })
+      queryClient.invalidateQueries({ queryKey: ['ratings'] })
+    },
+  })
+}

@@ -1,10 +1,12 @@
 import type { Me } from '@iwanttowatch/api-client'
 import { useQuery } from '@tanstack/react-query'
+import * as Linking from 'expo-linking'
 import { View } from 'react-native'
 import { useDeviceContext } from 'twrnc'
 import { api } from './api'
 import Connect from './Connect'
 import Discover from './Discover'
+import Invite from './Invite'
 import Login from './Login'
 import { NavProvider, matchPath, useNav } from './nav'
 import { PlatformProvider, type NativePlatform } from './platform'
@@ -15,6 +17,7 @@ import SetupWizard from './SetupWizard'
 import Shell from './Shell'
 import Taste from './Taste'
 import Together from './Together'
+import Vote from './Vote'
 import { tw } from './tw'
 import { Button, Spinner, T } from './ui'
 
@@ -44,8 +47,21 @@ export function NativeApp({
   )
 }
 
+/** A guest vote or invite token from a link such as iwanttowatch://vote/<token>. */
+function useLinkToken(kind: 'vote' | 'invite'): string | undefined {
+  const url = Linking.useURL()
+  if (!url) return undefined
+  const { hostname, path } = Linking.parse(url)
+  const parts = [hostname, ...(path ?? '').split('/')].filter(Boolean)
+  return parts[0] === kind && parts[1] && /^[\w-]+$/.test(parts[1]) ? parts[1] : undefined
+}
+
 function Main({ defaultServerUrl }: { defaultServerUrl?: string }) {
   const server = useServer()
+  // Guests open a vote link, and new members an invite link, without an account, so both
+  // skip setup and sign-in, as on the web.
+  const voteToken = useLinkToken('vote')
+  const inviteToken = useLinkToken('invite')
   const setup = useQuery({
     queryKey: ['setup'],
     queryFn: async () => (await api.GET('/api/v1/setup')).data ?? null,
@@ -59,6 +75,8 @@ function Main({ defaultServerUrl }: { defaultServerUrl?: string }) {
   })
 
   if (!server.url) return <Connect defaultUrl={defaultServerUrl} />
+  if (voteToken) return <Vote token={voteToken} />
+  if (inviteToken) return <Invite token={inviteToken} />
   if (setup.isPending || me.isPending) {
     return (
       <View style={tw`flex-1 items-center justify-center`}>

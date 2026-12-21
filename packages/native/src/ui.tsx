@@ -5,6 +5,7 @@ import {
   Modal,
   Pressable,
   ScrollView,
+  StyleSheet,
   Text,
   TextInput,
   View,
@@ -17,6 +18,7 @@ import {
   type ViewStyle,
 } from 'react-native'
 import Svg, { Path, SvgXml } from 'react-native-svg'
+import { usePlatform } from './platform'
 import { colors, tw } from './tw'
 
 /**
@@ -44,7 +46,7 @@ type TapProps = Omit<PressableProps, 'style' | 'children'> & {
  */
 export function Tap({ style, activeStyle, children, ringRadius, disabled, onFocus, onBlur, ...props }: TapProps) {
   const [focused, setFocused] = useState(false)
-  const flat = tw.style(style as never) as ViewStyle
+  const flat = StyleSheet.flatten(style) ?? {}
   const radius = ringRadius ?? (typeof flat.borderRadius === 'number' ? flat.borderRadius : 8)
   return (
     <Pressable
@@ -546,10 +548,13 @@ export function Grid({
 }) {
   const [width, setWidth] = useState(0)
   const window = useWindowDimensions().width
+  // A 1080p TV is 960 points wide, just under the web's lg breakpoint, so TVs get the
+  // desktop column count like the website on a laptop.
+  const lg = usePlatform().isTv ? 960 : 1024
   const n =
     typeof cols === 'number'
       ? cols
-      : window >= 1024 && cols.lg
+      : window >= lg && cols.lg
         ? cols.lg
         : window >= 768 && cols.md
           ? cols.md

@@ -6,9 +6,9 @@ Self-hosted movie recommender: Python API server, React web app, shared generate
 
 - `server/` — FastAPI app in `src/iwanttowatch`; engine and session in `db.py`; models in `models.py`; TMDb client in `tmdb.py`; metadata and title matching in `catalog.py`; IMDb/Letterboxd import and its background worker in `imports.py`; Jellyfin client, library sync, and its worker in `jellyfin.py`; streaming offers per region (TMDb/JustWatch) in `availability.py`; taste scoring (features, neighbour and ridge models, calibration, diversity, evaluation) in `recommender.py`; candidate gathering, feed builds, and their worker in `feed.py`; group picks and taste links in `together.py`; child profiles, per-country certificates, and themes notes in `children.py`; mood tags in `moods.py`; Ollama/Gemini providers in `llm.py`; effective ratings, taste summary, and persona in `taste.py`; database backups and their worker in `backups.py`; the fixed rating-tag vocabulary in `tags.py`; routes in `api/`; Alembic migrations in `migrations/versions/`. Tests in `server/tests`.
 - `web/` — React + Vite + Tailwind; talks to the API only through `@iwanttowatch/api-client`.
-- `mobile/` — Expo / React Native phone app (Android and iOS).
-- `tv/` — Expo / React Native Android TV app with D-pad focus and native app launching.
-- `packages/native/` — Shared React Native screens and components ported from `web/` (in progress), which `mobile/` and `tv/` will render so all three match.
+- `mobile/` — Expo / React Native phone app (Android and iOS); renders `@iwanttowatch/native` and adds streaming-app deep links and an offline cache.
+- `tv/` — Expo / React Native Android TV app; renders `@iwanttowatch/native` with D-pad focus and native Jellyfin and streaming app launching.
+- `packages/native/` — The web app's screens ported to React Native with its Tailwind theme (twrnc), shared by `mobile/` and `tv/` so all three match. `NativeApp` takes a `platform` object for what differs per device.
 - `packages/api-client/` — `openapi.json` and `src/schema.d.ts` are generated; never edit them by hand.
 
 ## Git worktree workflow

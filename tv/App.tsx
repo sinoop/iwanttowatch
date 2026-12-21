@@ -1,17 +1,10 @@
-import React, { useState } from 'react'
-import { ActivityIndicator, StyleSheet, View } from 'react-native'
-import { StatusBar } from 'expo-status-bar'
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
+import { NativeApp } from '@iwanttowatch/native'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { ServerProvider, useServer } from './src/context/ServerContext'
-import { TopNav, type TvTab } from './src/components/TopNav'
-import type { TvMovieItem } from './src/components/TvMovieCard'
-import { ServerConnectScreen } from './src/screens/ServerConnectScreen'
-import { DiscoverScreen } from './src/screens/DiscoverScreen'
-import { ShortlistScreen } from './src/screens/ShortlistScreen'
-import { TogetherScreen } from './src/screens/TogetherScreen'
-import { SettingsScreen } from './src/screens/SettingsScreen'
-import { MovieDetailModal } from './src/screens/MovieDetailModal'
+import { StatusBar } from 'expo-status-bar'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { StyleSheet, Text, View } from 'react-native'
+import { SafeAreaProvider } from 'react-native-safe-area-context'
+import { launchJellyfinMovie, launchStreamingService, type LaunchResult } from './src/utils/tvLaunching'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -22,73 +15,58 @@ const queryClient = new QueryClient({
   },
 })
 
-function TvShell() {
-  const { isLoading, isConnected, user } = useServer()
-  const [activeTab, setActiveTab] = useState<TvTab>('discover')
-  const [selectedMovie, setSelectedMovie] = useState<TvMovieItem | null>(null)
-
-  if (isLoading) {
-    return (
-      <View style={styles.loadingRoot}>
-        <ActivityIndicator size="large" color="#818cf8" />
-      </View>
-    )
-  }
-
-  if (!isConnected || !user) {
-    return <ServerConnectScreen />
-  }
-
-  return (
-    <SafeAreaView style={styles.root}>
-      <TopNav activeTab={activeTab} onSelectTab={setActiveTab} userName={user.display_name} />
-
-      <View style={styles.body}>
-        {activeTab === 'discover' ? (
-          <DiscoverScreen onSelectMovie={setSelectedMovie} />
-        ) : activeTab === 'shortlist' ? (
-          <ShortlistScreen onSelectMovie={setSelectedMovie} />
-        ) : activeTab === 'together' ? (
-          <TogetherScreen onSelectMovie={setSelectedMovie} />
-        ) : (
-          <SettingsScreen />
-        )}
-      </View>
-
-      <MovieDetailModal
-        item={selectedMovie}
-        visible={selectedMovie !== null}
-        onClose={() => setSelectedMovie(null)}
-      />
-    </SafeAreaView>
-  )
-}
-
+/**
+ * The Android TV app: the website's screens from @iwanttowatch/native, driven by the
+ * remote's D-pad, opening films in the native Jellyfin and streaming apps.
+ */
 export default function App() {
+  const [message, setMessage] = useState<string | null>(null)
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const report = useCallback((result: LaunchResult) => {
+    if (!result.message) return
+    setMessage(result.message)
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = setTimeout(() => setMessage(null), 4000)
+  }, [])
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current)
+  }, [])
+
   return (
     <SafeAreaProvider>
       <QueryClientProvider client={queryClient}>
-        <ServerProvider>
-          <StatusBar style="light" />
-          <TvShell />
-        </ServerProvider>
+        <StatusBar style="light" />
+        <NativeApp
+          storageKey="@iwanttowatch_tv:server_url"
+          platform={{
+            isTv: true,
+            openJellyfin: async ({ url, title }) => report(await launchJellyfinMovie({ jellyfinUrl: url, title })),
+            openOffer: async ({ providerName, title }) => report(await launchStreamingService({ providerName, title })),
+            // A TV has no browser to show web pages in.
+            openUrl: async () => report({ launched: false, label: '', message: 'Open this link on your phone or computer.' }),
+          }}
+        />
+        {message && (
+          <View pointerEvents="none" style={styles.toast}>
+            <Text style={styles.toastText}>{message}</Text>
+          </View>
+        )}
       </QueryClientProvider>
     </SafeAreaProvider>
   )
 }
 
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: '#090d16',
+  toast: {
+    position: 'absolute',
+    bottom: 24,
+    alignSelf: 'center',
+    backgroundColor: '#151922',
+    borderColor: 'rgba(255,255,255,0.15)',
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
   },
-  loadingRoot: {
-    flex: 1,
-    backgroundColor: '#090d16',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  body: {
-    flex: 1,
-  },
+  toastText: { color: '#e7e9ee', fontSize: 14 },
 })
