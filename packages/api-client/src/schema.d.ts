@@ -1119,6 +1119,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/titles/{tmdb_id}/remakes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Title Remakes
+         * @description Films remade from this one, in any language, oldest first.
+         */
+        get: operations["read_title_remakes_api_v1_titles__tmdb_id__remakes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/titles/{tmdb_id}/radarr": {
         parameters: {
             query?: never;
@@ -4399,6 +4419,19 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** Remake */
+        Remake: {
+            /** Tmdb Id */
+            tmdb_id: number;
+            /** Title */
+            title: string;
+            /** Year */
+            year: number | null;
+            /** Original Language */
+            original_language: string;
+            /** Poster Path */
+            poster_path: string | null;
+        };
         /** Resolution */
         Resolution: {
             /** Tmdb Id */
@@ -6861,6 +6894,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TitleDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_title_remakes_api_v1_titles__tmdb_id__remakes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tmdb_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Remake"][];
                 };
             };
             /** @description Validation Error */

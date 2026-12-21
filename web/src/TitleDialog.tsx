@@ -73,6 +73,13 @@ export default function TitleDialog({ tmdbId, onClose }: { tmdbId: number | null
     window.open(`https://www.themoviedb.org/search?query=${encodeURIComponent(filmName)}`, '_blank')
   }
 
+  const openFilm = (newTmdbId: number) => {
+    if (activeId !== null) {
+      setHistory((prev) => [...prev, activeId])
+    }
+    setActiveId(newTmdbId)
+  }
+
   const handleBack = () => {
     setHistory((prev) => {
       if (prev.length === 0) return prev
@@ -100,6 +107,7 @@ export default function TitleDialog({ tmdbId, onClose }: { tmdbId: number | null
             tmdbId={activeId}
             onClose={() => dialog.current?.close()}
             onSelectFilm={handleSelectFilm}
+            onOpenFilm={openFilm}
             onSelectPerson={(pid) => setPersonId(pid)}
             onBack={history.length > 0 ? handleBack : undefined}
             searchingTitle={searchingTitle}
@@ -111,10 +119,7 @@ export default function TitleDialog({ tmdbId, onClose }: { tmdbId: number | null
         onClose={() => setPersonId(null)}
         onSelectFilm={(newTmdbId) => {
           setPersonId(null)
-          if (activeId !== null) {
-            setHistory((prev) => [...prev, activeId])
-          }
-          setActiveId(newTmdbId)
+          openFilm(newTmdbId)
         }}
       />
     </>
@@ -401,6 +406,7 @@ function Details({
   tmdbId,
   onClose,
   onSelectFilm,
+  onOpenFilm,
   onSelectPerson,
   onBack,
   searchingTitle,
@@ -408,6 +414,7 @@ function Details({
   tmdbId: number
   onClose: () => void
   onSelectFilm?: (title: string) => void
+  onOpenFilm: (tmdbId: number) => void
   onSelectPerson?: (personId: number) => void
   onBack?: () => void
   searchingTitle?: string | null
@@ -803,6 +810,8 @@ function Details({
 
             {/* Genres & Moods */}
             <Chips genres={film.genres} moods={film.moods} />
+
+            <Remakes film={film} onOpenFilm={onOpenFilm} />
           </div>
         )}
 
@@ -843,6 +852,56 @@ function Details({
         </div>
       </div>
     </div>
+  )
+}
+
+const languageName = new Intl.DisplayNames(['en'], { type: 'language' })
+
+/** Films remade from this one, from Wikidata; hidden when there are none. */
+function Remakes({ film, onOpenFilm }: { film: TitleDetail; onOpenFilm: (tmdbId: number) => void }) {
+  const remakes = useQuery({
+    queryKey: ['title-remakes', film.tmdb_id],
+    queryFn: async () => {
+      const { data, error } = await api.GET('/api/v1/titles/{tmdb_id}/remakes', {
+        params: { path: { tmdb_id: film.tmdb_id } },
+      })
+      if (error) throw new Error(errorMessage(error))
+      return data
+    },
+    staleTime: 60 * 60_000,
+  })
+  if (!remakes.data?.length) return null
+  const languages = new Set(
+    remakes.data.map((r) => r.original_language).filter((l) => l !== film.original_language),
+  )
+  return (
+    <section>
+      <h3 className="text-sm text-white/45">
+        Remade {remakes.data.length} {remakes.data.length === 1 ? 'time' : 'times'}
+        {languages.size > 0 &&
+          `, in ${languages.size} other ${languages.size === 1 ? 'language' : 'languages'}`}
+      </h3>
+      <ul className="mt-2 flex gap-3 overflow-x-auto pb-1">
+        {remakes.data.map((r) => (
+          <li key={r.tmdb_id} className="w-20 shrink-0">
+            <button
+              type="button"
+              onClick={() => onOpenFilm(r.tmdb_id)}
+              title={`View ${r.title}`}
+              className="block w-full rounded-lg text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+            >
+              <Poster path={r.poster_path} title={r.title} className="transition-opacity hover:opacity-80" />
+              <span className="mt-1 line-clamp-2 block break-words text-xs leading-tight text-white/85">{r.title}</span>
+              <span className="block text-[11px] text-white/45">
+                {[r.year, r.original_language && languageName.of(r.original_language)]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 

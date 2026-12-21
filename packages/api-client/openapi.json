@@ -3189,6 +3189,50 @@
         }
       }
     },
+    "/api/v1/titles/{tmdb_id}/remakes": {
+      "get": {
+        "summary": "Read Title Remakes",
+        "description": "Films remade from this one, in any language, oldest first.",
+        "operationId": "read_title_remakes_api_v1_titles__tmdb_id__remakes_get",
+        "parameters": [
+          {
+            "name": "tmdb_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Tmdb Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Remake"
+                  },
+                  "title": "Response Read Title Remakes Api V1 Titles  Tmdb Id  Remakes Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/titles/{tmdb_id}/radarr": {
       "get": {
         "summary": "Read Title Radarr",
@@ -12515,6 +12559,53 @@
           "total"
         ],
         "title": "RecentlyAddedResponse"
+      },
+      "Remake": {
+        "properties": {
+          "tmdb_id": {
+            "type": "integer",
+            "title": "Tmdb Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          },
+          "original_language": {
+            "type": "string",
+            "title": "Original Language"
+          },
+          "poster_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Poster Path"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tmdb_id",
+          "title",
+          "year",
+          "original_language",
+          "poster_path"
+        ],
+        "title": "Remake"
       },
       "Resolution": {
         "properties": {

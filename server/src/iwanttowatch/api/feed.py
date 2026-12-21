@@ -29,7 +29,7 @@ from iwanttowatch.api.streaming import (
     title_availability,
 )
 from iwanttowatch.availability import availability
-from iwanttowatch.catalog import backfill_person_profiles
+from iwanttowatch.catalog import backfill_person_profiles, ensure_titles
 from iwanttowatch.children import (
     allowed_certificates,
     allowed_for,
@@ -72,6 +72,7 @@ from iwanttowatch.models import (
     get_setting,
 )
 from iwanttowatch.moods import moods_for
+from iwanttowatch.remakes import remake_ids
 from iwanttowatch.taste import (
     REACTION_FALLBACK,
     answer_clash_hypothesis,
@@ -908,6 +909,39 @@ def read_title(
             timings.get("radarr_ms", 0.0),
         )
     return detail
+
+
+class Remake(BaseModel):
+    tmdb_id: int
+    title: str
+    year: int | None
+    original_language: str
+    poster_path: str | None
+
+
+@router.get("/titles/{tmdb_id}/remakes")
+def read_title_remakes(
+    tmdb_id: int, user: CurrentUser, session: DbSession, tmdb: Tmdb
+) -> list[Remake]:
+    """Films remade from this one, in any language, oldest first."""
+    ids = remake_ids(session, tmdb_id)
+    session.commit()
+    titles = ensure_titles(session, tmdb, ids)
+    session.commit()
+    films = sorted(
+        (t for t in titles.values() if allowed_for(t, user.region, user.allowed_certificates)),
+        key=lambda t: (t.year or 9999, t.title),
+    )
+    return [
+        Remake(
+            tmdb_id=t.tmdb_id,
+            title=t.title,
+            year=t.year,
+            original_language=t.original_language,
+            poster_path=t.poster_path,
+        )
+        for t in films
+    ]
 
 
 @router.get("/titles/{tmdb_id}/radarr")

@@ -314,6 +314,10 @@ The "Fix next" findings from the v0.1.95 review. They change results, waste work
 - [ ] **Mobile app works while the server is down:** the app never shows its offline cache when the server is unreachable at launch, and a 502 during a server restart shows "Please Sign In" though the session is valid.
 - [ ] **Real Home Assistant minimum (ha-iwanttowatch):** `hacs.json` claims Home Assistant 2024.1 but the integration uses APIs from 2024.12. Set the real minimum.
 
+#### Batch 8 — Film details (2026-12-21)
+
+- [x] **Remakes on the original film:** a film's **Details** tab lists its remakes in any language ("Remade 4 times, in 4 other languages"), each opening that film. TMDb doesn't link remakes, so `remakes.py` asks Wikidata for films "based on" (P144) the original by TMDb ID, leaving out parodies, pornographic spoofs, and short films, and caches the answer for 30 days in `api_cache`; `GET /api/v1/titles/{tmdb_id}/remakes` loads them after the dialog opens and applies child profiles' certificate limits (2026-12-21).
+
 ### After the Web App: mobile and multi-device roadmap
 
 Detailed analysis and trade-offs are documented in [`docs/multi-device-architecture.md`](multi-device-architecture.md).
