@@ -318,7 +318,7 @@ The "Fix next" findings from the v0.1.95 review. They change results, waste work
 
 #### Batch 8 — Film details (2026-12-21)
 
-- [x] **Remakes on the original film:** a film's **Details** tab lists its remakes in any language ("Remade 4 times, in 4 other languages"), each opening that film. TMDb doesn't link remakes, so `remakes.py` asks Wikidata for films "based on" (P144) the original by TMDb ID, leaving out parodies, pornographic spoofs, and short films, and caches the answer for 30 days in `api_cache`; `GET /api/v1/titles/{tmdb_id}/remakes` loads them after the dialog opens and applies child profiles' certificate limits (2026-12-21).
+- [x] **Remakes and originals:** a film with remakes or an original gets a **Remake & Original** tab, opened from a chip under the match and IMDb badges ("Remake of Manichitrathazhu", "Remade 4×"). The tab lists the original and the remakes in any language ("Remade 4 times, in 4 other languages"), each opening that film. TMDb doesn't link remakes, so `remakes.py` asks Wikidata for "based on" (P144) links in both directions by TMDb ID, leaving out parodies, pornographic spoofs, and short films, and caches the answer for 30 days in `api_cache`; `GET /api/v1/titles/{tmdb_id}/remakes` loads them after the dialog opens and applies child profiles' certificate limits (2026-12-21).
 
 ### After the Web App: mobile and multi-device roadmap
 

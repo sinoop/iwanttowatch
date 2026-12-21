@@ -3192,7 +3192,7 @@
     "/api/v1/titles/{tmdb_id}/remakes": {
       "get": {
         "summary": "Read Title Remakes",
-        "description": "Films remade from this one, in any language, oldest first.",
+        "description": "The films this one remakes and its remakes, in any language.",
         "operationId": "read_title_remakes_api_v1_titles__tmdb_id__remakes_get",
         "parameters": [
           {
@@ -3211,11 +3211,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/Remake"
-                  },
-                  "title": "Response Read Title Remakes Api V1 Titles  Tmdb Id  Remakes Get"
+                  "$ref": "#/components/schemas/RelatedFilms"
                 }
               }
             }
@@ -12663,7 +12659,7 @@
         ],
         "title": "RecentlyAddedResponse"
       },
-      "Remake": {
+      "RelatedFilm": {
         "properties": {
           "tmdb_id": {
             "type": "integer",
@@ -12708,7 +12704,31 @@
           "original_language",
           "poster_path"
         ],
-        "title": "Remake"
+        "title": "RelatedFilm"
+      },
+      "RelatedFilms": {
+        "properties": {
+          "originals": {
+            "items": {
+              "$ref": "#/components/schemas/RelatedFilm"
+            },
+            "type": "array",
+            "title": "Originals"
+          },
+          "remakes": {
+            "items": {
+              "$ref": "#/components/schemas/RelatedFilm"
+            },
+            "type": "array",
+            "title": "Remakes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "originals",
+          "remakes"
+        ],
+        "title": "RelatedFilms"
       },
       "Resolution": {
         "properties": {

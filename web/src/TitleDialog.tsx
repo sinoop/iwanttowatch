@@ -4,6 +4,7 @@ import type {
   FamilyWatchability,
   Me,
   Reaction,
+  RelatedFilms,
   TitleDetail,
 } from '@iwanttowatch/api-client'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -33,7 +34,7 @@ import { TagIcon } from './TagIcon'
 import PersonDialog from './PersonDialog'
 import { TrashIcon } from './settings/SettingsLayout'
 
-type TitleTab = 'details' | 'tags' | 'cast' | 'family' | 'watch'
+type TitleTab = 'details' | 'tags' | 'cast' | 'remakes' | 'family' | 'watch'
 
 /** A film's details: why it was suggested, who made it, and where to watch it. */
 export default function TitleDialog({ tmdbId, onClose }: { tmdbId: number | null; onClose: () => void }) {
@@ -449,6 +450,17 @@ function Details({
     enabled: !me?.is_child,
     staleTime: 30_000,
   })
+  const related = useQuery({
+    queryKey: ['title-remakes', tmdbId],
+    queryFn: async () => {
+      const { data, error } = await api.GET('/api/v1/titles/{tmdb_id}/remakes', {
+        params: { path: { tmdb_id: tmdbId } },
+      })
+      if (error) throw new Error(errorMessage(error))
+      return data
+    },
+    staleTime: 60 * 60_000,
+  })
   const shortlistOverride = useQuery<boolean | null>({
     queryKey: ['shortlist-override', tmdbId],
     queryFn: () => null,
@@ -554,6 +566,9 @@ function Details({
   const watchOptionCount =
     (film.availability.on_jellyfin ? 1 : 0) +
     new Set(film.availability.offers.map((offer) => offer.provider_id)).size
+  const originals = related.data?.originals ?? []
+  const remakes = related.data?.remakes ?? []
+  const hasRelated = originals.length > 0 || remakes.length > 0
   const hasExplanation = Boolean(film.explanation)
   const hasWatchability = Boolean(film.family_watchability)
   const hasAllAi = hasExplanation && hasWatchability
@@ -579,6 +594,19 @@ function Details({
       ),
     },
     ...(hasPeople ? [{ id: 'cast' as const, label: 'Cast & Crew' }] : []),
+    ...(hasRelated
+      ? [
+          {
+            id: 'remakes' as const,
+            label: 'Remake & Original',
+            badge: (
+              <span className={segmentedBadgeClass({ active: activeTab === 'remakes', size: 'xs' })}>
+                {originals.length + remakes.length}
+              </span>
+            ),
+          },
+        ]
+      : []),
     {
       id: 'family',
       label: 'Family Watchability',
@@ -638,6 +666,24 @@ function Details({
                     <PersonCreditChip key={p.id} person={p} onSelect={onSelectPerson} />
                   ))}
                 </div>
+              )}
+              {hasRelated && (
+                <button
+                  type="button"
+                  onClick={() => selectTab('remakes')}
+                  title="Show remakes and original"
+                  className="mt-2 inline-flex max-w-full items-center gap-1 rounded-full border border-amber-500/35 bg-amber-500/15 px-2.5 py-0.5 text-xs font-medium text-amber-200 transition-colors hover:bg-amber-500/25 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+                >
+                  <TagIcon tagId="remake" />
+                  <span className="truncate">
+                    {[
+                      originals.length > 0 && `Remake of ${originals[0].title}`,
+                      remakes.length > 0 && `Remade ${remakes.length}×`,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
+                </button>
               )}
             </div>
           </div>
@@ -799,8 +845,6 @@ function Details({
 
               {/* Genres & Moods */}
               <Chips genres={film.genres} moods={film.moods} />
-
-              <Remakes film={film} onOpenFilm={onOpenFilm} />
             </div>
           )}
 
@@ -840,6 +884,26 @@ function Details({
                     ),
                 )}
               </dl>
+            </div>
+          )}
+
+          {activeTab === 'remakes' && hasRelated && (
+            <div
+              role="tabpanel"
+              id="title-panel-remakes"
+              aria-labelledby="title-tab-remakes"
+              className="space-y-5"
+            >
+              {originals.length > 0 && (
+                <RelatedRow heading="Remake of" films={originals} onOpenFilm={onOpenFilm} />
+              )}
+              {remakes.length > 0 && (
+                <RelatedRow
+                  heading={remadeHeading(remakes, film.original_language)}
+                  films={remakes}
+                  onOpenFilm={onOpenFilm}
+                />
+              )}
             </div>
           )}
 
@@ -886,32 +950,30 @@ function Details({
 
 const languageName = new Intl.DisplayNames(['en'], { type: 'language' })
 
-/** Films remade from this one, from Wikidata; hidden when there are none. */
-function Remakes({ film, onOpenFilm }: { film: TitleDetail; onOpenFilm: (tmdbId: number) => void }) {
-  const remakes = useQuery({
-    queryKey: ['title-remakes', film.tmdb_id],
-    queryFn: async () => {
-      const { data, error } = await api.GET('/api/v1/titles/{tmdb_id}/remakes', {
-        params: { path: { tmdb_id: film.tmdb_id } },
-      })
-      if (error) throw new Error(errorMessage(error))
-      return data
-    },
-    staleTime: 60 * 60_000,
-  })
-  if (!remakes.data?.length) return null
-  const languages = new Set(
-    remakes.data.map((r) => r.original_language).filter((l) => l !== film.original_language),
-  )
+type RelatedFilm = RelatedFilms['remakes'][number]
+
+function remadeHeading(remakes: RelatedFilm[], originalLanguage: string): string {
+  const languages = new Set(remakes.map((r) => r.original_language).filter((l) => l !== originalLanguage))
+  const times = `Remade ${remakes.length} ${remakes.length === 1 ? 'time' : 'times'}`
+  if (languages.size === 0) return times
+  return `${times}, in ${languages.size} other ${languages.size === 1 ? 'language' : 'languages'}`
+}
+
+/** A row of posters for related films, each opening that film. */
+function RelatedRow({
+  heading,
+  films,
+  onOpenFilm,
+}: {
+  heading: string
+  films: RelatedFilm[]
+  onOpenFilm: (tmdbId: number) => void
+}) {
   return (
     <section>
-      <h3 className="text-sm text-white/45">
-        Remade {remakes.data.length} {remakes.data.length === 1 ? 'time' : 'times'}
-        {languages.size > 0 &&
-          `, in ${languages.size} other ${languages.size === 1 ? 'language' : 'languages'}`}
-      </h3>
+      <h3 className="text-sm text-white/45">{heading}</h3>
       <ul className="mt-2 flex gap-3 overflow-x-auto pb-1">
-        {remakes.data.map((r) => (
+        {films.map((r) => (
           <li key={r.tmdb_id} className="w-20 shrink-0">
             <button
               type="button"

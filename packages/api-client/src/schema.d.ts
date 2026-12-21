@@ -1128,7 +1128,7 @@ export interface paths {
         };
         /**
          * Read Title Remakes
-         * @description Films remade from this one, in any language, oldest first.
+         * @description The films this one remakes and its remakes, in any language.
          */
         get: operations["read_title_remakes_api_v1_titles__tmdb_id__remakes_get"];
         put?: never;
@@ -4479,8 +4479,8 @@ export interface components {
             /** Total */
             total: number;
         };
-        /** Remake */
-        Remake: {
+        /** RelatedFilm */
+        RelatedFilm: {
             /** Tmdb Id */
             tmdb_id: number;
             /** Title */
@@ -4491,6 +4491,13 @@ export interface components {
             original_language: string;
             /** Poster Path */
             poster_path: string | null;
+        };
+        /** RelatedFilms */
+        RelatedFilms: {
+            /** Originals */
+            originals: components["schemas"]["RelatedFilm"][];
+            /** Remakes */
+            remakes: components["schemas"]["RelatedFilm"][];
         };
         /** Resolution */
         Resolution: {
@@ -6984,7 +6991,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Remake"][];
+                    "application/json": components["schemas"]["RelatedFilms"];
                 };
             };
             /** @description Validation Error */

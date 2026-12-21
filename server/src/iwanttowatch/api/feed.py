@@ -72,7 +72,7 @@ from iwanttowatch.models import (
     get_setting,
 )
 from iwanttowatch.moods import moods_for
-from iwanttowatch.remakes import remake_ids
+from iwanttowatch.remakes import related_ids
 from iwanttowatch.taste import (
     REACTION_FALLBACK,
     answer_clash_hypothesis,
@@ -911,7 +911,7 @@ def read_title(
     return detail
 
 
-class Remake(BaseModel):
+class RelatedFilm(BaseModel):
     tmdb_id: int
     title: str
     year: int | None
@@ -919,29 +919,43 @@ class Remake(BaseModel):
     poster_path: str | None
 
 
+class RelatedFilms(BaseModel):
+    # Films this one is a remake of, and films remade from it, oldest first.
+    originals: list[RelatedFilm]
+    remakes: list[RelatedFilm]
+
+
 @router.get("/titles/{tmdb_id}/remakes")
 def read_title_remakes(
     tmdb_id: int, user: CurrentUser, session: DbSession, tmdb: Tmdb
-) -> list[Remake]:
-    """Films remade from this one, in any language, oldest first."""
-    ids = remake_ids(session, tmdb_id)
+) -> RelatedFilms:
+    """The films this one remakes and its remakes, in any language."""
+    related = related_ids(session, tmdb_id)
     session.commit()
-    titles = ensure_titles(session, tmdb, ids)
+    titles = ensure_titles(session, tmdb, related["originals"] + related["remakes"])
     session.commit()
-    films = sorted(
-        (t for t in titles.values() if allowed_for(t, user.region, user.allowed_certificates)),
-        key=lambda t: (t.year or 9999, t.title),
-    )
-    return [
-        Remake(
-            tmdb_id=t.tmdb_id,
-            title=t.title,
-            year=t.year,
-            original_language=t.original_language,
-            poster_path=t.poster_path,
+
+    def films(ids: list[int]) -> list[RelatedFilm]:
+        shown = sorted(
+            (
+                titles[i]
+                for i in ids
+                if i in titles and allowed_for(titles[i], user.region, user.allowed_certificates)
+            ),
+            key=lambda t: (t.year or 9999, t.title),
         )
-        for t in films
-    ]
+        return [
+            RelatedFilm(
+                tmdb_id=t.tmdb_id,
+                title=t.title,
+                year=t.year,
+                original_language=t.original_language,
+                poster_path=t.poster_path,
+            )
+            for t in shown
+        ]
+
+    return RelatedFilms(originals=films(related["originals"]), remakes=films(related["remakes"]))
 
 
 @router.get("/titles/{tmdb_id}/radarr")
