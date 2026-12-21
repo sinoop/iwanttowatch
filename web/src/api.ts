@@ -318,6 +318,7 @@ export function refreshAfterReaction(queryClient: QueryClient, tmdbId: number) {
   queryClient.invalidateQueries({ queryKey: ['feed'] })
   queryClient.invalidateQueries({ queryKey: ['together'] })
   queryClient.invalidateQueries({ queryKey: ['title', tmdbId] })
+  queryClient.invalidateQueries({ queryKey: ['person'] })
   queryClient.invalidateQueries({ queryKey: ['jellyfin', 'rating-prompts'] })
   queryClient.invalidateQueries({ queryKey: ['jellyfin', 'in-progress'] })
 }

@@ -1,10 +1,18 @@
 import type { components, Reaction } from '@iwanttowatch/api-client'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
-import { Image, View, type StyleProp, type ViewStyle } from 'react-native'
+import { Image, ScrollView, View, useWindowDimensions } from 'react-native'
 import Svg, { Path } from 'react-native-svg'
-import { api, fetchTitleDetail, ratingToReaction, type TitlePreview, useFavoritePerson, usePerson } from './api'
-import { ReactionBadge } from './RateDialog'
+import {
+  api,
+  fetchTitleDetail,
+  ratingToReaction,
+  type TitlePreview,
+  useFavoritePerson,
+  usePerson,
+  useQuickRate,
+} from './api'
+import { ReactionBadge, ReactionIcon } from './RateDialog'
 import { JellyfinLogo, ProviderLogo } from './Streaming'
 import { ImdbBadge, MatchBadge } from './TitleDialog'
 import { tw } from './tw'
@@ -12,6 +20,7 @@ import {
   Button,
   Dialog,
   ErrorText,
+  Grid,
   Icon,
   Input,
   Poster,
@@ -49,146 +58,169 @@ export function HeartIcon({ filled, size = 16, color = '#e7e9ee' }: { filled: bo
   )
 }
 
-function FilmCreditRow({
+function FilmCreditTile({
   film,
-  highlight,
+  isPopular = false,
   scoringMatch = false,
-  divider,
+  ratingBusy = false,
   onPrefetchSchedule,
   onPrefetchCancel,
   onPrefetchImmediate,
   onSelect,
+  onQuickRate,
 }: {
   film: PersonCredit
-  highlight?: 'section' | 'inline'
+  isPopular?: boolean
   scoringMatch?: boolean
-  /** The divide-y line above every row but the first. */
-  divider?: StyleProp<ViewStyle>
+  ratingBusy?: boolean
   onPrefetchSchedule: (tmdbId: number) => void
   onPrefetchCancel: () => void
   onPrefetchImmediate: (tmdbId: number) => void
   onSelect: (film: PersonCredit) => void
+  onQuickRate: (film: PersonCredit, reaction: Reaction | 'watched') => void
 }) {
-  const rowStyle =
-    highlight === 'inline' ? tw`border-l-2 border-amber-400/70 bg-amber-500/7` : undefined
-  const activeStyle =
-    highlight === 'section'
-      ? tw`bg-amber-400/10`
-      : highlight === 'inline'
-        ? tw`bg-amber-500/12`
-        : tw`bg-white/4`
-
   const reaction =
     (film.user_reaction as Reaction | null) ||
     (film.user_rating !== null && film.user_rating !== undefined ? ratingToReaction(film.user_rating) : null)
 
+  const roleLabel = film.character
+    ? film.job
+      ? `${film.job} · as ${film.character}`
+      : `as ${film.character}`
+    : film.job || ''
+
+  const hasWatchBadges = Boolean(film.in_library || (film.streaming_offers?.length ?? 0) > 0)
+
   return (
-    <View style={divider}>
-      <Tap
-        onHoverIn={() => onPrefetchSchedule(film.tmdb_id)}
-        onHoverOut={onPrefetchCancel}
-        onFocus={() => onPrefetchImmediate(film.tmdb_id)}
-        onPress={() => onSelect(film)}
-        style={[tw`w-full flex-row items-center justify-between gap-3 rounded-lg px-2 py-2.5`, rowStyle]}
-        activeStyle={activeStyle}
-      >
-        {({ focused, pressed }) => (
-          <>
-            <View style={tw`min-w-0 shrink flex-row items-center gap-3`}>
-              <View style={tw`w-10 shrink-0 sm:w-11`}>
-                <Poster path={film.poster_path ?? null} title={film.title} style={tw`rounded-md`} />
-              </View>
-              <View style={tw`min-w-0 shrink`}>
-                <View style={tw`flex-row items-center gap-2`}>
-                  <T
-                    numberOfLines={1}
-                    style={[tw`shrink text-sm font-semibold text-white`, (focused || pressed) && tw`text-accent`]}
-                  >
-                    {film.title}
-                  </T>
-                  {film.year ? <T style={tw`shrink-0 text-xs text-white/40`}>({film.year})</T> : null}
-                  {highlight === 'inline' && (
-                    <View style={tw`shrink-0 rounded bg-amber-400/15 px-1.5 py-0.5`}>
-                      <T style={tw`text-[10px] font-semibold text-amber-300`}>Popular</T>
-                    </View>
-                  )}
-                </View>
+    <View style={tw`flex-col`}>
+      <View style={tw`relative overflow-hidden rounded-xl border border-white/10 bg-white/3`}>
+        <Tap
+          onHoverIn={() => onPrefetchSchedule(film.tmdb_id)}
+          onHoverOut={onPrefetchCancel}
+          onFocus={() => onPrefetchImmediate(film.tmdb_id)}
+          onPress={() => onSelect(film)}
+          accessibilityLabel={`${film.title}${film.year ? ` (${film.year})` : ''}`}
+          style={tw`w-full`}
+          activeStyle={tw`opacity-90`}
+        >
+          <Poster path={film.poster_path ?? null} title={film.title} style={tw`rounded-none`} />
+        </Tap>
 
-                <View style={tw`mt-0.5 flex-row flex-wrap items-center gap-1.5`}>
-                  {film.job ? (
-                    film.character ? (
-                      <View style={tw`rounded bg-amber-500/15 px-1.5 py-px`}>
-                        <T style={tw`text-[10px] font-semibold text-amber-300`}>{film.job}</T>
-                      </View>
-                    ) : (
-                      <T style={tw`text-xs font-medium text-white/70`}>{film.job}</T>
-                    )
-                  ) : null}
-                  {film.character ? (
-                    <T numberOfLines={1} style={tw`max-w-[200px] text-xs text-white/50`}>
-                      as {film.character}
-                    </T>
-                  ) : null}
-                </View>
-
-                {/* Badges row */}
-                <View style={tw`mt-1 flex-row flex-wrap items-center gap-1.5`}>
-                  {film.match !== null && film.match !== undefined ? (
-                    <MatchBadge match={film.match} />
-                  ) : scoringMatch ? (
-                    <View
-                      accessibilityLabel="Calculating match"
-                      style={tw`size-10 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/4`}
-                    >
-                      <Spinner />
-                    </View>
-                  ) : null}
-                  {film.imdb_rating !== null && film.imdb_rating !== undefined ? (
-                    <ImdbBadge imdb={{ id: '', rating: film.imdb_rating, votes: film.imdb_votes ?? 0 }} showVotes />
-                  ) : film.vote_average ? (
-                    <View style={tw`rounded bg-white/10 px-1.5 py-0.5`}>
-                      <T style={[tw`text-[10px] font-medium text-white/70`, TABULAR]}>
-                        TMDb {film.vote_average.toFixed(1)}
-                      </T>
-                    </View>
-                  ) : null}
-                  {film.in_library && (
-                    <View accessibilityLabel="On Jellyfin" style={tw`flex-row items-center`}>
-                      <JellyfinLogo size={18} />
-                    </View>
-                  )}
-                  {film.streaming_offers?.map((offer) => (
-                    <View
-                      key={offer.provider_id}
-                      accessibilityLabel={`On ${offer.name}${offer.kind === 'flatrate' ? '' : ' (free)'}`}
-                      style={tw`flex-row items-center`}
-                    >
-                      <ProviderLogo path={offer.logo_path} name={offer.name} size={18} />
-                    </View>
-                  ))}
-                </View>
-              </View>
+        {/* Top-left Match + IMDb/TMDb overlay */}
+        <View pointerEvents="none" style={tw`absolute top-2 left-2 flex-row flex-wrap items-center gap-1`}>
+          {film.match !== null && film.match !== undefined ? (
+            <MatchBadge match={film.match} />
+          ) : scoringMatch ? (
+            <View
+              accessibilityLabel="Calculating match"
+              style={tw`size-8 shrink-0 items-center justify-center rounded-full border border-white/15 bg-black/75`}
+            >
+              <Spinner />
             </View>
-
-            {/* Right status: personal reaction or watched pill */}
-            <View style={tw`shrink-0 flex-row items-center gap-2`}>
-              {reaction ? (
-                <ReactionBadge reaction={reaction} />
-              ) : film.watched ? (
-                <View style={tw`rounded bg-white/5 px-2 py-0.5`}>
-                  <T style={tw`text-xs text-white/40`}>✓ Watched</T>
-                </View>
-              ) : null}
-              <Icon
-                viewBox="0 0 20 20"
-                size={16}
-                fill={focused || pressed ? '#ffffff' : 'rgba(255,255,255,0.3)'}
-                d="M7.21 14.77a.75.75 0 0 1 .02-1.06L11.168 10 7.23 6.29a.75.75 0 1 1 1.04-1.08l4.5 4.25a.75.75 0 0 1 0 1.08l-4.5 4.25a.75.75 0 0 1-1.06-.02Z"
-              />
+          ) : null}
+          {film.imdb_rating !== null && film.imdb_rating !== undefined ? (
+            <ImdbBadge imdb={{ id: '', rating: film.imdb_rating, votes: film.imdb_votes ?? 0 }} />
+          ) : film.vote_average ? (
+            <View style={tw`rounded-full border border-white/10 bg-black/75 px-1.5 py-0.5`}>
+              <T style={[tw`text-[10px] font-semibold text-white/80`, TABULAR]}>
+                TMDb {film.vote_average.toFixed(1)}
+              </T>
             </View>
-          </>
+          ) : null}
+        </View>
+
+        {/* Top-right Popular star indicator */}
+        {isPopular && (
+          <View
+            pointerEvents="none"
+            accessibilityLabel="Popular film"
+            style={tw`absolute top-2 right-2 rounded-full border border-amber-400/40 bg-amber-500/20 px-1.5 py-0.5`}
+          >
+            <T style={tw`text-[10px] font-bold text-amber-200`}>★</T>
+          </View>
         )}
-      </Tap>
+
+        {/* Bottom quick-rate capsule (matches Discover FeedCard on mobile & TV) */}
+        <View
+          accessibilityLabel={`Quick rate ${film.title}`}
+          style={tw`absolute bottom-2 left-2 z-10 flex-row items-center gap-0.5 rounded-full border border-white/15 bg-black/70 p-0.5`}
+        >
+          {(
+            [
+              { id: 'watched', label: 'Watched', active: Boolean(film.watched && !reaction), activeColor: '#ffffff', activeBg: tw`bg-white/20` },
+              { id: 'disliked', label: 'Didn’t like', active: reaction === 'disliked', activeColor: '#fda4af', activeBg: tw`bg-rose-500/30` },
+              { id: 'liked', label: 'Liked', active: reaction === 'liked', activeColor: '#6ee7b7', activeBg: tw`bg-emerald-500/30` },
+              { id: 'loved', label: 'Loved', active: reaction === 'loved', activeColor: '#fda4af', activeBg: tw`bg-rose-500/30` },
+            ] as const
+          ).map((btn) => (
+            <Tap
+              key={btn.id}
+              disabled={ratingBusy}
+              accessibilityLabel={btn.label}
+              accessibilityState={{ selected: btn.active }}
+              onPress={() => onQuickRate(film, btn.id)}
+              style={[tw`rounded-full p-1`, btn.active && btn.activeBg]}
+              activeStyle={tw`bg-white/15`}
+            >
+              <ReactionIcon
+                reaction={btn.id}
+                size={14}
+                color={btn.active ? btn.activeColor : 'rgba(255,255,255,0.75)'}
+              />
+            </Tap>
+          ))}
+        </View>
+      </View>
+
+      {/* Metadata below poster */}
+      <View style={tw`mt-2 flex-row items-start justify-between gap-1.5 px-0.5`}>
+        <Tap onPress={() => onSelect(film)} style={tw`min-w-0 flex-1`}>
+          <T numberOfLines={1} style={tw`text-xs font-semibold text-white`}>
+            {film.title}
+          </T>
+          <View style={tw`mt-0.5 flex-row items-center gap-1`}>
+            {film.year ? <T style={[tw`shrink-0 text-[11px] text-white/50`, TABULAR]}>{film.year}</T> : null}
+            {film.year && roleLabel ? <T style={tw`text-[11px] text-white/40`}>·</T> : null}
+            {roleLabel ? (
+              <T numberOfLines={1} style={tw`min-w-0 shrink text-[11px] text-white/60`}>
+                {roleLabel}
+              </T>
+            ) : null}
+          </View>
+        </Tap>
+
+        {hasWatchBadges && (
+          <View style={tw`shrink-0 flex-row items-center gap-1 pt-0.5`}>
+            {film.in_library && (
+              <View accessibilityLabel="On Jellyfin" style={tw`flex-row items-center`}>
+                <JellyfinLogo size={16} />
+              </View>
+            )}
+            {film.streaming_offers?.slice(0, 2).map((offer) => (
+              <View
+                key={offer.provider_id}
+                accessibilityLabel={`On ${offer.name}${offer.kind === 'flatrate' ? '' : ' (free)'}`}
+                style={tw`flex-row items-center`}
+              >
+                <ProviderLogo path={offer.logo_path} name={offer.name} size={16} />
+              </View>
+            ))}
+          </View>
+        )}
+      </View>
+
+      {/* Personal reaction or watched pill */}
+      {(reaction || film.watched) && (
+        <View style={tw`mt-1 flex-row px-0.5`}>
+          {reaction ? (
+            <ReactionBadge reaction={reaction} />
+          ) : (
+            <View style={tw`rounded-full border border-white/10 bg-white/5 px-2 py-0.5`}>
+              <T style={tw`text-[10px] font-medium text-white/50`}>✓ Watched</T>
+            </View>
+          )}
+        </View>
+      )}
     </View>
   )
 }
@@ -203,10 +235,17 @@ interface PersonDialogProps {
 }
 
 export default function PersonDialog({ personId, onClose, onSelectFilm, onBack, backLabel }: PersonDialogProps) {
+  const { width, height } = useWindowDimensions()
+  const wide = width >= 640
+  const dialogWidth = wide ? Math.min(width * 0.9, 1216) : width
+  const dialogHeight = wide ? Math.min(height * 0.88, 896) : height - 24
+  const dossierWidth = Math.min(300, Math.max(230, Math.round(dialogWidth * 0.26)))
+
   const queryClient = useQueryClient()
   const prefetchTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const personQuery = usePerson(personId)
   const favoriteMutation = useFavoritePerson()
+  const quickRate = useQuickRate()
   const [prevPersonId, setPrevPersonId] = useState<number | null>(personId)
   const [tab, setTab] = useState<'available' | 'all'>('available')
   const [roleFilter, setRoleFilter] = useState<'all' | 'directed' | 'acted'>('all')
@@ -279,8 +318,6 @@ export default function PersonDialog({ personId, onClose, onSelectFilm, onBack, 
     ? roleFilteredFilms.filter((f) => !popularIds.has(f.tmdb_id))
     : roleFilteredFilms
   const hasPopularHighlights = canHighlightPopular && popularFilms.length > 0 && otherFilms.length > 0
-  const showPopularSection = !isSearching && hasPopularHighlights
-  const popularHasImdb = popularFilms.some((f) => (f.imdb_votes ?? 0) > 0)
   const allSearchMatchesCount =
     isSearching && tab === 'available' ? filterByRole(allFilms).filter(matchesFilmQuery).length : 0
 
@@ -415,6 +452,26 @@ export default function PersonDialog({ personId, onClose, onSelectFilm, onBack, 
     }
   }
 
+  const handleQuickRate = (film: PersonCredit, next: Reaction | 'watched') => {
+    const nextReaction = next === 'watched' ? null : next
+    if (activePersonId !== null) {
+      queryClient.setQueryData<PersonDetail | null>(['person', activePersonId], (current) => {
+        if (!current) return current
+        const patchCredit = (credit: PersonCredit): PersonCredit =>
+          credit.tmdb_id === film.tmdb_id ? { ...credit, watched: true, user_reaction: nextReaction } : credit
+        return {
+          ...current,
+          filmography: current.filmography?.map(patchCredit),
+        }
+      })
+    }
+    quickRate.mutate({
+      tmdbId: film.tmdb_id,
+      reaction: nextReaction,
+      watched: true,
+    })
+  }
+
   const toggleFavorite = () => {
     if (!person) return
     favoriteMutation.mutate({
@@ -426,25 +483,370 @@ export default function PersonDialog({ personId, onClose, onSelectFilm, onBack, 
     })
   }
 
-  const row = (film: PersonCredit, i: number, highlight: 'section' | 'inline' | undefined, divider: StyleProp<ViewStyle>) => (
-    <FilmCreditRow
-      key={film.tmdb_id}
-      film={film}
-      highlight={highlight}
-      divider={i > 0 ? divider : undefined}
-      scoringMatch={scoringMatchIds.has(film.tmdb_id)}
-      onPrefetchSchedule={schedulePrefetch}
-      onPrefetchCancel={cancelPrefetch}
-      onPrefetchImmediate={prefetchFilm}
-      onSelect={handleSelectFilm}
-    />
-  )
+  const reactionTotal = person
+    ? person.affinity.loved_count + person.affinity.liked_count + person.affinity.disliked_count
+    : 0
+  const affinityScore = person
+    ? person.affinity.average_rating !== null && person.affinity.average_rating !== undefined
+      ? Math.round(Math.max(0, Math.min(100, person.affinity.average_rating * 10)))
+      : reactionTotal > 0
+        ? Math.round(
+            (person.affinity.loved_count * 100 +
+              person.affinity.liked_count * 75 +
+              person.affinity.disliked_count * 20) /
+              reactionTotal,
+          )
+        : null
+    : null
+
+  const dossierContent = person ? (
+    <View style={tw`p-4 sm:p-5`}>
+      {/* Top nav row */}
+      <View style={tw`flex-row items-center justify-between gap-2`}>
+        {onBack ? (
+          <Tap onPress={onBack} style={tw`min-w-0 shrink rounded-lg px-2 py-1`} activeStyle={tw`bg-white/10`}>
+            <T numberOfLines={1} style={tw`text-xs font-semibold text-white/65`}>
+              ← {backLabel ? `Back to ${backLabel}` : 'Back'}
+            </T>
+          </Tap>
+        ) : (
+          <View />
+        )}
+        {!wide && (
+          <Tap
+            onPress={handleClose}
+            accessibilityLabel="Close"
+            style={tw`size-7 items-center justify-center rounded-full`}
+            activeStyle={tw`bg-white/10`}
+          >
+            <Icon viewBox="0 0 20 20" size={18} fill="rgba(255,255,255,0.5)" d={X_PATH} />
+          </Tap>
+        )}
+      </View>
+
+      {/* Portrait card (wide) or compact row (phone) */}
+      {wide ? (
+        <View style={tw`relative mt-3 h-48 w-full overflow-hidden rounded-2xl border border-white/15 bg-white/5`}>
+          {person.profile_path ? (
+            <Image
+              source={{ uri: tmdbImage(person.profile_path, 'h632') }}
+              accessibilityLabel={person.name}
+              style={tw`h-full w-full`}
+              resizeMode="cover"
+            />
+          ) : (
+            <View style={tw`h-full w-full items-center justify-center bg-[#181d2a]`}>
+              <T style={tw`text-4xl font-bold text-white/30`}>{person.name.slice(0, 2).toUpperCase()}</T>
+            </View>
+          )}
+          <View style={tw`absolute inset-x-0 bottom-0 bg-black/75 px-3.5 py-2.5`}>
+            {person.known_for_department && (
+              <View style={tw`self-start rounded bg-white/15 px-1.5 py-0.5`}>
+                <T style={tw`text-[10px] font-semibold text-white`}>{person.known_for_department}</T>
+              </View>
+            )}
+            <T accessibilityRole="header" numberOfLines={2} style={tw`mt-1 text-lg font-bold text-white`}>
+              {person.name}
+            </T>
+          </View>
+        </View>
+      ) : (
+        <View style={tw`mt-2.5 flex-row items-center gap-3.5`}>
+          <View style={tw`size-16 shrink-0 overflow-hidden rounded-2xl border border-white/15 bg-white/5`}>
+            {person.profile_path ? (
+              <Image
+                source={{ uri: tmdbImage(person.profile_path, 'w185') }}
+                accessibilityLabel={person.name}
+                style={tw`h-full w-full`}
+                resizeMode="cover"
+              />
+            ) : (
+              <View style={tw`h-full w-full items-center justify-center bg-[#181d2a]`}>
+                <T style={tw`text-lg font-bold text-white/30`}>{person.name.slice(0, 2).toUpperCase()}</T>
+              </View>
+            )}
+          </View>
+          <View style={tw`min-w-0 flex-1`}>
+            <T accessibilityRole="header" numberOfLines={1} style={tw`text-lg font-bold text-white`}>
+              {person.name}
+            </T>
+            <View style={tw`mt-0.5 flex-row flex-wrap items-center gap-1.5`}>
+              {person.known_for_department && (
+                <View style={tw`rounded bg-white/10 px-1.5 py-0.5`}>
+                  <T style={tw`text-[11px] font-medium text-white/80`}>{person.known_for_department}</T>
+                </View>
+              )}
+              {person.birthday && (
+                <T style={tw`text-xs text-white/50`}>Born {person.birthday.slice(0, 4)}</T>
+              )}
+            </View>
+          </View>
+        </View>
+      )}
+
+      {/* Birth / Death metadata on wide */}
+      {wide && (person.birthday || person.deathday) && (
+        <T style={tw`mt-2.5 text-[11px] leading-relaxed text-white/50`}>
+          {person.birthday
+            ? `Born ${person.birthday.slice(0, 4)}${person.place_of_birth ? ` in ${person.place_of_birth}` : ''}`
+            : ''}
+          {person.deathday ? ` (Died ${person.deathday.slice(0, 4)})` : ''}
+        </T>
+      )}
+
+      {/* Favourite button */}
+      <Tap
+        onPress={toggleFavorite}
+        disabled={favoriteMutation.isPending}
+        style={[
+          tw`mt-3 w-full flex-row items-center justify-center gap-2 rounded-xl border px-3 py-2`,
+          person.is_favorite ? tw`border-red-500/40 bg-red-500/15` : tw`border-white/10 bg-white/5`,
+        ]}
+        activeStyle={person.is_favorite ? tw`bg-red-500/25` : tw`border-white/20`}
+      >
+        <HeartIcon
+          filled={person.is_favorite}
+          size={14}
+          color={person.is_favorite ? '#fca5a5' : 'rgba(255,255,255,0.75)'}
+        />
+        <T style={[tw`text-xs font-semibold`, person.is_favorite ? tw`text-red-300` : tw`text-white/75`]}>
+          {person.is_favorite ? 'In your favourites' : 'Add to favourites'}
+        </T>
+      </Tap>
+
+      {/* Taste Affinity Card */}
+      <View style={tw`mt-3.5 rounded-xl border border-white/10 bg-black/25 p-3.5`}>
+        <View style={tw`flex-row items-center justify-between gap-2`}>
+          <T style={tw`text-[10px] font-bold tracking-wider text-accent uppercase`}>Taste affinity</T>
+          {affinityScore !== null && (
+            <T style={[tw`text-xs font-bold text-emerald-300`, TABULAR]}>{affinityScore}%</T>
+          )}
+        </View>
+
+        {person.affinity.rated_count > 0 ? (
+          <>
+            {affinityScore !== null && (
+              <View style={tw`mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/10`}>
+                <View style={[tw`h-full rounded-full bg-accent`, { width: `${affinityScore}%` }]} />
+              </View>
+            )}
+            <T style={tw`mt-1.5 text-[11px] text-white/50`}>
+              Based on {person.affinity.rated_count} {person.affinity.rated_count === 1 ? 'film' : 'films'}
+            </T>
+            <View style={tw`mt-2 flex-row flex-wrap items-center gap-1.5`}>
+              {person.affinity.loved_count > 0 && (
+                <ReactionBadge reaction="loved" label={`${person.affinity.loved_count} Loved`} />
+              )}
+              {person.affinity.liked_count > 0 && (
+                <ReactionBadge reaction="liked" label={`${person.affinity.liked_count} Liked`} />
+              )}
+              {person.affinity.disliked_count > 0 && (
+                <ReactionBadge reaction="disliked" label={`${person.affinity.disliked_count} Disliked`} />
+              )}
+            </View>
+          </>
+        ) : (
+          <T style={tw`mt-1.5 text-[11px] leading-relaxed text-white/50`}>
+            Rate films on any tile to teach iWantToWatch your taste.
+          </T>
+        )}
+      </View>
+
+      {/* Biography (shown on wide screens) */}
+      {wide && person.biography && (
+        <View style={tw`mt-4`}>
+          <T style={tw`text-[10px] font-semibold tracking-wider text-white/40 uppercase`}>About</T>
+          <T numberOfLines={bioExpanded ? undefined : 5} style={tw`mt-1.5 text-xs leading-relaxed text-white/70`}>
+            {person.biography}
+          </T>
+          {person.biography.length > 220 && (
+            <Tap onPress={() => setBioExpanded(!bioExpanded)} style={tw`mt-1 self-start rounded`}>
+              <T style={tw`text-xs font-medium text-accent`}>{bioExpanded ? 'Show less' : 'Read more'}</T>
+            </Tap>
+          )}
+        </View>
+      )}
+    </View>
+  ) : null
+
+  const toolbarContent = person ? (
+    <View style={tw`flex-row flex-wrap items-center justify-between gap-2.5 border-b border-white/10 px-4 py-3 sm:px-5`}>
+      <SegmentedCapsule>
+        <SegmentedTab active={tab === 'available'} size="xs" onPress={() => setTab('available')}>
+          <T style={[tw`text-xs font-semibold`, tab === 'available' ? tw`text-white` : tw`text-white/60`]}>
+            Available to watch
+          </T>
+          <SegmentedBadge active={tab === 'available'}>{availableFilms.length}</SegmentedBadge>
+        </SegmentedTab>
+        <SegmentedTab active={tab === 'all'} size="xs" onPress={() => setTab('all')}>
+          <T style={[tw`text-xs font-semibold`, tab === 'all' ? tw`text-white` : tw`text-white/60`]}>
+            All filmography
+          </T>
+          <SegmentedBadge active={tab === 'all'}>{allFilms.length}</SegmentedBadge>
+        </SegmentedTab>
+      </SegmentedCapsule>
+
+      <View style={tw`flex-row flex-wrap items-center gap-2`}>
+        {isDualRole && (
+          <View style={tw`flex-row rounded-lg border border-white/10 bg-black/40 p-0.5`}>
+            {(['all', 'directed', 'acted'] as const).map((role) => (
+              <Tap
+                key={role}
+                onPress={() => setRoleFilter(role)}
+                accessibilityState={{ selected: roleFilter === role }}
+                style={[tw`rounded-md px-2 py-0.5`, roleFilter === role && tw`bg-accent`]}
+              >
+                <T style={[tw`text-xs font-medium`, roleFilter === role ? tw`text-black font-semibold` : tw`text-white/60`]}>
+                  {role === 'all' ? 'All roles' : role === 'directed' ? 'Directed' : 'Acted'}
+                </T>
+              </Tap>
+            ))}
+          </View>
+        )}
+
+        {allFilms.length > 0 && (
+          <View style={tw`relative w-40 justify-center`}>
+            <Input
+              value={filmSearch}
+              onChangeText={setFilmSearch}
+              placeholder="Search films…"
+              accessibilityLabel="Search films under this person"
+              placeholderTextColor="rgba(255,255,255,0.35)"
+              style={tw`rounded-lg bg-black/35 py-1.5 pr-7 pl-8 text-xs text-white`}
+            />
+            <View pointerEvents="none" style={tw`absolute inset-y-0 left-2.5 justify-center`}>
+              <Icon
+                viewBox="0 0 20 20"
+                size={14}
+                fill="rgba(255,255,255,0.35)"
+                d="M9 3.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11ZM2 9a7 7 0 1 1 12.452 4.391l3.328 3.329a.75.75 0 1 1-1.06 1.06l-3.329-3.328A7 7 0 0 1 2 9Z"
+              />
+            </View>
+            {isSearching && (
+              <Tap
+                onPress={() => setFilmSearch('')}
+                accessibilityLabel="Clear film search"
+                style={tw`absolute right-1.5 rounded p-0.5`}
+                activeStyle={tw`bg-white/10`}
+              >
+                <Icon viewBox="0 0 20 20" size={14} fill="rgba(255,255,255,0.45)" d={X_PATH} />
+              </Tap>
+            )}
+          </View>
+        )}
+
+        <Select
+          value={sortBy}
+          onChange={setSortBy}
+          label="Sort filmography"
+          options={[
+            { value: 'popular', label: 'Popular' },
+            { value: 'newest', label: 'Newest' },
+            { value: 'rating', label: 'Top rated' },
+          ]}
+          style={tw`rounded-lg border border-white/10 bg-[#0b0d12] px-2.5 py-1.5`}
+          textStyle={tw`text-xs text-white/80`}
+        />
+
+        {wide && (
+          <Tap
+            onPress={handleClose}
+            accessibilityLabel="Close"
+            style={tw`size-7 items-center justify-center rounded-full`}
+            activeStyle={tw`bg-white/10`}
+          >
+            <Icon viewBox="0 0 20 20" size={18} fill="rgba(255,255,255,0.5)" d={X_PATH} />
+          </Tap>
+        )}
+      </View>
+    </View>
+  ) : null
+
+  const gridContent = person ? (
+    <View style={tw`p-4 sm:p-5`}>
+      {displayedFilms.length === 0 ? (
+        <View style={tw`items-center py-12`}>
+          {isSearching ? (
+            <View style={tw`items-center gap-2`}>
+              <T style={tw`text-center text-xs text-white/45`}>
+                {tab === 'available'
+                  ? `No available films matching “${filmSearch.trim()}”.`
+                  : `No films matching “${filmSearch.trim()}”.`}
+              </T>
+              <View style={tw`flex-row flex-wrap items-center justify-center gap-3`}>
+                {tab === 'available' && allSearchMatchesCount > 0 && (
+                  <Tap onPress={() => setTab('all')} style={tw`rounded`}>
+                    <T style={tw`text-xs font-medium text-accent`}>
+                      Show {allSearchMatchesCount} {allSearchMatchesCount === 1 ? 'match' : 'matches'} in All
+                      filmography →
+                    </T>
+                  </Tap>
+                )}
+                <Tap onPress={() => setFilmSearch('')} style={tw`rounded`}>
+                  <T style={tw`text-xs font-medium text-white/70`}>Clear search</T>
+                </Tap>
+              </View>
+            </View>
+          ) : tab === 'available' ? (
+            <View style={tw`items-center`}>
+              <T style={tw`text-center text-xs text-white/45`}>
+                No films currently found in your Jellyfin library or subscribed streaming services.
+              </T>
+              <Tap
+                onPress={() => setTab('all')}
+                style={tw`mt-3 rounded-full border border-accent/35 bg-accent/15 px-3.5 py-1.5`}
+                activeStyle={tw`bg-accent/25`}
+              >
+                <T style={tw`text-xs font-semibold text-accent-strong`}>
+                  Browse full filmography ({allFilms.length}) →
+                </T>
+              </Tap>
+            </View>
+          ) : (
+            <T style={tw`text-center text-xs text-white/45`}>No film credits available.</T>
+          )}
+        </View>
+      ) : (
+        <>
+          <View style={tw`mb-3 flex-row flex-wrap items-center justify-between gap-2`}>
+            <T style={tw`text-[11px] text-white/45`}>
+              Showing {displayedFilms.length} {displayedFilms.length === 1 ? 'film' : 'films'}
+              {scoringMatchIds.size > 0 ? ' · Calculating matches…' : ''}
+            </T>
+            {hasPopularHighlights && <T style={tw`text-[11px] text-amber-300/80`}>★ = Popular</T>}
+          </View>
+          <Grid cols={{ base: 2, sm: 3, lg: 4 }} gap={16}>
+            {displayedFilms.map((film) => (
+              <FilmCreditTile
+                key={film.tmdb_id}
+                film={film}
+                isPopular={hasPopularHighlights && popularIds.has(film.tmdb_id)}
+                scoringMatch={scoringMatchIds.has(film.tmdb_id)}
+                ratingBusy={quickRate.isPending}
+                onPrefetchSchedule={schedulePrefetch}
+                onPrefetchCancel={cancelPrefetch}
+                onPrefetchImmediate={prefetchFilm}
+                onSelect={handleSelectFilm}
+                onQuickRate={handleQuickRate}
+              />
+            ))}
+          </Grid>
+        </>
+      )}
+    </View>
+  ) : null
 
   return (
-    <Dialog visible={personId !== null} onClose={handleClose} maxWidth={1216} label={person?.name}>
-      <View style={tw`bg-[#121316]`}>
+    <Dialog
+      visible={personId !== null}
+      onClose={handleClose}
+      scroll={false}
+      maxWidth={Math.min(width * 0.9, 1216)}
+      label={person?.name}
+    >
+      <View style={[tw`w-full bg-[#11141b]`, { height: dialogHeight }]}>
         {personQuery.isLoading && (
-          <View style={tw`h-64 items-center justify-center`}>
+          <View style={tw`flex-1 items-center justify-center`}>
             <Spinner size="large" />
           </View>
         )}
@@ -460,299 +862,29 @@ export default function PersonDialog({ personId, onClose, onSelectFilm, onBack, 
           </View>
         )}
 
-        {person && (
-          <View style={tw`p-6 sm:p-7`}>
-            {/* Top header navigation & actions */}
-            <View style={tw`flex-row items-center justify-between gap-3`}>
-              <View style={tw`min-w-0 shrink flex-row items-center gap-2`}>
-                {onBack && (
-                  <Tap onPress={onBack} style={tw`min-w-0 shrink rounded-lg px-2 py-1.5`} activeStyle={tw`bg-white/10`}>
-                    <T numberOfLines={1} style={tw`text-xs font-semibold text-white/70`}>
-                      ← {backLabel ? `Back to ${backLabel}` : 'Back'}
-                    </T>
-                  </Tap>
-                )}
-                <Tap
-                  onPress={toggleFavorite}
-                  disabled={favoriteMutation.isPending}
-                  style={[
-                    tw`flex-row items-center gap-2 rounded-lg border px-3 py-1.5`,
-                    person.is_favorite ? tw`border-red-500/40 bg-red-500/10` : tw`border-white/10 bg-white/5`,
-                  ]}
-                  activeStyle={person.is_favorite ? tw`bg-red-500/20` : tw`border-white/20`}
-                >
-                  <HeartIcon
-                    filled={person.is_favorite}
-                    size={14}
-                    color={person.is_favorite ? '#f87171' : 'rgba(255,255,255,0.7)'}
-                  />
-                  <T style={[tw`text-xs font-semibold`, person.is_favorite ? tw`text-red-400` : tw`text-white/70`]}>
-                    {person.is_favorite ? 'Favorited' : 'Add to favourites'}
-                  </T>
-                </Tap>
-              </View>
-
-              <Tap
-                onPress={handleClose}
-                accessibilityLabel="Close"
-                style={tw`rounded-lg p-1.5`}
-                activeStyle={tw`bg-white/10`}
+        {person &&
+          (wide ? (
+            <View style={tw`flex-1 flex-row overflow-hidden`}>
+              <ScrollView
+                keyboardShouldPersistTaps="handled"
+                style={[tw`shrink-0 border-r border-white/10 bg-[#0e1118]`, { width: dossierWidth }]}
               >
-                <Icon viewBox="0 0 20 20" size={20} fill="rgba(255,255,255,0.5)" d={X_PATH} />
-              </Tap>
-            </View>
-
-            {/* Person overview profile */}
-            <View style={tw`mt-5 flex-row gap-4 sm:gap-6`}>
-              <View style={tw`size-20 shrink-0 overflow-hidden rounded-2xl border border-white/10 bg-white/5 sm:size-24`}>
-                {person.profile_path ? (
-                  <Image
-                    source={{ uri: tmdbImage(person.profile_path, 'w185') }}
-                    accessibilityLabel={person.name}
-                    style={tw`h-full w-full`}
-                    resizeMode="cover"
-                  />
-                ) : (
-                  <View style={tw`h-full w-full items-center justify-center`}>
-                    <T style={tw`text-xl font-bold text-white/30`}>{person.name.slice(0, 2).toUpperCase()}</T>
-                  </View>
-                )}
-              </View>
-
-              <View style={tw`min-w-0 flex-1`}>
-                <T accessibilityRole="header" style={tw`text-xl font-bold tracking-tight text-white sm:text-2xl`}>
-                  {person.name}
-                </T>
-                <View style={tw`mt-1 flex-row flex-wrap items-center gap-2`}>
-                  {person.known_for_department && (
-                    <View style={tw`rounded bg-white/10 px-2 py-0.5`}>
-                      <T style={tw`text-xs font-medium text-white/80`}>{person.known_for_department}</T>
-                    </View>
-                  )}
-                  {person.birthday && (
-                    <T style={tw`text-xs text-white/50`}>
-                      Born {person.birthday.slice(0, 4)}
-                      {person.place_of_birth ? ` in ${person.place_of_birth}` : ''}
-                    </T>
-                  )}
-                  {person.deathday && <T style={tw`text-xs text-white/50`}>(Died {person.deathday.slice(0, 4)})</T>}
-                </View>
-
-                {person.biography && (
-                  <View style={tw`mt-2`}>
-                    <T numberOfLines={bioExpanded ? undefined : 2} style={tw`text-xs leading-relaxed text-white/70`}>
-                      {person.biography}
-                    </T>
-                    {person.biography.length > 150 && (
-                      <Tap onPress={() => setBioExpanded(!bioExpanded)} style={tw`mt-0.5 self-start rounded`}>
-                        <T style={tw`text-xs font-medium text-accent`}>{bioExpanded ? 'Show less' : 'Read more'}</T>
-                      </Tap>
-                    )}
-                  </View>
-                )}
+                {dossierContent}
+              </ScrollView>
+              <View style={tw`min-w-0 flex-1 bg-[#11141b]`}>
+                {toolbarContent}
+                <ScrollView keyboardShouldPersistTaps="handled" style={tw`flex-1`}>
+                  {gridContent}
+                </ScrollView>
               </View>
             </View>
-
-            {/* Taste Affinity Section */}
-            <View style={tw`mt-6 rounded-2xl border border-white/10 bg-white/3 p-4 sm:p-5`}>
-              <View style={tw`flex-row flex-wrap items-center justify-between gap-3`}>
-                <View style={tw`shrink`}>
-                  <T style={tw`text-xs font-semibold tracking-wider text-accent uppercase`}>Your taste affinity</T>
-                  <T style={tw`mt-0.5 text-xs text-white/60`}>
-                    {person.affinity.rated_count > 0
-                      ? `Based on ${person.affinity.rated_count} ${person.affinity.rated_count === 1 ? 'film' : 'films'} you've rated or watched`
-                      : 'Rate films to teach iWantToWatch how much you like this person’s work'}
-                  </T>
-                </View>
-
-                {person.affinity.rated_count > 0 && (
-                  <View style={tw`flex-row flex-wrap items-center gap-2`}>
-                    {person.affinity.loved_count > 0 && (
-                      <ReactionBadge reaction="loved" label={`${person.affinity.loved_count} Loved`} />
-                    )}
-                    {person.affinity.liked_count > 0 && (
-                      <ReactionBadge reaction="liked" label={`${person.affinity.liked_count} Liked`} />
-                    )}
-                    {person.affinity.disliked_count > 0 && (
-                      <ReactionBadge reaction="disliked" label={`${person.affinity.disliked_count} Disliked`} />
-                    )}
-                  </View>
-                )}
-              </View>
-            </View>
-
-            {/* Filmography Section with Tabs */}
-            <View style={tw`mt-6 min-h-72`}>
-              <View style={tw`flex-row flex-wrap items-center justify-between gap-2 pb-2.5`}>
-                <SegmentedCapsule>
-                  <SegmentedTab active={tab === 'available'} size="xs" onPress={() => setTab('available')}>
-                    <T style={[tw`text-xs font-semibold sm:text-sm`, tab === 'available' ? tw`text-white` : tw`text-white/60`]}>
-                      Available to watch
-                    </T>
-                    <SegmentedBadge active={tab === 'available'}>{availableFilms.length}</SegmentedBadge>
-                  </SegmentedTab>
-                  <SegmentedTab active={tab === 'all'} size="xs" onPress={() => setTab('all')}>
-                    <T style={[tw`text-xs font-semibold sm:text-sm`, tab === 'all' ? tw`text-white` : tw`text-white/60`]}>
-                      All filmography
-                    </T>
-                    <SegmentedBadge active={tab === 'all'}>{allFilms.length}</SegmentedBadge>
-                  </SegmentedTab>
-                </SegmentedCapsule>
-                <View style={tw`flex-row items-center gap-2`}>
-                  {isDualRole && (
-                    <View style={tw`flex-row rounded-lg border border-white/10 bg-black/40 p-0.5`}>
-                      {(['all', 'directed', 'acted'] as const).map((role) => (
-                        <Tap
-                          key={role}
-                          onPress={() => setRoleFilter(role)}
-                          accessibilityState={{ selected: roleFilter === role }}
-                          style={[tw`rounded-md px-2 py-0.5`, roleFilter === role && tw`bg-accent`]}
-                        >
-                          <T style={[tw`text-xs font-medium`, roleFilter === role ? tw`text-white` : tw`text-white/60`]}>
-                            {role === 'all' ? 'All roles' : role === 'directed' ? 'Directed' : 'Acted'}
-                          </T>
-                        </Tap>
-                      ))}
-                    </View>
-                  )}
-                  <Select
-                    value={sortBy}
-                    onChange={setSortBy}
-                    label="Sort filmography"
-                    options={[
-                      { value: 'popular', label: 'Popular' },
-                      { value: 'newest', label: 'Newest' },
-                      { value: 'rating', label: 'Top rated' },
-                    ]}
-                    style={tw`rounded-lg border border-white/10 bg-black/40 px-2.5 py-1`}
-                    textStyle={tw`text-xs text-white/80`}
-                  />
-                </View>
-              </View>
-
-              {allFilms.length > 0 && (
-                <View style={tw`relative mb-2 justify-center`}>
-                  <Input
-                    value={filmSearch}
-                    onChangeText={setFilmSearch}
-                    placeholder={`Search ${person.name}’s films by title, role, or year…`}
-                    accessibilityLabel="Search films under this person"
-                    placeholderTextColor="rgba(255,255,255,0.35)"
-                    style={tw`rounded-xl bg-black/35 py-2 pr-20 pl-9 text-xs text-white`}
-                  />
-                  <View pointerEvents="none" style={tw`absolute inset-y-0 left-3 justify-center`}>
-                    <Icon
-                      viewBox="0 0 20 20"
-                      size={16}
-                      fill="rgba(255,255,255,0.35)"
-                      d="M9 3.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11ZM2 9a7 7 0 1 1 12.452 4.391l3.328 3.329a.75.75 0 1 1-1.06 1.06l-3.329-3.328A7 7 0 0 1 2 9Z"
-                    />
-                  </View>
-                  {isSearching && (
-                    <View style={tw`absolute inset-y-0 right-2.5 flex-row items-center gap-1.5`}>
-                      <T style={[tw`text-[11px] text-white/45`, TABULAR]}>{displayedFilms.length}</T>
-                      <Tap
-                        onPress={() => setFilmSearch('')}
-                        accessibilityLabel="Clear film search"
-                        style={tw`rounded p-0.5`}
-                        activeStyle={tw`bg-white/10`}
-                      >
-                        <Icon viewBox="0 0 20 20" size={14} fill="rgba(255,255,255,0.45)" d={X_PATH} />
-                      </Tap>
-                    </View>
-                  )}
-                </View>
-              )}
-
-              {displayedFilms.length === 0 ? (
-                <View style={tw`items-center py-12`}>
-                  {isSearching ? (
-                    <View style={tw`items-center gap-2`}>
-                      <T style={tw`text-center text-xs text-white/40`}>
-                        {tab === 'available'
-                          ? `No available films matching “${filmSearch.trim()}”.`
-                          : `No films matching “${filmSearch.trim()}”.`}
-                      </T>
-                      <View style={tw`flex-row flex-wrap items-center justify-center gap-3`}>
-                        {tab === 'available' && allSearchMatchesCount > 0 && (
-                          <Tap onPress={() => setTab('all')} style={tw`rounded`}>
-                            <T style={tw`text-xs font-medium text-accent`}>
-                              Show {allSearchMatchesCount} {allSearchMatchesCount === 1 ? 'match' : 'matches'} in All
-                              filmography →
-                            </T>
-                          </Tap>
-                        )}
-                        <Tap onPress={() => setFilmSearch('')} style={tw`rounded`}>
-                          <T style={tw`text-xs font-medium text-white/70`}>Clear search</T>
-                        </Tap>
-                      </View>
-                    </View>
-                  ) : tab === 'available' ? (
-                    <View style={tw`items-center`}>
-                      <T style={tw`text-center text-xs text-white/40`}>
-                        No films currently found in your Jellyfin library or subscribed streaming services.
-                      </T>
-                      <Tap onPress={() => setTab('all')} style={tw`mt-2 rounded`}>
-                        <T style={tw`text-xs font-medium text-accent`}>Browse full filmography →</T>
-                      </Tap>
-                    </View>
-                  ) : (
-                    <T style={tw`text-center text-xs text-white/40`}>No film credits available.</T>
-                  )}
-                </View>
-              ) : showPopularSection && sortBy === 'popular' ? (
-                <View key={tab} style={tw`mt-3`}>
-                  <View style={tw`rounded-xl border border-amber-400/25 bg-amber-500/8 p-2.5`}>
-                    <View style={tw`mb-1.5 flex-row items-center justify-between gap-2 px-1`}>
-                      <View style={tw`flex-row items-center gap-1.5`}>
-                        <Icon
-                          viewBox="0 0 20 20"
-                          size={14}
-                          fill="#fbbf24"
-                          d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"
-                        />
-                        <T style={tw`text-[11px] font-semibold tracking-wider text-amber-300 uppercase`}>Popular films</T>
-                        <View style={tw`rounded-full bg-amber-400/20 px-1.5 py-0.5`}>
-                          <T style={[tw`text-[10px] font-bold text-amber-200`, TABULAR]}>{popularFilms.length}</T>
-                        </View>
-                      </View>
-                      <T style={tw`shrink text-right text-[10px] text-amber-200/60`}>
-                        {scoringMatchIds.size > 0
-                          ? 'Calculating matches…'
-                          : popularHasImdb
-                            ? 'IMDb & TMDb votes'
-                            : 'TMDb votes & buzz'}
-                      </T>
-                    </View>
-                    <View>
-                      {popularFilms.map((film, i) => row(film, i, 'section', tw`border-t border-amber-400/15`))}
-                    </View>
-                  </View>
-
-                  <View style={tw`mt-3`}>
-                    <View style={tw`mb-1 px-2`}>
-                      <T style={tw`text-[11px] font-semibold tracking-wider text-white/45 uppercase`}>
-                        All other films ({otherFilms.length})
-                      </T>
-                    </View>
-                    <View>{otherFilms.map((film, i) => row(film, i, undefined, tw`border-t border-white/5`))}</View>
-                  </View>
-                </View>
-              ) : (
-                <View key={tab} style={tw`mt-3`}>
-                  {displayedFilms.map((film, i) =>
-                    row(
-                      film,
-                      i,
-                      hasPopularHighlights && popularIds.has(film.tmdb_id) ? 'inline' : undefined,
-                      tw`border-t border-white/5`,
-                    ),
-                  )}
-                </View>
-              )}
-            </View>
-          </View>
-        )}
+          ) : (
+            <ScrollView keyboardShouldPersistTaps="handled" style={tw`flex-1`}>
+              <View style={tw`border-b border-white/10 bg-[#0e1118]`}>{dossierContent}</View>
+              {toolbarContent}
+              {gridContent}
+            </ScrollView>
+          ))}
       </View>
     </Dialog>
   )
