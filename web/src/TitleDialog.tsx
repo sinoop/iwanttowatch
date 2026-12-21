@@ -852,7 +852,7 @@ function Details({
 
           {activeTab === 'cast' && (
             <div role="tabpanel" id="title-panel-cast" aria-labelledby="title-tab-cast">
-              <dl className="space-y-4 text-sm">
+              <dl className="space-y-6 text-sm">
                 {(
                   [
                     ['Directed by', film.directors],
@@ -861,13 +861,13 @@ function Details({
                 ).map(
                   ([label, people]) =>
                     people.length > 0 && (
-                      <div key={label} className="space-y-2">
+                      <div key={label} className="space-y-3">
                         <dt className="text-xs font-semibold tracking-wide text-white/45 uppercase">
                           {label}
                         </dt>
-                        <dd className="flex flex-wrap gap-1.5">
+                        <dd className="grid grid-cols-[repeat(auto-fill,minmax(6.75rem,1fr))] gap-4">
                           {people.map((p) => (
-                            <PersonCreditChip key={p.id} person={p} onSelect={onSelectPerson} />
+                            <PersonCreditTile key={p.id} person={p} onSelect={onSelectPerson} />
                           ))}
                         </dd>
                       </div>
@@ -1025,6 +1025,40 @@ function PersonCreditChip({
         )}
       </span>
       <span>{person.name}</span>
+    </button>
+  )
+}
+
+function PersonCreditTile({
+  person,
+  onSelect,
+}: {
+  person: TitleDetail['directors'][number]
+  onSelect?: (personId: number) => void
+}) {
+  const [failed, setFailed] = useState(false)
+  return (
+    <button
+      type="button"
+      onClick={() => onSelect?.(person.id)}
+      className="group flex flex-col items-center gap-2.5 rounded-xl p-2 text-center transition-colors hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+    >
+      <span className="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-white/10 bg-white/10 text-lg font-bold text-white/70 transition-colors group-hover:border-accent/60 group-focus-visible:border-accent/60 sm:size-24">
+        {person.profile_path && !failed ? (
+          <img
+            src={`${PERSON_AVATAR_BASE}${person.profile_path}`}
+            alt=""
+            loading="lazy"
+            onError={() => setFailed(true)}
+            className="size-full object-cover object-top"
+          />
+        ) : (
+          personInitials(person.name)
+        )}
+      </span>
+      <span className="line-clamp-2 text-xs leading-snug font-medium text-white/90 transition-colors group-hover:text-accent group-focus-visible:text-accent">
+        {person.name}
+      </span>
     </button>
   )
 }

@@ -880,26 +880,7 @@ function Details({
           )}
 
           {activeTab === 'cast' && (
-            <View style={tw`gap-4`}>
-              {(
-                [
-                  ['Directed by', film.directors],
-                  ['Starring', film.cast],
-                ] as const
-              ).map(
-                ([label, people]) =>
-                  people.length > 0 && (
-                    <View key={label} style={tw`gap-2`}>
-                      <T style={tw`text-xs font-semibold tracking-wide text-white/45 uppercase`}>{label}</T>
-                      <View style={tw`flex-row flex-wrap gap-1.5`}>
-                        {people.map((p) => (
-                          <PersonCreditChip key={p.id} person={p} onSelect={onSelectPerson} />
-                        ))}
-                      </View>
-                    </View>
-                  ),
-              )}
-            </View>
+            <CastCrewSection directors={film.directors} cast={film.cast} onSelect={onSelectPerson} />
           )}
 
           {activeTab === 'remakes' && hasRelated && (
@@ -1020,6 +1001,116 @@ function PersonCreditChip({
             )}
           </View>
           <T numberOfLines={1} style={[tw`text-xs font-medium text-white/90`, (pressed || focused) && tw`text-accent`]}>
+            {person.name}
+          </T>
+        </>
+      )}
+    </Tap>
+  )
+}
+
+const CAST_TILE_MIN_WIDTH = 108
+const CAST_TILE_GAP = 16
+
+function CastCrewSection({
+  directors,
+  cast,
+  onSelect,
+}: {
+  directors: TitleDetail['directors']
+  cast: TitleDetail['cast']
+  onSelect?: (personId: number) => void
+}) {
+  const windowWidth = useWindowDimensions().width
+  const [measuredWidth, setMeasuredWidth] = useState(0)
+  const containerWidth = measuredWidth > 0 ? measuredWidth : Math.max(0, windowWidth - 48)
+  const cols = Math.max(2, Math.floor((containerWidth + CAST_TILE_GAP) / (CAST_TILE_MIN_WIDTH + CAST_TILE_GAP)))
+  const tileWidth =
+    containerWidth > 0 ? Math.floor((containerWidth - CAST_TILE_GAP * (cols - 1)) / cols) : CAST_TILE_MIN_WIDTH
+  const avatarSize = windowWidth >= 640 ? 96 : 80
+
+  return (
+    <View
+      style={tw`gap-6`}
+      onLayout={(e) => {
+        const w = Math.floor(e.nativeEvent.layout.width)
+        if (w > 0 && w !== measuredWidth) setMeasuredWidth(w)
+      }}
+    >
+      {(
+        [
+          ['Directed by', directors],
+          ['Starring', cast],
+        ] as const
+      ).map(
+        ([label, people]) =>
+          people.length > 0 && (
+            <View key={label} style={tw`gap-3`}>
+              <T style={tw`text-xs font-semibold tracking-wide text-white/45 uppercase`}>{label}</T>
+              <View style={[tw`flex-row flex-wrap`, { gap: CAST_TILE_GAP }]}>
+                {people.map((p) => (
+                  <PersonCreditTile
+                    key={p.id}
+                    person={p}
+                    width={tileWidth}
+                    avatarSize={avatarSize}
+                    onSelect={onSelect}
+                  />
+                ))}
+              </View>
+            </View>
+          ),
+      )}
+    </View>
+  )
+}
+
+function PersonCreditTile({
+  person,
+  width,
+  avatarSize,
+  onSelect,
+}: {
+  person: TitleDetail['directors'][number]
+  width: number
+  avatarSize: number
+  onSelect?: (personId: number) => void
+}) {
+  const [failed, setFailed] = useState(false)
+  return (
+    <Tap
+      onPress={() => onSelect?.(person.id)}
+      accessibilityLabel={person.name}
+      style={[tw`items-center gap-2.5 rounded-xl p-2`, { width }]}
+      activeStyle={tw`bg-white/5`}
+    >
+      {({ pressed, focused }) => (
+        <>
+          <View
+            style={[
+              tw`shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-white/10 bg-white/10`,
+              { width: avatarSize, height: avatarSize },
+              (pressed || focused) && tw`border-accent/60`,
+            ]}
+          >
+            {person.profile_path && !failed ? (
+              <Image
+                source={{ uri: tmdbImage(person.profile_path, 'w185') }}
+                onError={() => setFailed(true)}
+                style={tw`h-full w-full`}
+                resizeMode="cover"
+              />
+            ) : (
+              <T style={tw`text-lg font-bold text-white/70`}>{personInitials(person.name)}</T>
+            )}
+          </View>
+          <T
+            numberOfLines={2}
+            style={[
+              tw`text-center text-xs font-medium leading-snug text-white/90`,
+              (pressed || focused) && tw`text-accent`,
+            ]}
+          >
             {person.name}
           </T>
         </>
