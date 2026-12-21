@@ -84,6 +84,7 @@ Purpose = Literal[
     "persona",
     "themes",
     "watchability",
+    "reception",
     "moods",
     "why",
     "ask",

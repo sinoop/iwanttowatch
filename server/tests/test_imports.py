@@ -148,6 +148,10 @@ def _summary(tmdb_id: int) -> dict[str, Any]:
     }
 
 
+# TMDb reviews returned by /movie/{id}/reviews in tests; empty by default.
+REVIEWS: dict[int, list[dict[str, Any]]] = {}
+
+
 def _details(tmdb_id: int) -> dict[str, Any]:
     m = MOVIES[tmdb_id]
     genres = m.get("genres", [{"id": 18, "name": "Drama"}])
@@ -328,6 +332,13 @@ def fake_tmdb(request: httpx.Request) -> httpx.Response:
             for region, offers in WATCH.get(tmdb_id, {}).items()
         }  # fmt: skip
         return httpx.Response(200, json={"id": tmdb_id, "results": results})
+    if path.startswith("/movie/") and path.endswith("/reviews"):
+        tmdb_id = int(path.split("/")[2])
+        if tmdb_id not in MOVIES:
+            return httpx.Response(404)
+        return httpx.Response(
+            200, json={"id": tmdb_id, "page": 1, "results": REVIEWS.get(tmdb_id, [])}
+        )
     if path.startswith("/person/"):
         person_id = int(path.removeprefix("/person/"))
         if person_id in PEOPLE:

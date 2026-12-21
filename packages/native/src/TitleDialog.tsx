@@ -1,4 +1,5 @@
 import type {
+  AudienceReception,
   ChildProfile,
   ContentAdvisoryItem,
   FamilyWatchability,
@@ -50,7 +51,7 @@ import { TagIcon } from './TagIcon'
 import { colors, tw } from './tw'
 import { Button, Dialog, ErrorText, Icon, Poster, SegmentedTab, T, Tap, tmdbImage } from './ui'
 
-type TitleTab = 'details' | 'tags' | 'cast' | 'remakes' | 'family' | 'watch'
+type TitleTab = 'details' | 'tags' | 'cast' | 'remakes' | 'family' | 'reception' | 'watch'
 
 const EMERALD_200 = '#a7f3d0'
 const EMERALD_300 = '#6ee7b7'
@@ -549,10 +550,12 @@ function Details({
       force,
       needWhy,
       needWatchability,
+      needReception,
     }: {
       force: boolean
       needWhy: boolean
       needWatchability: boolean
+      needReception: boolean
     }) => {
       let latest: TitleDetail | undefined
       if (force || needWhy) {
@@ -575,6 +578,16 @@ function Details({
         if (error) throw new Error(errorMessage(error))
         latest = data
       }
+      if (force || (needReception && !latest?.audience_reception)) {
+        const { data, error } = await api.POST('/api/v1/titles/{tmdb_id}/reception', {
+          params: {
+            path: { tmdb_id: tmdbId },
+            query: { force },
+          },
+        })
+        if (error) throw new Error(errorMessage(error))
+        latest = data
+      }
       if (!latest) throw new Error('No AI analysis returned.')
       return latest
     },
@@ -589,13 +602,15 @@ function Details({
     if (filmData.tmdb_id !== tmdbId) return
     const missingWhy = !filmData.explanation
     const missingWatchability = !filmData.family_watchability
-    if (!missingWhy && !missingWatchability) return
+    const missingReception = !filmData.audience_reception
+    if (!missingWhy && !missingWatchability && !missingReception) return
     if (aiAnalysis.isPending || aiAnalysis.isSuccess || aiAnalysis.isError) return
     autoTriggeredRef.current = true
     mutateAiAnalysis({
       force: false,
       needWhy: missingWhy,
       needWatchability: missingWatchability,
+      needReception: missingReception,
     })
   }, [
     autoAnalyzeEnabled,
@@ -649,8 +664,12 @@ function Details({
   const hasRelated = originals.length > 0 || remakes.length > 0
   const hasExplanation = Boolean(film.explanation)
   const hasWatchability = Boolean(film.family_watchability)
-  const hasAllAi = hasExplanation && hasWatchability
+  const hasReception = Boolean(film.audience_reception)
+  const hasAllAi = hasExplanation && hasWatchability && hasReception
   const familyAnalysisPending = aiAnalysis.isPending
+  const receptionMeta = film.audience_reception
+    ? RECEPTION_META[film.audience_reception.consensus]
+    : null
   const familyScoreBadge = film.family_watchability
     ? film.family_watchability.score >= 8
       ? { box: tw`border border-emerald-500/40 bg-emerald-500/15`, text: tw`text-emerald-300` }
@@ -692,6 +711,19 @@ function Details({
         ) : null,
     },
     {
+      id: 'reception',
+      label: 'What People Say',
+      badge: receptionMeta ? (
+        <View style={[tw`rounded-full px-1.5 py-0.5`, receptionMeta.box]}>
+          <T style={[tw`text-[10px] font-bold leading-none`, receptionMeta.text]}>
+            {receptionMeta.pill}
+          </T>
+        </View>
+      ) : familyAnalysisPending ? (
+        <Pulse style={tw`size-2 rounded-full bg-accent`} />
+      ) : null,
+    },
+    {
       id: 'watch',
       label: 'Where to Watch',
       badge: watchOptionCount > 0 && <TabBadge active={activeTab === 'watch'}>{watchOptionCount}</TabBadge>,
@@ -729,6 +761,7 @@ function Details({
           force: hasAllAi,
           needWhy: !hasExplanation,
           needWatchability: !hasWatchability,
+          needReception: !hasReception,
         })
       }
       disabled={aiAnalysis.isPending}
@@ -940,6 +973,23 @@ function Details({
 
           {activeTab === 'family' && (
             <FamilyWatchabilityTab film={film} llmConfigured={llmConfigured} isAnalyzing={familyAnalysisPending} />
+          )}
+
+          {activeTab === 'reception' && (
+            <WhatPeopleSayTab
+              film={film}
+              llmConfigured={llmConfigured}
+              isAnalyzing={familyAnalysisPending}
+              wide={wide}
+              onAnalyze={() =>
+                aiAnalysis.mutate({
+                  force: false,
+                  needWhy: false,
+                  needWatchability: false,
+                  needReception: true,
+                })
+              }
+            />
           )}
 
           {activeTab === 'watch' && <WhereToWatch film={film} embedded />}
@@ -1924,6 +1974,218 @@ function FamilyWatchabilityTab({
       </View>
 
       <T style={tw`text-[11px] leading-4 text-white/40`}>AI-generated guide; verify if sensitive.</T>
+    </View>
+  )
+}
+
+type ConsensusKey = AudienceReception['consensus']
+
+const RECEPTION_META: Record<
+  ConsensusKey,
+  { pill: string; heading: string; box: ViewStyle; text: TextStyle }
+> = {
+  acclaimed: {
+    pill: 'Acclaimed',
+    heading: 'Widely Acclaimed',
+    box: tw`border border-emerald-500/40 bg-emerald-500/15`,
+    text: tw`text-emerald-300`,
+  },
+  positive: {
+    pill: 'Positive',
+    heading: 'Mostly Positive',
+    box: tw`border border-emerald-500/40 bg-emerald-500/15`,
+    text: tw`text-emerald-300`,
+  },
+  mixed: {
+    pill: 'Mixed',
+    heading: 'Mixed Reception',
+    box: tw`border border-amber-500/40 bg-amber-500/15`,
+    text: tw`text-amber-300`,
+  },
+  divisive: {
+    pill: 'Divisive',
+    heading: 'Divisive',
+    box: tw`border border-amber-500/40 bg-amber-500/15`,
+    text: tw`text-amber-300`,
+  },
+  negative: {
+    pill: 'Negative',
+    heading: 'Mostly Negative',
+    box: tw`border border-rose-500/40 bg-rose-500/15`,
+    text: tw`text-rose-300`,
+  },
+  insufficient: {
+    pill: 'Early',
+    heading: 'Too Early for Consensus',
+    box: tw`border border-white/15 bg-white/8`,
+    text: tw`text-white/65`,
+  },
+}
+
+function WhatPeopleSayTab({
+  film,
+  llmConfigured,
+  isAnalyzing,
+  wide,
+  onAnalyze,
+}: {
+  film: TitleDetail
+  llmConfigured: boolean
+  isAnalyzing: boolean
+  wide: boolean
+  onAnalyze: () => void
+}) {
+  const reception: AudienceReception | null | undefined = film.audience_reception
+
+  if (!reception) {
+    return (
+      <View style={tw`gap-4`}>
+        <View style={tw`rounded-xl border border-white/10 bg-white/2 p-5`}>
+          {isAnalyzing ? (
+            <View style={tw`gap-4`}>
+              <View style={tw`flex-row items-center gap-3`}>
+                <MiniSpinner size={20} color={colors.accent} />
+                <View style={tw`flex-1`}>
+                  <T accessibilityRole="header" style={tw`text-sm font-semibold text-white`}>
+                    Summarizing what people say…
+                  </T>
+                  <T style={tw`text-xs text-white/55`}>
+                    Gathering spoiler-free audience views, highlights, and common criticisms.
+                  </T>
+                </View>
+              </View>
+              <View style={tw`gap-2.5`}>
+                <Pulse style={tw`h-16 rounded-lg bg-white/4`} />
+                <Pulse style={tw`h-24 rounded-lg bg-white/4`} />
+              </View>
+            </View>
+          ) : (
+            <View style={tw`gap-3`}>
+              <View style={tw`flex-row items-start gap-3`}>
+                <View style={tw`size-9 shrink-0 items-center justify-center rounded-xl border border-accent/30 bg-accent/10`}>
+                  <Icon
+                    d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"
+                    size={18}
+                    color={colors.accentStrong}
+                    strokeWidth={1.8}
+                  />
+                </View>
+                <View style={tw`flex-1`}>
+                  <T accessibilityRole="header" style={tw`text-sm font-semibold text-white`}>
+                    What People Say
+                  </T>
+                  <T style={tw`mt-1 text-sm leading-relaxed text-white/65`}>
+                    Get a spoiler-free summary of audience and critic reception — what viewers
+                    loved, common criticisms, and who tends to enjoy this film most.
+                  </T>
+                </View>
+              </View>
+
+              {llmConfigured ? (
+                <View style={tw`pt-1`}>
+                  <Tap
+                    onPress={onAnalyze}
+                    style={tw`self-start flex-row items-center gap-1.5 rounded-xl border border-accent/40 bg-accent/15 px-3 py-1.5`}
+                    activeStyle={tw`bg-accent/25`}
+                  >
+                    <SparkleIcon size={14} color={colors.accentStrong} />
+                    <T style={tw`text-xs font-semibold text-accent-strong`}>
+                      Summarize What People Say
+                    </T>
+                  </Tap>
+                </View>
+              ) : (
+                <View style={tw`rounded-lg border border-white/10 bg-black/25 px-3 py-2`}>
+                  <T style={tw`text-xs text-white/55`}>
+                    Connect an AI provider (Ollama, Gemini, OpenAI, or Claude) in Settings to
+                    summarize audience reception.
+                  </T>
+                </View>
+              )}
+            </View>
+          )}
+        </View>
+      </View>
+    )
+  }
+
+  const meta = RECEPTION_META[reception.consensus] ?? RECEPTION_META.mixed
+  const praised = reception.praised ?? []
+  const criticisms = reception.criticisms ?? []
+  const reviewCount = reception.review_count ?? 0
+  const hasPraised = praised.length > 0
+  const hasCriticisms = criticisms.length > 0
+
+  return (
+    <View style={tw`gap-4`}>
+      {/* Hero Consensus Card */}
+      <View style={tw`rounded-xl border border-white/10 bg-white/3 p-4`}>
+        <View style={tw`flex-row flex-wrap items-center gap-2`}>
+          <View style={[tw`rounded-full px-2.5 py-0.5`, meta.box]}>
+            <T style={[tw`text-xs font-semibold leading-4`, meta.text]}>{meta.heading}</T>
+          </View>
+          <View style={tw`rounded-full border border-white/10 bg-white/5 px-2 py-0.5`}>
+            <T style={tw`text-[11px] font-medium leading-4 text-white/65`}>Spoiler-free</T>
+          </View>
+          <View style={tw`ml-auto rounded-full bg-accent/10 px-2 py-0.5`}>
+            <T style={tw`text-[11px] font-medium leading-4 text-accent-strong`}>AI-analyzed</T>
+          </View>
+        </View>
+        <T style={tw`mt-3 text-sm leading-relaxed text-white/85`}>{reception.summary}</T>
+      </View>
+
+      {/* What People Loved & Common Criticisms */}
+      {(hasPraised || hasCriticisms) && (
+        <View style={wide ? tw`flex-row gap-3` : tw`gap-3`}>
+          {hasPraised && (
+            <View style={[tw`rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4`, wide && tw`flex-1`]}>
+              <T style={tw`text-xs font-semibold tracking-wider text-emerald-300 uppercase`}>
+                What People Loved
+              </T>
+              <View style={tw`mt-2.5 gap-2`}>
+                {praised.map((item, idx) => (
+                  <View key={idx} style={tw`flex-row items-start gap-2`}>
+                    <View style={tw`mt-1.5 size-1.5 shrink-0 rounded-full bg-emerald-400`} />
+                    <T style={tw`flex-1 text-sm leading-relaxed text-white/80`}>{item}</T>
+                  </View>
+                ))}
+              </View>
+            </View>
+          )}
+
+          {hasCriticisms && (
+            <View style={[tw`rounded-xl border border-amber-500/20 bg-amber-500/5 p-4`, wide && tw`flex-1`]}>
+              <T style={tw`text-xs font-semibold tracking-wider text-amber-300 uppercase`}>
+                Common Criticisms
+              </T>
+              <View style={tw`mt-2.5 gap-2`}>
+                {criticisms.map((item, idx) => (
+                  <View key={idx} style={tw`flex-row items-start gap-2`}>
+                    <View style={tw`mt-1.5 size-1.5 shrink-0 rounded-full bg-amber-400`} />
+                    <T style={tw`flex-1 text-sm leading-relaxed text-white/80`}>{item}</T>
+                  </View>
+                ))}
+              </View>
+            </View>
+          )}
+        </View>
+      )}
+
+      {/* Best For */}
+      {Boolean(reception.best_for) && (
+        <View style={tw`rounded-xl border border-white/10 bg-white/2 px-4 py-3`}>
+          <T style={tw`text-[11px] font-semibold tracking-wider text-white/50 uppercase`}>
+            Best for
+          </T>
+          <T style={tw`mt-1 text-sm leading-relaxed text-white/80`}>{reception.best_for}</T>
+        </View>
+      )}
+
+      <T style={tw`text-[11px] leading-4 text-white/40`}>
+        {reviewCount > 0
+          ? `Spoiler-free AI summary grounded in ${reviewCount} TMDb ${reviewCount === 1 ? 'review' : 'reviews'}.`
+          : 'Spoiler-free AI summary of general audience and critic reception.'}
+      </T>
     </View>
   )
 }

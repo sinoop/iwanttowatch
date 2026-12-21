@@ -1,4 +1,5 @@
 import type {
+  AudienceReception,
   ChildProfile,
   ContentAdvisoryItem,
   FamilyWatchability,
@@ -34,7 +35,7 @@ import { TagIcon } from './TagIcon'
 import PersonDialog from './PersonDialog'
 import { TrashIcon } from './settings/SettingsLayout'
 
-type TitleTab = 'details' | 'tags' | 'cast' | 'remakes' | 'family' | 'watch'
+type TitleTab = 'details' | 'tags' | 'cast' | 'remakes' | 'family' | 'reception' | 'watch'
 
 /** A film's details: why it was suggested, who made it, and where to watch it. */
 export default function TitleDialog({ tmdbId, onClose }: { tmdbId: number | null; onClose: () => void }) {
@@ -476,10 +477,12 @@ function Details({
       force,
       needWhy,
       needWatchability,
+      needReception,
     }: {
       force: boolean
       needWhy: boolean
       needWatchability: boolean
+      needReception: boolean
     }) => {
       let latest: TitleDetail | undefined
       if (force || needWhy) {
@@ -502,6 +505,16 @@ function Details({
         if (error) throw new Error(errorMessage(error))
         latest = data
       }
+      if (force || (needReception && !latest?.audience_reception)) {
+        const { data, error } = await api.POST('/api/v1/titles/{tmdb_id}/reception', {
+          params: {
+            path: { tmdb_id: tmdbId },
+            query: { force },
+          },
+        })
+        if (error) throw new Error(errorMessage(error))
+        latest = data
+      }
       if (!latest) throw new Error('No AI analysis returned.')
       return latest
     },
@@ -516,13 +529,15 @@ function Details({
     if (filmData.tmdb_id !== tmdbId) return
     const missingWhy = !filmData.explanation
     const missingWatchability = !filmData.family_watchability
-    if (!missingWhy && !missingWatchability) return
+    const missingReception = !filmData.audience_reception
+    if (!missingWhy && !missingWatchability && !missingReception) return
     if (aiAnalysis.isPending || aiAnalysis.isSuccess || aiAnalysis.isError) return
     autoTriggeredRef.current = true
     mutateAiAnalysis({
       force: false,
       needWhy: missingWhy,
       needWatchability: missingWatchability,
+      needReception: missingReception,
     })
   }, [
     autoAnalyzeEnabled,
@@ -576,8 +591,12 @@ function Details({
   const hasRelated = originals.length > 0 || remakes.length > 0
   const hasExplanation = Boolean(film.explanation)
   const hasWatchability = Boolean(film.family_watchability)
-  const hasAllAi = hasExplanation && hasWatchability
+  const hasReception = Boolean(film.audience_reception)
+  const hasAllAi = hasExplanation && hasWatchability && hasReception
   const familyAnalysisPending = aiAnalysis.isPending
+  const receptionMeta = film.audience_reception
+    ? RECEPTION_META[film.audience_reception.consensus]
+    : null
   const familyScoreBadgeClass = film.family_watchability
     ? film.family_watchability.score >= 8
       ? 'border border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
@@ -620,6 +639,19 @@ function Details({
           className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none tabular-nums ${familyScoreBadgeClass}`}
         >
           {film.family_watchability.score}/10
+        </span>
+      ) : familyAnalysisPending ? (
+        <span aria-hidden="true" className="size-2 animate-pulse rounded-full bg-accent" />
+      ) : null,
+    },
+    {
+      id: 'reception',
+      label: 'What People Say',
+      badge: receptionMeta ? (
+        <span
+          className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${receptionMeta.badgeClass}`}
+        >
+          {receptionMeta.pill}
         </span>
       ) : familyAnalysisPending ? (
         <span aria-hidden="true" className="size-2 animate-pulse rounded-full bg-accent" />
@@ -811,6 +843,7 @@ function Details({
                   force: hasAllAi,
                   needWhy: !hasExplanation,
                   needWatchability: !hasWatchability,
+                  needReception: !hasReception,
                 })
               }
               disabled={aiAnalysis.isPending}
@@ -932,6 +965,28 @@ function Details({
                 film={film}
                 llmConfigured={llmConfigured}
                 isAnalyzing={familyAnalysisPending}
+              />
+            </div>
+          )}
+
+          {activeTab === 'reception' && (
+            <div
+              role="tabpanel"
+              id="title-panel-reception"
+              aria-labelledby="title-tab-reception"
+            >
+              <WhatPeopleSayTab
+                film={film}
+                llmConfigured={llmConfigured}
+                isAnalyzing={familyAnalysisPending}
+                onAnalyze={() =>
+                  aiAnalysis.mutate({
+                    force: false,
+                    needWhy: false,
+                    needWatchability: false,
+                    needReception: true,
+                  })
+                }
               />
             </div>
           )}
@@ -1904,6 +1959,216 @@ function FamilyWatchabilityTab({
 
       <p className="text-[11px] text-white/40">
         AI-generated guide; verify if sensitive.
+      </p>
+    </div>
+  )
+}
+
+type ConsensusKey = AudienceReception['consensus']
+
+const RECEPTION_META: Record<
+  ConsensusKey,
+  { pill: string; heading: string; badgeClass: string; headingClass: string }
+> = {
+  acclaimed: {
+    pill: 'Acclaimed',
+    heading: 'Widely Acclaimed',
+    badgeClass: 'border border-emerald-500/40 bg-emerald-500/15 text-emerald-300',
+    headingClass: 'text-emerald-300',
+  },
+  positive: {
+    pill: 'Positive',
+    heading: 'Mostly Positive',
+    badgeClass: 'border border-emerald-500/40 bg-emerald-500/15 text-emerald-300',
+    headingClass: 'text-emerald-300',
+  },
+  mixed: {
+    pill: 'Mixed',
+    heading: 'Mixed Reception',
+    badgeClass: 'border border-amber-500/40 bg-amber-500/15 text-amber-300',
+    headingClass: 'text-amber-300',
+  },
+  divisive: {
+    pill: 'Divisive',
+    heading: 'Divisive',
+    badgeClass: 'border border-amber-500/40 bg-amber-500/15 text-amber-300',
+    headingClass: 'text-amber-300',
+  },
+  negative: {
+    pill: 'Negative',
+    heading: 'Mostly Negative',
+    badgeClass: 'border border-rose-500/40 bg-rose-500/15 text-rose-300',
+    headingClass: 'text-rose-300',
+  },
+  insufficient: {
+    pill: 'Early',
+    heading: 'Too Early for Consensus',
+    badgeClass: 'border border-white/15 bg-white/8 text-white/65',
+    headingClass: 'text-white/75',
+  },
+}
+
+function WhatPeopleSayTab({
+  film,
+  llmConfigured,
+  isAnalyzing,
+  onAnalyze,
+}: {
+  film: TitleDetail
+  llmConfigured: boolean
+  isAnalyzing: boolean
+  onAnalyze: () => void
+}) {
+  const reception: AudienceReception | null | undefined = film.audience_reception
+
+  if (!reception) {
+    return (
+      <div className="space-y-4">
+        <div className="rounded-xl border border-white/10 bg-white/[0.02] p-5">
+          {isAnalyzing ? (
+            <div className="space-y-4">
+              <div className="flex items-center gap-3">
+                <span className="size-5 shrink-0 animate-spin rounded-full border-2 border-accent border-t-transparent" />
+                <div>
+                  <h3 className="text-sm font-semibold text-white">
+                    Summarizing what people say…
+                  </h3>
+                  <p className="text-xs text-white/55">
+                    Gathering spoiler-free audience views, highlights, and common criticisms.
+                  </p>
+                </div>
+              </div>
+              <div className="space-y-2.5">
+                <div className="h-16 animate-pulse rounded-lg bg-white/[0.04]" />
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <div className="h-24 animate-pulse rounded-lg bg-white/[0.04]" />
+                  <div className="h-24 animate-pulse rounded-lg bg-white/[0.04]" />
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <div className="flex items-start gap-3">
+                <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-accent/30 bg-accent/10 text-accent-strong">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className="size-5">
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M8.625 9.75a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0H8.25m4.125 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0H12m4.125 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0h-.375m-13.5 3.01c0 1.6 1.123 2.994 2.707 3.227 1.087.16 2.185.283 3.293.369V21l4.184-4.183a1.14 1.14 0 0 1 .778-.332 48.294 48.294 0 0 0 5.83-.498c1.585-.233 2.708-1.626 2.708-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0 0 12 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018Z"
+                    />
+                  </svg>
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-white">What People Say</h3>
+                  <p className="mt-1 text-sm leading-relaxed text-white/65">
+                    Get a spoiler-free summary of audience and critic reception — what viewers
+                    loved, common criticisms, and who tends to enjoy this film most.
+                  </p>
+                </div>
+              </div>
+
+              {llmConfigured ? (
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    onClick={onAnalyze}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-accent/40 bg-accent/15 px-3 py-1.5 text-xs font-semibold text-accent-strong transition-colors hover:bg-accent/25 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+                  >
+                    <SparkleIcon className="size-3.5" />
+                    Summarize What People Say
+                  </button>
+                </div>
+              ) : (
+                <p className="rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-xs text-white/55">
+                  Connect an AI provider (Ollama, Gemini, OpenAI, or Claude) in Settings to
+                  summarize audience reception.
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    )
+  }
+
+  const meta = RECEPTION_META[reception.consensus] ?? RECEPTION_META.mixed
+  const praised = reception.praised ?? []
+  const criticisms = reception.criticisms ?? []
+  const reviewCount = reception.review_count ?? 0
+  const hasPraised = praised.length > 0
+  const hasCriticisms = criticisms.length > 0
+
+  return (
+    <div className="space-y-4">
+      {/* Hero Consensus Card */}
+      <section className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <span
+            className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${meta.badgeClass}`}
+          >
+            {meta.heading}
+          </span>
+          <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[11px] font-medium text-white/65">
+            Spoiler-free
+          </span>
+          <span className="ml-auto rounded-full bg-accent/10 px-2 py-0.5 text-[11px] font-medium text-accent-strong">
+            AI-analyzed
+          </span>
+        </div>
+        <p className="mt-3 text-sm leading-relaxed text-white/85">{reception.summary}</p>
+      </section>
+
+      {/* What People Loved & Common Criticisms */}
+      {(hasPraised || hasCriticisms) && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          {hasPraised && (
+            <section className="rounded-xl border border-emerald-500/20 bg-emerald-500/[0.04] p-4">
+              <h3 className="text-xs font-semibold tracking-wider text-emerald-300 uppercase">
+                What People Loved
+              </h3>
+              <ul className="mt-2.5 space-y-2">
+                {praised.map((item, idx) => (
+                  <li key={idx} className="flex items-start gap-2 text-sm leading-relaxed text-white/80">
+                    <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-emerald-400" aria-hidden="true" />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {hasCriticisms && (
+            <section className="rounded-xl border border-amber-500/20 bg-amber-500/[0.04] p-4">
+              <h3 className="text-xs font-semibold tracking-wider text-amber-300 uppercase">
+                Common Criticisms
+              </h3>
+              <ul className="mt-2.5 space-y-2">
+                {criticisms.map((item, idx) => (
+                  <li key={idx} className="flex items-start gap-2 text-sm leading-relaxed text-white/80">
+                    <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-amber-400" aria-hidden="true" />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </div>
+      )}
+
+      {/* Best For */}
+      {reception.best_for && (
+        <section className="rounded-xl border border-white/10 bg-white/[0.02] px-4 py-3">
+          <h3 className="text-[11px] font-semibold tracking-wider text-white/50 uppercase">
+            Best for
+          </h3>
+          <p className="mt-1 text-sm leading-relaxed text-white/80">{reception.best_for}</p>
+        </section>
+      )}
+
+      <p className="text-[11px] text-white/40">
+        {reviewCount > 0
+          ? `Spoiler-free AI summary grounded in ${reviewCount} TMDb ${reviewCount === 1 ? 'review' : 'reviews'}.`
+          : 'Spoiler-free AI summary of general audience and critic reception.'}
       </p>
     </div>
   )

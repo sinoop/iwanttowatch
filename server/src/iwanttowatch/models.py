@@ -125,6 +125,8 @@ class Title(Base):
     themes_note: Mapped[str | None] = mapped_column(Text)
     # Optional LLM-assessed family watchability score and content advisories.
     family_watchability: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    # Optional LLM-summarized spoiler-free audience reception ("What People Say").
+    audience_reception: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     # Moods the LLM picked from iwanttowatch.moods; None until it has tagged the film.
     ai_moods: Mapped[list[str] | None] = mapped_column(JSON)
     vote_average: Mapped[float | None]

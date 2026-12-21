@@ -3423,6 +3423,56 @@
         }
       }
     },
+    "/api/v1/titles/{tmdb_id}/reception": {
+      "post": {
+        "summary": "Analyze Title Reception",
+        "description": "Ask the configured LLM for a spoiler-free 'What People Say' audience summary.",
+        "operationId": "analyze_title_reception_api_v1_titles__tmdb_id__reception_post",
+        "parameters": [
+          {
+            "name": "tmdb_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Tmdb Id"
+            }
+          },
+          {
+            "name": "force",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Force"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TitleDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/titles/{tmdb_id}/why": {
       "post": {
         "summary": "Explain Title",
@@ -6356,6 +6406,56 @@
           "why"
         ],
         "title": "AskPick"
+      },
+      "AudienceReception": {
+        "properties": {
+          "consensus": {
+            "type": "string",
+            "enum": [
+              "acclaimed",
+              "positive",
+              "mixed",
+              "divisive",
+              "negative",
+              "insufficient"
+            ],
+            "title": "Consensus"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "praised": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Praised"
+          },
+          "criticisms": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Criticisms"
+          },
+          "best_for": {
+            "type": "string",
+            "title": "Best For",
+            "default": ""
+          },
+          "review_count": {
+            "type": "integer",
+            "title": "Review Count",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "consensus",
+          "summary"
+        ],
+        "title": "AudienceReception"
       },
       "AutoAnalyzeUpdate": {
         "properties": {
@@ -13751,6 +13851,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/FamilyWatchability"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "audience_reception": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AudienceReception"
               },
               {
                 "type": "null"

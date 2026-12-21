@@ -14,9 +14,11 @@ from iwanttowatch.api.library import LanguageCount
 from iwanttowatch.api.reactions import SOURCE as APP_SOURCE
 from iwanttowatch.api.reactions import load_title, load_title_and_availability
 from iwanttowatch.api.schemas import (
+    AudienceReception,
     ClashHypothesis,
     FamilyWatchability,
     ImdbScore,
+    audience_reception_out,
     clash_hypotheses_out,
     family_watchability_out,
     imdb_score,
@@ -72,6 +74,7 @@ from iwanttowatch.models import (
     get_setting,
 )
 from iwanttowatch.moods import moods_for
+from iwanttowatch.reception import generate_audience_reception
 from iwanttowatch.remakes import ai_related_ids, related_ids
 from iwanttowatch.taste import (
     REACTION_FALLBACK,
@@ -705,6 +708,8 @@ class TitleDetail(BaseModel):
     themes_note: str | None = None
     # Optional AI-assessed family watchability score and content advisories.
     family_watchability: FamilyWatchability | None = None
+    # Optional AI-summarized spoiler-free audience reception ("What People Say").
+    audience_reception: AudienceReception | None = None
     shortlisted: bool = False
     # Child profile IDs that have this film on their shortlist.
     assigned_children: list[int] = Field(default_factory=list)
@@ -828,6 +833,7 @@ def _title_detail(
         imdb=imdb_score(title),
         themes_note=title.themes_note,
         family_watchability=family_watchability_out(title.family_watchability),
+        audience_reception=audience_reception_out(title.audience_reception),
         shortlisted=session.get(ShortlistItem, (user.id, title.tmdb_id)) is not None,
         assigned_children=assigned,
         explanation=explained.text
@@ -1036,6 +1042,27 @@ def analyze_title_watchability(
         raise HTTPException(status.HTTP_409_CONFLICT, "Connect Ollama or Gemini in Settings first")
     try:
         generate_family_watchability(session, title, llm, force=force)
+    except LlmError as error:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(error)) from error
+    return _title_detail(session, user, tmdb, title)
+
+
+@router.post("/titles/{tmdb_id}/reception")
+def analyze_title_reception(
+    tmdb_id: int,
+    user: CurrentUser,
+    session: DbSession,
+    request: Request,
+    tmdb: Tmdb,
+    force: bool = False,
+) -> TitleDetail:
+    """Ask the configured LLM for a spoiler-free 'What People Say' audience summary."""
+    title = load_title(session, request, tmdb_id)
+    llm = provider_from_settings(session, "reception", user.id)
+    if llm is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Connect Ollama or Gemini in Settings first")
+    try:
+        generate_audience_reception(session, title, llm, tmdb=tmdb, force=force)
     except LlmError as error:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(error)) from error
     return _title_detail(session, user, tmdb, title)

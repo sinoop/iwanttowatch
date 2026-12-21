@@ -4,6 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from iwanttowatch.children import normalize_family_watchability
 from iwanttowatch.models import Title
+from iwanttowatch.reception import normalize_audience_reception
 
 LanguageCode = Annotated[str, Field(pattern=r"^[a-z]{2,3}$")]
 
@@ -124,3 +125,29 @@ def family_watchability_out(raw: dict[str, Any] | None) -> FamilyWatchability | 
     if normalized is None:
         return None
     return FamilyWatchability.model_validate(normalized)
+
+
+ReceptionConsensus = Literal[
+    "acclaimed",
+    "positive",
+    "mixed",
+    "divisive",
+    "negative",
+    "insufficient",
+]
+
+
+class AudienceReception(BaseModel):
+    consensus: ReceptionConsensus
+    summary: str
+    praised: list[str] = Field(default_factory=list)
+    criticisms: list[str] = Field(default_factory=list)
+    best_for: str = ""
+    review_count: int = 0
+
+
+def audience_reception_out(raw: dict[str, Any] | None) -> AudienceReception | None:
+    normalized = normalize_audience_reception(raw)
+    if normalized is None:
+        return None
+    return AudienceReception.model_validate(normalized)

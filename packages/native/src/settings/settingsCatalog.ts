@@ -204,6 +204,8 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
           'click',
           'popup',
           'watchability',
+          'reception',
+          'what people say',
         ],
       },
       {

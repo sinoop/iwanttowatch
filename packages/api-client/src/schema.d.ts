@@ -1203,6 +1203,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/titles/{tmdb_id}/reception": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Analyze Title Reception
+         * @description Ask the configured LLM for a spoiler-free 'What People Say' audience summary.
+         */
+        post: operations["analyze_title_reception_api_v1_titles__tmdb_id__reception_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/titles/{tmdb_id}/why": {
         parameters: {
             query?: never;
@@ -2333,6 +2353,30 @@ export interface components {
             tmdb_id: number;
             /** Why */
             why: string;
+        };
+        /** AudienceReception */
+        AudienceReception: {
+            /**
+             * Consensus
+             * @enum {string}
+             */
+            consensus: "acclaimed" | "positive" | "mixed" | "divisive" | "negative" | "insufficient";
+            /** Summary */
+            summary: string;
+            /** Praised */
+            praised?: string[];
+            /** Criticisms */
+            criticisms?: string[];
+            /**
+             * Best For
+             * @default
+             */
+            best_for: string;
+            /**
+             * Review Count
+             * @default 0
+             */
+            review_count: number;
         };
         /** AutoAnalyzeUpdate */
         AutoAnalyzeUpdate: {
@@ -4843,6 +4887,7 @@ export interface components {
             /** Themes Note */
             themes_note?: string | null;
             family_watchability?: components["schemas"]["FamilyWatchability"] | null;
+            audience_reception?: components["schemas"]["AudienceReception"] | null;
             /**
              * Shortlisted
              * @default false
@@ -7128,6 +7173,39 @@ export interface operations {
         };
     };
     analyze_title_watchability_api_v1_titles__tmdb_id__watchability_post: {
+        parameters: {
+            query?: {
+                force?: boolean;
+            };
+            header?: never;
+            path: {
+                tmdb_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitleDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    analyze_title_reception_api_v1_titles__tmdb_id__reception_post: {
         parameters: {
             query?: {
                 force?: boolean;
