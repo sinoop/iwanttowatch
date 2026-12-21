@@ -691,12 +691,12 @@ function Details({
       label: 'Family Watchability',
       badge: film.family_watchability ? (
         <span
-          className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none tabular-nums ${familyScoreBadgeClass}`}
+          className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none tabular-nums ${familyScoreBadgeClass}`}
         >
           {film.family_watchability.score}/10
         </span>
       ) : watchabilityPending ? (
-        <span aria-hidden="true" className="size-2 animate-pulse rounded-full bg-accent" />
+        <span aria-hidden="true" className="size-2 shrink-0 animate-pulse rounded-full bg-accent" />
       ) : null,
     },
     {
@@ -704,12 +704,12 @@ function Details({
       label: 'What People Say',
       badge: receptionMeta ? (
         <span
-          className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${receptionMeta.badgeClass}`}
+          className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${receptionMeta.badgeClass}`}
         >
           {receptionMeta.pill}
         </span>
       ) : receptionPending ? (
-        <span aria-hidden="true" className="size-2 animate-pulse rounded-full bg-accent" />
+        <span aria-hidden="true" className="size-2 shrink-0 animate-pulse rounded-full bg-accent" />
       ) : null,
     },
     {
@@ -959,7 +959,7 @@ function Details({
 
       <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
         {/* Section tabs: a row on phones, a rail down the left side from sm up */}
-        <div className="flex shrink-0 items-center gap-2 overflow-x-auto border-b border-white/10 p-2 sm:w-52 sm:flex-col sm:items-stretch sm:overflow-x-visible sm:overflow-y-auto sm:border-r sm:border-b-0 sm:p-3">
+        <div className="flex shrink-0 items-center gap-2 overflow-x-auto border-b border-white/10 p-2 sm:w-60 sm:flex-col sm:items-stretch sm:overflow-x-visible sm:overflow-y-auto sm:border-r sm:border-b-0 sm:p-3">
           <div role="tablist" aria-label="Movie popup sections" className="flex gap-1 sm:flex-col">
             {tabs.map((tab) => (
               <button
@@ -973,10 +973,10 @@ function Details({
                 className={segmentedTabClass({
                   active: activeTab === tab.id,
                   size: 'sm',
-                  className: 'justify-between',
+                  className: 'min-w-0 justify-between',
                 })}
               >
-                <span>{tab.label}</span>
+                <span className="min-w-0 truncate">{tab.label}</span>
                 {tab.badge}
               </button>
             ))}

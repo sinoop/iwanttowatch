@@ -756,26 +756,26 @@ function Details({
       label: 'Family Watchability',
       badge:
         film.family_watchability && familyScoreBadge ? (
-          <View style={[tw`rounded-full px-1.5 py-0.5`, familyScoreBadge.box]}>
+          <View style={[tw`shrink-0 rounded-full px-1.5 py-0.5`, familyScoreBadge.box]}>
             <T style={[tw`text-[10px] font-bold leading-none tabular-nums`, familyScoreBadge.text]}>
               {film.family_watchability.score}/10
             </T>
           </View>
         ) : watchabilityPending ? (
-          <Pulse style={tw`size-2 rounded-full bg-accent`} />
+          <Pulse style={tw`size-2 shrink-0 rounded-full bg-accent`} />
         ) : null,
     },
     {
       id: 'reception',
       label: 'What People Say',
       badge: receptionMeta ? (
-        <View style={[tw`rounded-full px-1.5 py-0.5`, receptionMeta.box]}>
+        <View style={[tw`shrink-0 rounded-full px-1.5 py-0.5`, receptionMeta.box]}>
           <T style={[tw`text-[10px] font-bold leading-none`, receptionMeta.text]}>
             {receptionMeta.pill}
           </T>
         </View>
       ) : receptionPending ? (
-        <Pulse style={tw`size-2 rounded-full bg-accent`} />
+        <Pulse style={tw`size-2 shrink-0 rounded-full bg-accent`} />
       ) : null,
     },
     {
@@ -799,7 +799,7 @@ function Details({
             accessibilityLabel={tab.label}
             style={tw`justify-between gap-2`}
           >
-            <T numberOfLines={1} style={[tw`text-xs font-semibold sm:text-sm`, active ? tw`text-white` : tw`text-white/60`]}>
+            <T numberOfLines={1} style={[tw`shrink text-xs font-semibold sm:text-sm`, active ? tw`text-white` : tw`text-white/60`]}>
               {tab.label}
             </T>
             {tab.badge}
@@ -1025,7 +1025,7 @@ function Details({
       <View style={[tw`min-h-0 flex-1`, wide && tw`flex-row`]}>
         {/* Section tabs: a row on phones, a rail down the left side from sm up */}
         {wide ? (
-          <ScrollView style={tw`w-52 shrink-0 grow-0 border-r border-white/10`} contentContainerStyle={tw`p-3`}>
+          <ScrollView style={tw`w-60 shrink-0 grow-0 border-r border-white/10`} contentContainerStyle={tw`p-3`}>
             {tabList}
             {aiButton}
           </ScrollView>
