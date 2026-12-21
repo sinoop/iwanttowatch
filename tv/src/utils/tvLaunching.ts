@@ -367,3 +367,70 @@ export async function launchStreamingService({
     message: `Could not launch ${providerName} on this TV.`,
   }
 }
+
+/**
+ * Launch a YouTube watch or search URL in the native YouTube Android TV app.
+ * Returns null if the URL is not a YouTube URL.
+ */
+export async function launchYoutubeUrl(url: string): Promise<LaunchResult | null> {
+  let parsed: URL
+  try {
+    parsed = new URL(url)
+  } catch {
+    return null
+  }
+  const host = parsed.hostname.toLowerCase()
+  const isYoutube =
+    host === 'youtube.com' ||
+    host === 'www.youtube.com' ||
+    host === 'm.youtube.com' ||
+    host === 'youtu.be'
+  if (!isYoutube) return null
+
+  const videoId =
+    host === 'youtu.be'
+      ? parsed.pathname.replace(/^\//, '').split('/')[0]
+      : parsed.searchParams.get('v')
+  const searchQuery = parsed.searchParams.get('search_query')
+
+  const deepLinks: string[] = []
+  if (videoId) {
+    deepLinks.push(`vnd.youtube://${videoId}`, `https://www.youtube.com/watch?v=${videoId}`)
+  } else if (searchQuery) {
+    const q = encodeURIComponent(searchQuery)
+    deepLinks.push(`vnd.youtube://results?search_query=${q}`, url)
+  } else {
+    deepLinks.push(url)
+  }
+
+  if (TvAppLauncher) {
+    const res = await TvAppLauncher.launchStreamingApp(
+      ['com.google.android.youtube.tv', 'com.google.android.youtube'],
+      deepLinks,
+      searchQuery,
+      'YouTube',
+    )
+    if (res.launched) {
+      return { launched: true, label: 'YouTube' }
+    }
+    return {
+      launched: false,
+      label: 'YouTube',
+      message:
+        res.reason === 'not_installed'
+          ? 'YouTube app is not installed on this TV.'
+          : 'Could not open YouTube on this TV.',
+    }
+  }
+
+  if (Platform.OS === 'web') {
+    await Linking.openURL(url)
+    return { launched: true, label: 'YouTube' }
+  }
+
+  return {
+    launched: false,
+    label: 'YouTube',
+    message: 'Could not open YouTube on this TV.',
+  }
+}

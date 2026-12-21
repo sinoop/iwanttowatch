@@ -8,15 +8,19 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from iwanttowatch import radarr
+from iwanttowatch import __version__, radarr
 from iwanttowatch.api.deps import DbSession, Tmdb, get_current_user
 from iwanttowatch.api.feed import (
     AskBody,
     RadarrMovieStatus,
+    RelatedFilms,
     TitleDetail,
     _title_detail,
+    analyze_title_reception,
     ask_feed,
+    read_title_remakes,
 )
+from iwanttowatch.api.people import PersonDetail, get_person
 from iwanttowatch.api.reactions import (
     ReactionUpdate,
     TitleReaction,
@@ -86,6 +90,7 @@ class HomeAssistantAskResponse(BaseModel):
 class HomeAssistantPayload(BaseModel):
     user: str
     generated_at: datetime
+    server_version: str = ""
     radarr_configured: bool = False
     llm_configured: bool = False
     high_rated_recommendations: list[HomeAssistantMovie]
@@ -226,6 +231,7 @@ def home_assistant_feed(
     return HomeAssistantPayload(
         user=user.display_name,
         generated_at=datetime.now(UTC),
+        server_version=__version__,
         radarr_configured=bool(radarr_url and radarr_key),
         llm_configured=provider_from_settings(session, "ask", user.id) is not None,
         high_rated_recommendations=[
@@ -398,6 +404,46 @@ def home_assistant_title_detail(
     else:
         title = load_title(session, request, tmdb_id)
     return _title_detail(session, user, tmdb, title)
+
+
+@router.get("/integrations/home-assistant/titles/{tmdb_id}/remakes")
+def home_assistant_title_remakes(
+    tmdb_id: int,
+    request: Request,
+    session: DbSession,
+    tmdb: Tmdb,
+    username: str | None = Query(None),
+) -> RelatedFilms:
+    """Remakes and originals for a movie, in any language."""
+    user = _resolve_user(request, session, username)
+    return read_title_remakes(tmdb_id, user, session, tmdb)
+
+
+@router.post("/integrations/home-assistant/titles/{tmdb_id}/reception")
+def home_assistant_title_reception(
+    tmdb_id: int,
+    request: Request,
+    session: DbSession,
+    tmdb: Tmdb,
+    username: str | None = Query(None),
+    force: bool = Query(False),
+) -> TitleDetail:
+    """Generate or refresh the spoiler-free 'What People Say' audience summary."""
+    user = _resolve_user(request, session, username)
+    return analyze_title_reception(tmdb_id, user, session, request, tmdb, force=force)
+
+
+@router.get("/integrations/home-assistant/people/{person_id}")
+def home_assistant_person_detail(
+    person_id: int,
+    request: Request,
+    session: DbSession,
+    tmdb: Tmdb,
+    username: str | None = Query(None),
+) -> PersonDetail:
+    """Person biography, credits, and personal taste affinity for Home Assistant."""
+    user = _resolve_user(request, session, username)
+    return get_person(request, person_id, session, user, tmdb)
 
 
 @router.put("/integrations/home-assistant/titles/{tmdb_id}/reaction")

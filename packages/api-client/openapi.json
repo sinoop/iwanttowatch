@@ -6128,6 +6128,184 @@
         }
       }
     },
+    "/api/v1/integrations/home-assistant/titles/{tmdb_id}/remakes": {
+      "get": {
+        "summary": "Home Assistant Title Remakes",
+        "description": "Remakes and originals for a movie, in any language.",
+        "operationId": "home_assistant_title_remakes_api_v1_integrations_home_assistant_titles__tmdb_id__remakes_get",
+        "parameters": [
+          {
+            "name": "tmdb_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Tmdb Id"
+            }
+          },
+          {
+            "name": "username",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Username"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RelatedFilms"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/integrations/home-assistant/titles/{tmdb_id}/reception": {
+      "post": {
+        "summary": "Home Assistant Title Reception",
+        "description": "Generate or refresh the spoiler-free 'What People Say' audience summary.",
+        "operationId": "home_assistant_title_reception_api_v1_integrations_home_assistant_titles__tmdb_id__reception_post",
+        "parameters": [
+          {
+            "name": "tmdb_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Tmdb Id"
+            }
+          },
+          {
+            "name": "username",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Username"
+            }
+          },
+          {
+            "name": "force",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Force"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TitleDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/integrations/home-assistant/people/{person_id}": {
+      "get": {
+        "summary": "Home Assistant Person Detail",
+        "description": "Person biography, credits, and personal taste affinity for Home Assistant.",
+        "operationId": "home_assistant_person_detail_api_v1_integrations_home_assistant_people__person_id__get",
+        "parameters": [
+          {
+            "name": "person_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Person Id"
+            }
+          },
+          {
+            "name": "username",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Username"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/integrations/home-assistant/titles/{tmdb_id}/reaction": {
       "put": {
         "summary": "Home Assistant Set Reaction",
@@ -9190,6 +9368,11 @@
             "type": "string",
             "format": "date-time",
             "title": "Generated At"
+          },
+          "server_version": {
+            "type": "string",
+            "title": "Server Version",
+            "default": ""
           },
           "radarr_configured": {
             "type": "boolean",

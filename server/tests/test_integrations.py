@@ -323,3 +323,100 @@ def test_home_assistant_detail_reaction_and_ask(
     assert len(ask_data["picks"]) == 1
     assert ask_data["picks"][0]["tmdb_id"] == 501
     assert ask_data["picks"][0]["why"] == "Classic Malayalam mystery"
+
+
+def test_home_assistant_remakes_reception_and_person(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with Session(client.app.state.engine) as session:  # type: ignore[attr-defined]
+        set_setting(session, integrations.KEY_SETTING, hashlib.sha256(b"ha-secret-key").hexdigest())
+        set_setting(session, TMDB_KEY_SETTING, "test-tmdb-key")
+        session.add(
+            Title(
+                tmdb_id=601,
+                title="Drishyam",
+                original_title="Drishyam",
+                original_language="ml",
+                year=2013,
+                poster_path="/drishyam.jpg",
+            )
+        )
+        session.commit()
+
+    headers = {"Authorization": "Bearer ha-secret-key"}
+
+    feed_res = client.get("/api/v1/integrations/home-assistant", headers=headers)
+    assert feed_res.status_code == 200
+    assert isinstance(feed_res.json()["server_version"], str)
+    assert feed_res.json()["server_version"] != ""
+
+    from iwanttowatch.api.feed import RelatedFilm, RelatedFilms
+
+    monkeypatch.setattr(
+        integrations,
+        "read_title_remakes",
+        lambda tmdb_id, _user, _session, _tmdb: RelatedFilms(
+            originals=[],
+            remakes=[
+                RelatedFilm(
+                    tmdb_id=602,
+                    title="Drishyam (Hindi)",
+                    year=2015,
+                    original_language="hi",
+                    poster_path="/drishyam_hi.jpg",
+                )
+            ],
+            suggested_by_ai=False,
+        ),
+    )
+    remakes_res = client.get(
+        "/api/v1/integrations/home-assistant/titles/601/remakes",
+        headers=headers,
+    )
+    assert remakes_res.status_code == 200, remakes_res.text
+    assert len(remakes_res.json()["remakes"]) == 1
+    assert remakes_res.json()["remakes"][0]["tmdb_id"] == 602
+
+    from iwanttowatch.api.feed import _title_detail
+
+    monkeypatch.setattr(
+        integrations,
+        "analyze_title_reception",
+        lambda tmdb_id, user, session, _req, tmdb, force=False: _title_detail(
+            session, user, tmdb, session.get(Title, tmdb_id)
+        ),
+    )
+    monkeypatch.setattr(integrations, "availability", lambda *_args, **_kwargs: {})
+    rec_res = client.post(
+        "/api/v1/integrations/home-assistant/titles/601/reception",
+        headers=headers,
+    )
+    assert rec_res.status_code == 200, rec_res.text
+    assert rec_res.json()["tmdb_id"] == 601
+
+    from iwanttowatch.api.people import PersonAffinity, PersonDetail
+
+    monkeypatch.setattr(
+        integrations,
+        "get_person",
+        lambda _req, person_id, _session, _user, _tmdb: PersonDetail(
+            id=person_id,
+            name="Mohanlal",
+            known_for_department="Acting",
+            biography="Legendary Indian actor.",
+            birthday="1960-05-21",
+            deathday=None,
+            place_of_birth="Elanthoor, Kerala",
+            profile_path="/mohanlal.jpg",
+            is_favorite=True,
+            affinity=PersonAffinity(rated_count=3, loved_count=2, liked_count=1),
+            filmography=[],
+        ),
+    )
+    person_res = client.get(
+        "/api/v1/integrations/home-assistant/people/777",
+        headers=headers,
+    )
+    assert person_res.status_code == 200, person_res.text
+    assert person_res.json()["name"] == "Mohanlal"
+    assert person_res.json()["is_favorite"] is True

@@ -2272,6 +2272,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integrations/home-assistant/titles/{tmdb_id}/remakes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Home Assistant Title Remakes
+         * @description Remakes and originals for a movie, in any language.
+         */
+        get: operations["home_assistant_title_remakes_api_v1_integrations_home_assistant_titles__tmdb_id__remakes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/home-assistant/titles/{tmdb_id}/reception": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Home Assistant Title Reception
+         * @description Generate or refresh the spoiler-free 'What People Say' audience summary.
+         */
+        post: operations["home_assistant_title_reception_api_v1_integrations_home_assistant_titles__tmdb_id__reception_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/home-assistant/people/{person_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Home Assistant Person Detail
+         * @description Person biography, credits, and personal taste affinity for Home Assistant.
+         */
+        get: operations["home_assistant_person_detail_api_v1_integrations_home_assistant_people__person_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integrations/home-assistant/titles/{tmdb_id}/reaction": {
         parameters: {
             query?: never;
@@ -3331,6 +3391,11 @@ export interface components {
              * Format: date-time
              */
             generated_at: string;
+            /**
+             * Server Version
+             * @default
+             */
+            server_version: string;
             /**
              * Radarr Configured
              * @default false
@@ -9099,6 +9164,106 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TitleDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    home_assistant_title_remakes_api_v1_integrations_home_assistant_titles__tmdb_id__remakes_get: {
+        parameters: {
+            query?: {
+                username?: string | null;
+            };
+            header?: never;
+            path: {
+                tmdb_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RelatedFilms"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    home_assistant_title_reception_api_v1_integrations_home_assistant_titles__tmdb_id__reception_post: {
+        parameters: {
+            query?: {
+                username?: string | null;
+                force?: boolean;
+            };
+            header?: never;
+            path: {
+                tmdb_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitleDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    home_assistant_person_detail_api_v1_integrations_home_assistant_people__person_id__get: {
+        parameters: {
+            query?: {
+                username?: string | null;
+            };
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonDetail"];
                 };
             };
             /** @description Validation Error */

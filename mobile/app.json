@@ -7,7 +7,7 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
-    "backgroundColor": "#0b1120",
+    "backgroundColor": "#0b0d12",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "io.iwanttowatch.mobile"
@@ -16,7 +16,7 @@
       "package": "io.iwanttowatch.mobile",
       "usesCleartextTraffic": true,
       "adaptiveIcon": {
-        "backgroundColor": "#0b1120",
+        "backgroundColor": "#0b0d12",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"

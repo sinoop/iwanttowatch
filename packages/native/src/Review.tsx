@@ -26,7 +26,7 @@ export default function Review() {
       <T accessibilityRole="header" style={tw`mt-3 text-2xl font-semibold`}>
         Review matches
       </T>
-      <T style={tw`mt-2 max-w-prose text-white/60`}>
+      <T style={tw`mt-2 max-w-2xl text-white/60`}>
         These rows matched more than one movie, or none. Pick the right one, search for it, or skip it.
       </T>
       {rows.data?.length === 0 && (

@@ -7,13 +7,13 @@
     "orientation": "landscape",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
-    "backgroundColor": "#090d16",
+    "backgroundColor": "#0b0d12",
     "android": {
       "package": "io.iwanttowatch.tv",
       "versionCode": 2,
       "usesCleartextTraffic": true,
       "adaptiveIcon": {
-        "backgroundColor": "#090d16",
+        "backgroundColor": "#0b0d12",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"

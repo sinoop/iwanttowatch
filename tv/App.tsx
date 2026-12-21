@@ -4,7 +4,7 @@ import { StatusBar } from 'expo-status-bar'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
-import { launchJellyfinMovie, launchStreamingService, type LaunchResult } from './src/utils/tvLaunching'
+import { launchJellyfinMovie, launchStreamingService, launchYoutubeUrl, type LaunchResult } from './src/utils/tvLaunching'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -42,8 +42,15 @@ export default function App() {
             isTv: true,
             openJellyfin: async ({ url, title }) => report(await launchJellyfinMovie({ jellyfinUrl: url, title })),
             openOffer: async ({ providerName, title }) => report(await launchStreamingService({ providerName, title })),
-            // A TV has no browser to show web pages in.
-            openUrl: async () => report({ launched: false, label: '', message: 'Open this link on your phone or computer.' }),
+            // Launch YouTube trailer links in the native YouTube TV app; other web links need a browser.
+            openUrl: async (url) => {
+              const yt = await launchYoutubeUrl(url)
+              if (yt) {
+                report(yt)
+                return
+              }
+              report({ launched: false, label: '', message: 'Open this link on your phone or computer.' })
+            },
           }}
         />
         {message && (

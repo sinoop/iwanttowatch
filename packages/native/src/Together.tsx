@@ -103,7 +103,7 @@ export default function Together({ me }: { me: Me }) {
       <T accessibilityRole="header" style={tw`text-2xl font-semibold`}>
         Watch together
       </T>
-      <T style={tw`mt-1 max-w-prose text-white/60`}>
+      <T style={tw`mt-1 max-w-2xl text-white/60`}>
         Pick who’s watching. iWantToWatch looks for films none of you has seen that everyone is likely to enjoy,
         on your Jellyfin server or your streaming services.
       </T>
@@ -267,7 +267,7 @@ function GuestVote({ users }: { users: number[] }) {
           <T accessibilityRole="header" style={tw`text-sm font-medium`}>
             Guest vote
           </T>
-          <T style={tw`mt-0.5 max-w-prose text-xs text-white/50`}>
+          <T style={tw`mt-0.5 max-w-2xl text-xs text-white/50`}>
             {session
               ? `Open until ${new Date(session.expires_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}. Closing it deletes guests’ names and votes.`
               : 'Friends without an account vote on these picks from their phone: yes, maybe, or no. They see posters and where films stream, nothing about anyone’s taste. The link ends after 24 hours or when you close it.'}

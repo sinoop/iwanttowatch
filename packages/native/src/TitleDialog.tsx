@@ -2421,7 +2421,7 @@ export function MatchBadge({ match, size = 40, style }: { match: number; size?: 
       ]}
     >
       <RingArc size={size - 2} percent={clamped} color={arcColor} />
-      <T style={[tw`font-bold tracking-tight text-white tabular-nums`, { fontSize: 11 * scale, lineHeight: 11 * scale }]}>
+      <T style={[tw`font-bold text-white tabular-nums`, { fontSize: 11 * scale, lineHeight: 11 * scale, letterSpacing: -0.3 }]}>
         {match}
         <T style={[tw`font-semibold text-white/75`, { fontSize: 8 * scale, lineHeight: 11 * scale }]}>%</T>
       </T>

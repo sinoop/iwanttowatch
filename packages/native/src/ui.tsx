@@ -550,10 +550,13 @@ export function Grid({
   style?: StyleProp<ViewStyle>
 }) {
   const [width, setWidth] = useState(0)
-  const window = useWindowDimensions().width - useContext(SidebarWidth)
-  // A 1080p TV is 960 points wide, just under the web's lg breakpoint, so TVs get the
-  // desktop column count like the website on a laptop.
-  const lg = usePlatform().isTv ? 960 : 1024
+  const screenWidth = useWindowDimensions().width
+  const isTv = usePlatform().isTv
+  // A 1080p TV is 960 points wide, just under the web's lg breakpoint; compare full
+  // screen width on TV (like CSS media queries on web) so the sidebar rail doesn't
+  // drop TV grids down to mobile column counts.
+  const window = isTv ? screenWidth : screenWidth - useContext(SidebarWidth)
+  const lg = isTv ? 960 : 1024
   const n =
     typeof cols === 'number'
       ? cols

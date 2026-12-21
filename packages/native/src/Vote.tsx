@@ -167,7 +167,7 @@ function FilmVote({ film, choice, onVote }: { film: BallotFilm; choice: Choice |
         <Poster path={film.poster_path} title={film.title} />
       </View>
       <View style={tw`min-w-0 flex-1`}>
-        <T accessibilityRole="header" style={tw`leading-snug font-medium`}>
+        <T accessibilityRole="header" style={tw`text-base leading-snug font-medium`}>
           {film.title}
         </T>
         {film.original_title !== film.title && <T style={tw`text-xs text-white/50`}>{film.original_title}</T>}
