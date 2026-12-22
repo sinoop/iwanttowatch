@@ -1,6 +1,7 @@
 import type { Me, ServerSettings } from '@iwanttowatch/api-client'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
+import { Link } from 'react-router'
 import { api, copyToClipboard, errorMessage } from '../api'
 import { Button, ErrorText, Field } from '../ui'
 
@@ -180,7 +181,7 @@ const PURPOSES: Record<string, string> = {
 export function AiSettings({
   me,
   settings,
-  subsection = 'ai-writing',
+  subsection = 'models',
 }: {
   me: Me
   settings: ServerSettings
@@ -189,13 +190,15 @@ export function AiSettings({
   if (subsection === 'ai-activity') {
     return <LlmActivity />
   }
-  return (
-    <div className="space-y-6">
-      <LlmSection me={me} settings={settings} />
-      <AutoAnalyzeSection me={me} settings={settings} />
-      <AiFeaturesSection me={me} settings={settings} />
-    </div>
-  )
+  if (subsection === 'features') {
+    return (
+      <div className="space-y-6">
+        <AutoAnalyzeSection me={me} settings={settings} />
+        <AiFeaturesSection me={me} settings={settings} />
+      </div>
+    )
+  }
+  return <LlmSection me={me} settings={settings} />
 }
 
 function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
@@ -433,7 +436,7 @@ function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
   return (
     <section className="rounded-xl border border-white/10 p-5">
       <div className="flex items-center justify-between gap-4">
-        <h2 className="font-semibold text-white">AI writing</h2>
+        <h2 className="font-semibold text-white">AI models</h2>
         <span
           className={`rounded-full px-2.5 py-0.5 text-xs ${
             llm.order.length > 0 ? 'bg-emerald-500/15 text-emerald-300' : 'bg-white/10 text-white/60'
@@ -988,7 +991,11 @@ function AutoAnalyzeSection({ me, settings }: { me: Me; settings: ServerSettings
       </div>
       {settings.llm.order.length === 0 && (
         <p className="mt-3 text-xs text-amber-300/80">
-          Configure an AI provider above before automatic analysis can run.
+          Configure an AI provider in{' '}
+          <Link to="/settings/ai/models" className="text-amber-200 underline underline-offset-2 hover:text-amber-100">
+            AI Models
+          </Link>{' '}
+          before automatic analysis can run.
         </p>
       )}
       {!me.is_admin && <p className="mt-3 text-sm text-white/50">Only an admin can change this.</p>}

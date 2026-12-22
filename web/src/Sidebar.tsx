@@ -98,7 +98,7 @@ function useSettingsMenu(me: Me): { personal: SettingsNavItem[]; admin: Settings
         return <StatusBadge status={homeAssistantEnabled ? 'On' : 'Off'} variant={homeAssistantEnabled ? 'green' : 'neutral'} />
       }
     }
-    if (sectionId === 'ai' && subId === 'ai-writing') {
+    if (sectionId === 'ai' && subId === 'models') {
       return <StatusBadge status={llmActive ? 'On' : 'Off'} variant={llmActive ? 'green' : 'neutral'} />
     }
     if (sectionId === 'system' && subId === 'mcp') {

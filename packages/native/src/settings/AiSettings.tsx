@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { ScrollView, View } from 'react-native'
 import { api, copyToClipboard, errorMessage } from '../api'
+import { Link } from '../nav'
 import { usePlatform } from '../platform'
 import { tw } from '../tw'
 import { Button, Checkbox, ErrorText, Field, Select, T, Tap } from '../ui'
@@ -178,7 +179,7 @@ const PURPOSES: Record<string, string> = {
 export function AiSettings({
   me,
   settings,
-  subsection = 'ai-writing',
+  subsection = 'models',
 }: {
   me: Me
   settings: ServerSettings
@@ -187,13 +188,15 @@ export function AiSettings({
   if (subsection === 'ai-activity') {
     return <LlmActivity />
   }
-  return (
-    <View style={tw`gap-6`}>
-      <LlmSection me={me} settings={settings} />
-      <AutoAnalyzeSection me={me} settings={settings} />
-      <AiFeaturesSection me={me} settings={settings} />
-    </View>
-  )
+  if (subsection === 'features') {
+    return (
+      <View style={tw`gap-6`}>
+        <AutoAnalyzeSection me={me} settings={settings} />
+        <AiFeaturesSection me={me} settings={settings} />
+      </View>
+    )
+  }
+  return <LlmSection me={me} settings={settings} />
 }
 
 function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
@@ -440,7 +443,7 @@ function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
     <View style={tw`rounded-xl border border-white/10 p-5`}>
       <View style={tw`flex-row items-center justify-between gap-4`}>
         <T accessibilityRole="header" style={tw`font-semibold text-white`}>
-          AI writing
+          AI models
         </T>
         <OnBadge on={llm.order.length > 0}>
           {llm.order.length === 0 ? 'Off' : llm.order.map((p) => shortProviderLabel(llm, p)).join(' → ')}
@@ -983,7 +986,13 @@ function AutoAnalyzeSection({ me, settings }: { me: Me; settings: ServerSettings
         )}
       </View>
       {settings.llm.order.length === 0 && (
-        <T style={tw`mt-3 text-xs text-amber-300/80`}>Configure an AI provider above before automatic analysis can run.</T>
+        <T style={tw`mt-3 text-xs text-amber-300/80`}>
+          Configure an AI provider in{' '}
+          <Link to="/settings/ai/models" style={tw`text-xs text-amber-200 underline`}>
+            AI Models
+          </Link>{' '}
+          before automatic analysis can run.
+        </T>
       )}
       {!me.is_admin && <T style={tw`mt-3 text-sm text-white/50`}>Only an admin can change this.</T>}
       {save.error && <ErrorText style={tw`mt-3`}>{save.error.message}</ErrorText>}
