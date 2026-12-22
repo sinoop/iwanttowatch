@@ -1,5 +1,5 @@
-import type { DivergentTitle, Me, RatedTitle, Reaction, TitleAvailability } from '@iwanttowatch/api-client'
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import type { DivergentTitle, Me, OutlierTitle, RatedTitle, Reaction, TitleAvailability } from '@iwanttowatch/api-client'
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Image, ScrollView, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
 import {
@@ -16,7 +16,6 @@ import {
 import { ClashPlayground } from './ClashPlayground'
 import { languageName } from './intl'
 import { Link, useNav } from './nav'
-import OutlierReviewDialog from './OutlierReviewDialog'
 import PersonDialog, { HeartIcon } from './PersonDialog'
 import { ReactionBadge, ReactionIcon } from './RateDialog'
 import { FilmSearch } from './Search'
@@ -142,14 +141,40 @@ function Ratings({ onSelectFilm, isChild }: { onSelectFilm: (tmdbId: number) => 
   const { path } = useNav()
   const view = TASTE_VIEWS.find((v) => v.to === path) ?? TASTE_VIEWS[0]
   const tab = view.id
+  const queryClient = useQueryClient()
   const [personDetailId, setPersonDetailId] = useState<number | null>(null)
-  const [reviewOutliersOpen, setReviewOutliersOpen] = useState(false)
+  const [outlierSession, setOutlierSession] = useState<{
+    items: OutlierTitle[]
+    totalCount: number
+    index: number
+    confirmedIds: Set<number>
+  } | null>(null)
   const peopleTaste = usePeopleTaste()
 
   const outliers = useQuery({
     queryKey: ['outlier-ratings'],
     queryFn: async () => (await api.GET('/api/v1/ratings/outliers')).data,
   })
+
+  const openOutlierReview = () => {
+    const batch = outliers.data?.items ?? []
+    if (batch.length === 0) return
+    setOutlierSession({
+      items: batch,
+      totalCount: outliers.data?.total ?? batch.length,
+      index: 0,
+      confirmedIds: new Set(),
+    })
+  }
+
+  const closeOutlierReview = () => {
+    setOutlierSession(null)
+    queryClient.invalidateQueries({ queryKey: ['outlier-ratings'] })
+    queryClient.invalidateQueries({ queryKey: ['ratings'] })
+    queryClient.invalidateQueries({ queryKey: ['taste-summary'] })
+    queryClient.invalidateQueries({ queryKey: ['persona'] })
+    queryClient.invalidateQueries({ queryKey: ['feed'] })
+  }
 
   // Filter & sort states
   const [search, setSearch] = useState('')
@@ -316,11 +341,12 @@ function Ratings({ onSelectFilm, isChild }: { onSelectFilm: (tmdbId: number) => 
 
         <View style={tw`flex-row items-center gap-2`}>
           <Tap
-            onPress={() => setReviewOutliersOpen(true)}
+            disabled={batchSize === 0}
+            onPress={openOutlierReview}
             accessibilityLabel={
               totalOutliers > 0
                 ? `Review top ${batchSize} of ${totalOutliers} ratings that diverged widely from predicted match`
-                : 'Review ratings that diverged widely from predicted match'
+                : 'No taste outliers found — your ratings align closely with our recommender.'
             }
             style={[
               tw`flex-row items-center gap-2.5 rounded-2xl border px-4 py-2`,
@@ -329,9 +355,9 @@ function Ratings({ onSelectFilm, isChild }: { onSelectFilm: (tmdbId: number) => 
                     tw`border-accent/80 bg-accent/30`,
                     { shadowColor: '#f5a524', shadowOpacity: 0.25, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 6 },
                   ]
-                : tw`border-white/10 bg-white/5`,
+                : tw`border-white/10 bg-white/5 opacity-60`,
             ]}
-            activeStyle={totalOutliers > 0 ? tw`border-accent` : tw`bg-white/10`}
+            activeStyle={totalOutliers > 0 ? tw`border-accent` : undefined}
           >
             {totalOutliers > 0 ? <View style={tw`size-2.5 rounded-full bg-accent`} /> : null}
             <T style={[tw`text-sm font-semibold`, totalOutliers > 0 ? tw`text-accent-strong` : tw`text-white/70`]}>
@@ -699,10 +725,29 @@ function Ratings({ onSelectFilm, isChild }: { onSelectFilm: (tmdbId: number) => 
         </>
       )}
       <PersonDialog personId={personDetailId} onClose={() => setPersonDetailId(null)} onSelectFilm={onSelectFilm} />
-      <OutlierReviewDialog
-        isOpen={reviewOutliersOpen}
-        onClose={() => setReviewOutliersOpen(false)}
-        onSelectFilm={onSelectFilm}
+      <TitleDialog
+        tmdbId={outlierSession ? (outlierSession.items[outlierSession.index]?.tmdb_id ?? null) : null}
+        initialTab="tags"
+        outlierReview={
+          outlierSession
+            ? {
+                items: outlierSession.items,
+                totalCount: outlierSession.totalCount,
+                index: outlierSession.index,
+                confirmedIds: outlierSession.confirmedIds,
+                onIndexChange: (nextIndex) =>
+                  setOutlierSession((prev) => (prev ? { ...prev, index: nextIndex } : null)),
+                onMarkConfirmed: (tmdbId) =>
+                  setOutlierSession((prev) => {
+                    if (!prev || prev.confirmedIds.has(tmdbId)) return prev
+                    const next = new Set(prev.confirmedIds)
+                    next.add(tmdbId)
+                    return { ...prev, confirmedIds: next }
+                  }),
+              }
+            : undefined
+        }
+        onClose={closeOutlierReview}
       />
     </View>
   )

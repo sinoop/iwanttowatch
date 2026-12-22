@@ -1,5 +1,5 @@
-import type { DivergentTitle, Me, RatedTitle, Reaction, TitleAvailability } from '@iwanttowatch/api-client'
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import type { DivergentTitle, Me, OutlierTitle, RatedTitle, Reaction, TitleAvailability } from '@iwanttowatch/api-client'
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { api, NEGATIVE_TAG_IDS, ratingToReaction, REACTIONS, TAG_LABELS, useAvailability, useImports, usePeopleTaste, useServerSettings } from './api'
@@ -7,7 +7,6 @@ import { ClashPlayground } from './ClashPlayground'
 import { ReactionBadge, ReactionIcon } from './RateDialog'
 import { TagIcon } from './TagIcon'
 import PersonDialog, { HeartIcon } from './PersonDialog'
-import OutlierReviewDialog from './OutlierReviewDialog'
 import { FilmSearch } from './Search'
 import { WatchBadges } from './Streaming'
 import { MultiSelectBar, SelectModeButton, SelectionCheckboxOverlay } from './MultiSelect'
@@ -81,14 +80,40 @@ function Ratings({
   const location = useLocation()
   const view = TASTE_VIEWS.find((v) => v.to === location.pathname) ?? TASTE_VIEWS[0]
   const tab = view.id
+  const queryClient = useQueryClient()
   const [personDetailId, setPersonDetailId] = useState<number | null>(null)
-  const [reviewOutliersOpen, setReviewOutliersOpen] = useState(false)
+  const [outlierSession, setOutlierSession] = useState<{
+    items: OutlierTitle[]
+    totalCount: number
+    index: number
+    confirmedIds: Set<number>
+  } | null>(null)
   const peopleTaste = usePeopleTaste()
 
   const outliers = useQuery({
     queryKey: ['outlier-ratings'],
     queryFn: async () => (await api.GET('/api/v1/ratings/outliers')).data,
   })
+
+  const openOutlierReview = () => {
+    const batch = outliers.data?.items ?? []
+    if (batch.length === 0) return
+    setOutlierSession({
+      items: batch,
+      totalCount: outliers.data?.total ?? batch.length,
+      index: 0,
+      confirmedIds: new Set(),
+    })
+  }
+
+  const closeOutlierReview = () => {
+    setOutlierSession(null)
+    queryClient.invalidateQueries({ queryKey: ['outlier-ratings'] })
+    queryClient.invalidateQueries({ queryKey: ['ratings'] })
+    queryClient.invalidateQueries({ queryKey: ['taste-summary'] })
+    queryClient.invalidateQueries({ queryKey: ['persona'] })
+    queryClient.invalidateQueries({ queryKey: ['feed'] })
+  }
 
   // Filter & sort states
   const [search, setSearch] = useState('')
@@ -250,16 +275,17 @@ function Ratings({
             return (
               <button
                 type="button"
-                onClick={() => setReviewOutliersOpen(true)}
-                className={`group relative inline-flex cursor-pointer items-center gap-2.5 rounded-2xl border px-4 py-2 text-sm font-semibold transition-all active:scale-[0.98] ${
+                disabled={batchSize === 0}
+                onClick={openOutlierReview}
+                className={`group relative inline-flex items-center gap-2.5 rounded-2xl border px-4 py-2 text-sm font-semibold transition-all active:scale-[0.98] disabled:cursor-default disabled:opacity-60 ${
                   totalOutliers > 0
-                    ? 'border-accent/80 bg-gradient-to-r from-accent/25 via-accent/35 to-accent/20 text-accent-strong shadow-lg shadow-accent/25 ring-1 ring-accent/40 animate-pulse hover:animate-none hover:scale-[1.03] hover:border-accent hover:shadow-accent/40 hover:brightness-110'
-                    : 'border-white/10 bg-white/5 text-white/70 hover:bg-white/10 hover:text-white'
+                    ? 'cursor-pointer border-accent/80 bg-gradient-to-r from-accent/25 via-accent/35 to-accent/20 text-accent-strong shadow-lg shadow-accent/25 ring-1 ring-accent/40 animate-pulse hover:animate-none hover:scale-[1.03] hover:border-accent hover:shadow-accent/40 hover:brightness-110'
+                    : 'border-white/10 bg-white/5 text-white/60'
                 }`}
                 title={
                   totalOutliers > 0
                     ? `Review top ${batchSize} of ${totalOutliers} ratings that diverged widely from predicted match`
-                    : 'Review ratings that diverged widely from predicted match'
+                    : 'No taste outliers found — your ratings align closely with our recommender.'
                 }
               >
                 {totalOutliers > 0 ? (
@@ -664,10 +690,29 @@ function Ratings({
         onClose={() => setPersonDetailId(null)}
         onSelectFilm={onSelectFilm}
       />
-      <OutlierReviewDialog
-        isOpen={reviewOutliersOpen}
-        onClose={() => setReviewOutliersOpen(false)}
-        onSelectFilm={onSelectFilm}
+      <TitleDialog
+        tmdbId={outlierSession ? (outlierSession.items[outlierSession.index]?.tmdb_id ?? null) : null}
+        initialTab="tags"
+        outlierReview={
+          outlierSession
+            ? {
+                items: outlierSession.items,
+                totalCount: outlierSession.totalCount,
+                index: outlierSession.index,
+                confirmedIds: outlierSession.confirmedIds,
+                onIndexChange: (nextIndex) =>
+                  setOutlierSession((prev) => (prev ? { ...prev, index: nextIndex } : null)),
+                onMarkConfirmed: (tmdbId) =>
+                  setOutlierSession((prev) => {
+                    if (!prev || prev.confirmedIds.has(tmdbId)) return prev
+                    const next = new Set(prev.confirmedIds)
+                    next.add(tmdbId)
+                    return { ...prev, confirmedIds: next }
+                  }),
+              }
+            : undefined
+        }
+        onClose={closeOutlierReview}
       />
     </section>
   )

@@ -188,10 +188,12 @@ export function RatingHeaderDock({
   tmdbId,
   className = '',
   showHint = false,
+  onChanged,
 }: {
   tmdbId: number
   className?: string
   showHint?: boolean
+  onChanged?: () => void
 }) {
   const { film, save, remove } = useReaction(tmdbId)
   const [isExpanded, setIsExpanded] = useState(false)
@@ -216,6 +218,7 @@ export function RatingHeaderDock({
     if (choice === currentValue) {
       // Toggle off / unrate
       remove.mutate()
+      onChanged?.()
       setIsExpanded(false)
       return
     }
@@ -229,6 +232,7 @@ export function RatingHeaderDock({
         note: film?.note ?? '',
       })
     }
+    onChanged?.()
     setIsExpanded(false)
   }
 
@@ -447,7 +451,15 @@ function TagSection({
   )
 }
 
-export function SentimentTagsCard({ tmdbId, className = '' }: { tmdbId: number; className?: string }) {
+export function SentimentTagsCard({
+  tmdbId,
+  className = '',
+  onChanged,
+}: {
+  tmdbId: number
+  className?: string
+  onChanged?: () => void
+}) {
   const { film, error, save } = useReaction(tmdbId)
   const [note, setNote] = useState<string | null>(null)
   const [showNote, setShowNote] = useState(false)
@@ -471,11 +483,13 @@ export function SentimentTagsCard({ tmdbId, className = '' }: { tmdbId: number; 
     const isSelected = film.tags.includes(tagId)
     const newTags = isSelected ? film.tags.filter((t) => t !== tagId) : [...film.tags, tagId]
     save.mutate({ reaction: film.reaction, tags: newTags, note: draft })
+    onChanged?.()
   }
 
   const saveNoteText = () => {
     if (film.reaction && draft.trim() !== (film.note ?? '')) {
       save.mutate({ reaction: film.reaction, tags: film.tags, note: draft })
+      onChanged?.()
     }
   }
 

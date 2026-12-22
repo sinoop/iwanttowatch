@@ -4,6 +4,7 @@ import type {
   ContentAdvisoryItem,
   FamilyWatchability,
   Me,
+  OutlierTitle,
   Reaction,
   RelatedFilms,
   TitleDetail,
@@ -33,6 +34,7 @@ import {
   fetchTitleDetail,
   formatReleaseDate,
   ratingToReaction,
+  refreshAfterReaction,
   type TitlePreview,
   useAssignToChild,
   useChildren,
@@ -45,14 +47,23 @@ import {
 import { languageName } from './intl'
 import PersonDialog from './PersonDialog'
 import { usePlatform } from './platform'
-import { RatingHeaderDock, ReactionBadge, SentimentTagsCard } from './RateDialog'
+import { RatingHeaderDock, ReactionBadge, ReactionIcon, SentimentTagsCard } from './RateDialog'
 import { TrashIcon } from './settings/SettingsLayout'
 import { JellyfinLogo, JustWatchCredit, ProviderLogo } from './Streaming'
 import { TagIcon } from './TagIcon'
 import { colors, tw } from './tw'
 import { Button, Dialog, ErrorText, Icon, Poster, SegmentedTab, T, Tap, tmdbImage } from './ui'
 
-type TitleTab = 'details' | 'tags' | 'cast' | 'remakes' | 'family' | 'reception' | 'watch'
+export type TitleTab = 'details' | 'tags' | 'cast' | 'remakes' | 'family' | 'reception' | 'watch'
+
+export interface OutlierReviewContext {
+  items: OutlierTitle[]
+  totalCount: number
+  index: number
+  confirmedIds: ReadonlySet<number>
+  onIndexChange: (nextIndex: number) => void
+  onMarkConfirmed: (tmdbId: number) => void
+}
 
 const EMERALD_200 = '#a7f3d0'
 const EMERALD_300 = '#6ee7b7'
@@ -76,7 +87,17 @@ const USER_PLUS_PATH =
   'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M19 8v6M22 11h-6'
 
 /** A film's details: why it was suggested, who made it, and where to watch it. */
-export default function TitleDialog({ tmdbId, onClose }: { tmdbId: number | null; onClose: () => void }) {
+export default function TitleDialog({
+  tmdbId,
+  onClose,
+  initialTab = 'details',
+  outlierReview,
+}: {
+  tmdbId: number | null
+  onClose: () => void
+  initialTab?: TitleTab
+  outlierReview?: OutlierReviewContext
+}) {
   const { width, height } = useWindowDimensions()
   const wide = width >= 640
   const { openUrl } = usePlatform()
@@ -129,6 +150,25 @@ export default function TitleDialog({ tmdbId, onClose }: { tmdbId: number | null
     setPersonId(previous.personId)
   }
 
+  const currentOutlier = outlierReview?.items[outlierReview.index]
+  const activeOutlier =
+    currentOutlier && history.length === 0 && activeId === currentOutlier.tmdb_id
+      ? currentOutlier
+      : undefined
+  const activeInitialTab: TitleTab = history.length === 0 ? initialTab : 'details'
+
+  const handleOutlierStep = (nextIndex: number) => {
+    if (!outlierReview) return
+    if (nextIndex < 0) return
+    if (nextIndex >= outlierReview.items.length) {
+      onClose()
+      return
+    }
+    setHistory([])
+    setPersonId(null)
+    outlierReview.onIndexChange(nextIndex)
+  }
+
   // Phones: the full screen less 1rem, like h-[calc(100dvh-1rem)]; wider: min(88dvh, 56rem) by min(90vw, 76rem).
   const dialogHeight = wide ? Math.min(height * 0.88, 896) : height - 24
   return (
@@ -137,13 +177,32 @@ export default function TitleDialog({ tmdbId, onClose }: { tmdbId: number | null
       onClose={onClose}
       scroll={false}
       maxWidth={Math.min(width * 0.9, 1216)}
-      label="Film details"
+      label={outlierReview ? 'Review Outliers' : 'Film details'}
     >
-      <View style={[tw`w-full`, { height: dialogHeight }]}>
+      <View style={[tw`w-full overflow-hidden`, { height: dialogHeight }]}>
+        {outlierReview && currentOutlier && (
+          <OutlierStepperBar
+            index={outlierReview.index}
+            total={outlierReview.items.length}
+            totalCount={outlierReview.totalCount}
+            isConfirmed={outlierReview.confirmedIds.has(currentOutlier.tmdb_id)}
+            wide={wide}
+            onPrev={() => handleOutlierStep(outlierReview.index - 1)}
+            onNext={() => handleOutlierStep(outlierReview.index + 1)}
+          />
+        )}
         {activeId !== null && (
           <Details
             key={activeId}
             tmdbId={activeId}
+            initialTab={activeInitialTab}
+            outlierItem={activeOutlier}
+            outlierConfirmed={activeOutlier ? outlierReview?.confirmedIds.has(activeOutlier.tmdb_id) : false}
+            onOutlierConfirmed={
+              activeOutlier && outlierReview
+                ? () => outlierReview.onMarkConfirmed(activeOutlier.tmdb_id)
+                : undefined
+            }
             onClose={onClose}
             onSelectFilm={handleSelectFilm}
             onOpenFilm={openFilm}
@@ -522,6 +581,10 @@ function TitleSkeleton({
 
 function Details({
   tmdbId,
+  initialTab = 'details',
+  outlierItem,
+  outlierConfirmed = false,
+  onOutlierConfirmed,
   onClose,
   onSelectFilm,
   onOpenFilm,
@@ -530,6 +593,10 @@ function Details({
   searchingTitle,
 }: {
   tmdbId: number
+  initialTab?: TitleTab
+  outlierItem?: OutlierTitle
+  outlierConfirmed?: boolean
+  onOutlierConfirmed?: () => void
   onClose: () => void
   onSelectFilm?: (title: string) => void
   onOpenFilm: (tmdbId: number) => void
@@ -547,9 +614,27 @@ function Details({
   const settings = useServerSettings()
   const llmConfigured = (settings.data?.llm.order.length ?? 0) > 0
   const shortlist = useShortlist()
-  const [activeTab, setActiveTab] = useState<TitleTab>('details')
+  const [activeTab, setActiveTab] = useState<TitleTab>(initialTab)
   const [realStoryOpen, setRealStoryOpen] = useState(false)
   const reaction = useReaction(tmdbId)
+  const confirmOutlier = useMutation({
+    mutationFn: async () => {
+      const { error } = await api.POST('/api/v1/ratings/outliers/{tmdb_id}/confirm', {
+        params: { path: { tmdb_id: tmdbId } },
+      })
+      if (error) throw new Error(errorMessage(error))
+    },
+    onSuccess: () => {
+      onOutlierConfirmed?.()
+    },
+  })
+  const handleOutlierChanged = outlierItem
+    ? () => {
+        if (!outlierConfirmed && !confirmOutlier.isPending) {
+          confirmOutlier.mutate()
+        }
+      }
+    : undefined
   const bodyRef = useRef<ScrollViewInstance>(null)
   const title = useQuery({
     queryKey: ['title', tmdbId],
@@ -685,6 +770,7 @@ function Details({
   const mutateAiAnalysis = aiAnalysis.mutate
   useEffect(() => {
     const filmData = title.data
+    if (outlierItem && activeTab === 'tags') return
     if (autoTriggeredRef.current || !autoAnalyzeEnabled || !anyPopupAiEnabled || !filmData) return
     if (filmData.tmdb_id !== tmdbId) return
     const missingWhy = whyEnabled && !filmData.explanation
@@ -700,6 +786,8 @@ function Details({
       needReception: missingReception,
     })
   }, [
+    outlierItem,
+    activeTab,
     autoAnalyzeEnabled,
     anyPopupAiEnabled,
     whyEnabled,
@@ -780,7 +868,14 @@ function Details({
     {
       id: 'tags',
       label: 'Tags',
-      badge: tagCount > 0 && <TabBadge active={activeTab === 'tags'}>{tagCount}</TabBadge>,
+      badge:
+        tagCount > 0 ? (
+          <TabBadge active={activeTab === 'tags'}>{tagCount}</TabBadge>
+        ) : outlierItem ? (
+          <View style={tw`rounded-full bg-accent/20 px-1.5 py-0.5`}>
+            <T style={tw`text-[10px] font-semibold leading-none text-accent-strong`}>Outlier</T>
+          </View>
+        ) : null,
     },
     ...(hasPeople ? [{ id: 'cast' as const, label: 'Cast & Crew' }] : []),
     ...(hasRelated
@@ -993,9 +1088,23 @@ function Details({
       )}
 
       {activeTab === 'tags' && (
-        <View>
+        <View style={tw`gap-4`}>
+          {outlierItem && (
+            <OutlierBanner
+              item={outlierItem}
+              isConfirmed={outlierConfirmed}
+              onConfirm={() => confirmOutlier.mutate()}
+              confirmPending={confirmOutlier.isPending}
+            />
+          )}
           {reaction.film?.reaction ? (
-            <SentimentTagsCard tmdbId={tmdbId} />
+            <SentimentTagsCard tmdbId={tmdbId} onChanged={handleOutlierChanged} />
+          ) : outlierItem && reaction.film?.watched ? (
+            <View style={tw`rounded-xl border border-white/10 bg-white/2 p-4`}>
+              <T style={tw`text-center text-xs text-white/60`}>
+                Rating removed from taste modeling. Film remains marked as watched in your library.
+              </T>
+            </View>
           ) : (
             <T style={tw`text-sm text-white/55`}>
               Rate this film with the buttons above to tag what worked for you and what didn’t.
@@ -1215,7 +1324,7 @@ function Details({
           {/* Compact Action Bar: Streaming / Radarr + Rating Dock */}
           <View style={tw`mt-2 flex-row flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2`}>
             <StreamingDock film={film} onNavigateToWhereToWatch={() => selectTab('watch')} />
-            <RatingHeaderDock tmdbId={tmdbId} />
+            <RatingHeaderDock tmdbId={tmdbId} onChanged={handleOutlierChanged} />
           </View>
         </View>
 
@@ -1364,7 +1473,7 @@ function Details({
             <View style={extraWide ? tw`flex-row items-center gap-2.5 pt-0.5` : tw`items-end gap-2.5`}>
               <StreamingDock film={film} onNavigateToWhereToWatch={() => selectTab('watch')} />
               {extraWide && <View style={tw`h-5 w-px bg-white/15`} />}
-              <RatingHeaderDock tmdbId={tmdbId} />
+              <RatingHeaderDock tmdbId={tmdbId} onChanged={handleOutlierChanged} />
             </View>
           </View>
         </View>
@@ -3345,3 +3454,238 @@ export function AssignToChildButton({
     </>
   )
 }
+
+function getExpectedReaction(item: OutlierTitle): Reaction {
+  if (item.outlier_type === 'predicted_dislike_user_liked') {
+    return item.predicted_match >= 35 ? 'okay' : 'disliked'
+  }
+  if (item.outlier_type === 'predicted_like_user_disliked') {
+    return item.predicted_match >= 80 ? 'loved' : 'liked'
+  }
+  if (item.outlier_type === 'loved_rewatch') {
+    return item.predicted_match < 40 ? 'disliked' : item.predicted_match < 60 ? 'okay' : 'liked'
+  }
+  return item.predicted_match >= 80
+    ? 'loved'
+    : item.predicted_match >= 60
+      ? 'liked'
+      : item.predicted_match >= 35
+        ? 'okay'
+        : 'disliked'
+}
+
+function OutlierStepperBar({
+  index,
+  total,
+  totalCount,
+  isConfirmed,
+  wide,
+  onPrev,
+  onNext,
+}: {
+  index: number
+  total: number
+  totalCount: number
+  isConfirmed: boolean
+  wide: boolean
+  onPrev: () => void
+  onNext: () => void
+}) {
+  const isLast = index >= total - 1
+  return (
+    <View style={tw`shrink-0 flex-row flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#161a24] px-3.5 py-2`}>
+      <View style={tw`min-w-0 flex-row flex-wrap items-center gap-2`}>
+        <T style={tw`text-xs font-semibold text-white`}>🎯 Review Outliers</T>
+        <View style={tw`rounded-full bg-accent/20 px-2 py-0.5`}>
+          <T style={tw`text-[11px] font-semibold text-accent-strong tabular-nums`}>
+            {index + 1} of {total}
+          </T>
+        </View>
+        {wide && totalCount > total && (
+          <View style={tw`rounded-full bg-white/10 px-2 py-0.5`}>
+            <T style={tw`text-[11px] text-white/60`}>
+              Top {total} of {totalCount}
+            </T>
+          </View>
+        )}
+        {isConfirmed && (
+          <View style={tw`rounded-full bg-emerald-500/20 px-2 py-0.5`}>
+            <T style={tw`text-[11px] font-medium text-emerald-300`}>✓ Reviewed</T>
+          </View>
+        )}
+      </View>
+      <View style={tw`flex-row items-center gap-1.5`}>
+        <Button
+          variant="ghost"
+          onPress={onPrev}
+          disabled={index === 0}
+          style={tw`px-2.5 py-1`}
+          textStyle={tw`text-xs`}
+        >
+          {wide ? '← Previous' : '←'}
+        </Button>
+        <Button
+          variant="ghost"
+          onPress={onNext}
+          style={tw`px-2 py-1`}
+          textStyle={tw`text-xs text-white/60`}
+        >
+          Skip
+        </Button>
+        <Button onPress={onNext} style={tw`px-3 py-1`} textStyle={tw`text-xs`}>
+          {isLast
+            ? totalCount > total
+              ? `Finish Batch (${total}/${totalCount})`
+              : 'Finish & Close'
+            : wide
+              ? 'Next Outlier →'
+              : 'Next →'}
+        </Button>
+      </View>
+    </View>
+  )
+}
+
+function OutlierBanner({
+  item,
+  isConfirmed,
+  onConfirm,
+  confirmPending,
+}: {
+  item: OutlierTitle
+  isConfirmed: boolean
+  onConfirm: () => void
+  confirmPending: boolean
+}) {
+  const queryClient = useQueryClient()
+  const { film, save } = useReaction(item.tmdb_id)
+  const expected = getExpectedReaction(item)
+  const activeReaction: Reaction | null = film?.reaction ?? (item.reaction as Reaction) ?? null
+  const isCleared = Boolean(film && !film.reaction && film.watched)
+
+  const clearRating = useMutation({
+    mutationFn: async () => {
+      const { error } = await api.POST('/api/v1/titles/{tmdb_id}/clear-rating', {
+        params: { path: { tmdb_id: item.tmdb_id } },
+      })
+      if (error) throw new Error(errorMessage(error))
+    },
+    onSuccess: () => {
+      refreshAfterReaction(queryClient, item.tmdb_id)
+      onConfirm()
+    },
+  })
+
+  const swapReaction = (next: Reaction) => {
+    save.mutate({
+      reaction: next,
+      watched: true,
+      tags: film?.tags ?? item.tags ?? [],
+      note: film?.note ?? item.note ?? '',
+    })
+    onConfirm()
+  }
+
+  const config =
+    item.outlier_type === 'loved_rewatch'
+      ? {
+          wrap: tw`border-accent/30 bg-accent/10`,
+          titleStyle: tw`text-accent-strong`,
+          title: '❤️ Rewatch check',
+          body: (
+            <T style={tw`text-xs leading-relaxed text-white/85`}>
+              You marked this movie <T style={tw`font-semibold text-white`}>Rewatch anytime</T>, while we predicted{' '}
+              <T style={tw`font-semibold text-white`}>{item.predicted_match}% match</T>. Would you really watch it again?
+            </T>
+          ),
+          swap: { reaction: 'liked' as Reaction, label: 'Once was enough → Liked' },
+        }
+      : item.outlier_type === 'predicted_dislike_user_liked'
+        ? {
+            wrap: tw`border-amber-500/30 bg-amber-500/10`,
+            titleStyle: tw`text-amber-300`,
+            title: '⚡ Unexpected favorite',
+            body: (
+              <T style={tw`text-xs leading-relaxed text-white/85`}>
+                Predicted <T style={tw`font-semibold text-white`}>{item.predicted_match}% match</T>, yet you rated it{' '}
+                <T style={tw`font-semibold text-white`}>Liked</T>. Tag what worked below so your taste profile learns from it.
+              </T>
+            ),
+            swap: { reaction: 'disliked' as Reaction, label: 'Lower to Didn’t like' },
+          }
+        : {
+            wrap: tw`border-rose-500/30 bg-rose-500/10`,
+            titleStyle: tw`text-rose-300`,
+            title: '💔 Unexpected dislike',
+            body: (
+              <T style={tw`text-xs leading-relaxed text-white/85`}>
+                Predicted <T style={tw`font-semibold text-white`}>{item.predicted_match}% match</T>, but you rated it{' '}
+                <T style={tw`font-semibold text-white`}>Didn’t like</T>. Tag what didn’t work below, or adjust your rating above.
+              </T>
+            ),
+            swap: { reaction: 'liked' as Reaction, label: 'Actually liked it' },
+          }
+
+  const swapActive = activeReaction === config.swap.reaction
+  return (
+    <View style={[tw`gap-2.5 rounded-xl border p-3.5`, config.wrap]}>
+      <View style={tw`flex-row flex-wrap items-center justify-between gap-2`}>
+        <T style={[tw`text-xs font-semibold`, config.titleStyle]}>{config.title}</T>
+        <View style={tw`flex-row items-center gap-1.5`}>
+          <T style={tw`text-[11px] text-white/60`}>Expected:</T>
+          <ReactionBadge reaction={expected} size="xs" />
+        </View>
+      </View>
+      {config.body}
+      <View style={tw`flex-row flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2`}>
+        <View style={tw`flex-row flex-wrap items-center gap-2`}>
+          <Tap
+            onPress={onConfirm}
+            disabled={confirmPending}
+            style={[
+              tw`rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1`,
+              confirmPending && tw`opacity-50`,
+            ]}
+            activeStyle={tw`bg-emerald-500/25`}
+          >
+            <T style={tw`text-xs font-medium text-emerald-200`}>
+              {isConfirmed ? '✓ Rating confirmed' : '✓ Keep rating as-is'}
+            </T>
+          </Tap>
+          <Tap
+            onPress={() => swapReaction(config.swap.reaction)}
+            disabled={save.isPending}
+            style={[
+              tw`flex-row items-center gap-1.5 rounded-lg border px-2.5 py-1`,
+              swapActive ? tw`border-accent/50 bg-accent/20` : tw`border-white/15 bg-white/5`,
+              save.isPending && tw`opacity-50`,
+            ]}
+            activeStyle={tw`bg-white/10`}
+          >
+            <ReactionIcon
+              reaction={config.swap.reaction}
+              size={14}
+              color={swapActive ? colors.accentStrong : 'rgba(255,255,255,0.8)'}
+            />
+            <T style={[tw`text-xs`, swapActive ? tw`font-medium text-accent-strong` : tw`text-white/80`]}>
+              {config.swap.label}
+            </T>
+          </Tap>
+        </View>
+        <Tap
+          onPress={() => clearRating.mutate()}
+          disabled={clearRating.isPending || isCleared}
+          style={(clearRating.isPending || isCleared) && tw`opacity-50`}
+        >
+          <T style={tw`text-xs font-medium text-white/65 underline`}>
+            {isCleared ? '✓ Cleared (kept watched)' : 'Don’t remember? Keep as watched'}
+          </T>
+        </Tap>
+      </View>
+      {(save.error || clearRating.error) && (
+        <ErrorText>{(save.error ?? clearRating.error)?.message}</ErrorText>
+      )}
+    </View>
+  )
+}
+
