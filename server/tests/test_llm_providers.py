@@ -471,6 +471,28 @@ def test_openai_compatible_retries_max_completion_tokens(mock: respx.MockRouter)
     assert second_body["max_completion_tokens"] == DEFAULT_OPENAI_MAX_TOKENS
 
 
+def test_openai_compatible_retries_gateway_errors(
+    mock: respx.MockRouter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import iwanttowatch.llm as llm_module
+
+    monkeypatch.setattr(llm_module, "RETRY_DELAYS", (0.0, 0.0))
+    route = mock.post("https://openrouter.ai/api/v1/chat/completions")
+    route.side_effect = [
+        httpx.Response(504, json={"error": {"message": "The operation was aborted"}}),
+        httpx.Response(502, json={"error": {"message": "Bad gateway"}}),
+        httpx.Response(200, json={"choices": [{"message": {"content": "Recovered"}}]}),
+    ]
+
+    provider = OpenAICompatibleProvider(
+        api_key="sk-or-v1-test",
+        model="google/gemma-4-31b-it:free",
+        base_url="https://openrouter.ai/api/v1",
+    )
+    assert provider.generate("system", "hello") == "Recovered"
+    assert route.call_count == 3
+
+
 def test_multiple_models_per_provider_and_purpose_model_routing(
     client: TestClient, mock: respx.MockRouter
 ) -> None:

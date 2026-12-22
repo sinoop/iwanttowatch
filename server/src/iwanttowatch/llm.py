@@ -82,8 +82,8 @@ CLAUDE_BASE_URL = "https://api.anthropic.com/v1"
 DEFAULT_CLAUDE_MODEL = "claude-3-5-haiku-latest"
 # Small CPU models on a home server can take a while.
 TIMEOUT_SECONDS = 180
-# Gemini answers 503 when overloaded and 429 at its free-tier limit, usually briefly.
-RETRY_STATUSES = {429, 500, 503}
+# Providers answer 502/503/504 on transient gateway/overload errors and 429 on rate limits.
+RETRY_STATUSES = {429, 500, 502, 503, 504}
 RETRY_DELAYS = (2.0, 5.0)
 # Calls kept in the log; older than 24 hours or beyond 200 are deleted as new ones arrive.
 KEEP_CALLS = 200
