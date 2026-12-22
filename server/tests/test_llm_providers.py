@@ -469,3 +469,142 @@ def test_openai_compatible_retries_max_completion_tokens(mock: respx.MockRouter)
     assert first_body["max_tokens"] == DEFAULT_OPENAI_MAX_TOKENS
     assert "max_tokens" not in second_body
     assert second_body["max_completion_tokens"] == DEFAULT_OPENAI_MAX_TOKENS
+
+
+def test_multiple_models_per_provider_and_purpose_model_routing(
+    client: TestClient, mock: respx.MockRouter
+) -> None:
+    flash_route = mock.post(f"{GEMINI_BASE_URL}/models/gemini-2.5-flash-lite:generateContent").mock(
+        return_value=httpx.Response(
+            200,
+            json={"candidates": [{"content": {"parts": [{"text": "from-flash"}]}}]},
+        )
+    )
+    pro_route = mock.post(f"{GEMINI_BASE_URL}/models/gemini-2.5-pro:generateContent").mock(
+        return_value=httpx.Response(
+            200,
+            json={"candidates": [{"content": {"parts": [{"text": "from-pro"}]}}]},
+        )
+    )
+    ollama_route = mock.post("http://ollama.local:11434/api/chat").mock(
+        return_value=httpx.Response(200, json={"message": {"content": "from-ollama"}})
+    )
+
+    # Add Gemini with first model (becomes default).
+    res1 = client.put(
+        "/api/v1/settings/llm",
+        json={
+            "provider": "gemini",
+            "gemini_api_key": "g-test-key",
+            "model": "gemini-2.5-flash-lite",
+        },
+    )
+    assert res1.status_code == 200, res1.text
+    llm_state = res1.json()["llm"]
+    assert llm_state["gemini_model"] == "gemini-2.5-flash-lite"
+    assert llm_state["gemini_models"] == ["gemini-2.5-flash-lite"]
+
+    # Add a second Gemini model without replacing the default.
+    res2 = client.put(
+        "/api/v1/settings/llm",
+        json={
+            "provider": "gemini",
+            "model": "gemini-2.5-pro",
+            "set_as_default": False,
+        },
+    )
+    assert res2.status_code == 200, res2.text
+    llm_state = res2.json()["llm"]
+    assert llm_state["gemini_model"] == "gemini-2.5-flash-lite"
+    assert llm_state["gemini_models"] == ["gemini-2.5-flash-lite", "gemini-2.5-pro"]
+
+    # Add Ollama with two models.
+    res3 = client.put(
+        "/api/v1/settings/llm",
+        json={
+            "provider": "ollama",
+            "ollama_url": "http://ollama.local:11434",
+            "model": "gemma4:e4b",
+        },
+    )
+    assert res3.status_code == 200, res3.text
+    res4 = client.put(
+        "/api/v1/settings/llm",
+        json={
+            "provider": "ollama",
+            "ollama_url": "http://ollama.local:11434",
+            "model": "qwen3:14b",
+            "set_as_default": False,
+        },
+    )
+    assert res4.status_code == 200, res4.text
+    assert res4.json()["llm"]["ollama_models"] == ["gemma4:e4b", "qwen3:14b"]
+
+    # Reject unknown model in purpose_models.
+    bad_purpose = client.put(
+        "/api/v1/settings/llm/purposes",
+        json={"purpose_models": {"suggestions": {"provider": "gemini", "model": "not-saved"}}},
+    )
+    assert bad_purpose.status_code == 400
+
+    # Assign gemini-2.5-pro to suggestions and ollama qwen3:14b to themes.
+    set_purposes = client.put(
+        "/api/v1/settings/llm/purposes",
+        json={
+            "purpose_models": {
+                "suggestions": {"provider": "gemini", "model": "gemini-2.5-pro"},
+                "themes": {"provider": "ollama", "model": "qwen3:14b"},
+            }
+        },
+    )
+    assert set_purposes.status_code == 200, set_purposes.text
+    assert set_purposes.json()["llm"]["purpose_models"] == {
+        "suggestions": {"provider": "gemini", "model": "gemini-2.5-pro"},
+        "themes": {"provider": "ollama", "model": "qwen3:14b"},
+    }
+
+    # Verify routing: suggestions -> gemini-2.5-pro, why -> default (gemini-2.5-flash-lite),
+    # themes -> ollama qwen3:14b.
+    with Session(client.app.state.engine) as session:  # type: ignore[attr-defined]
+        suggestions_llm = provider_from_settings(session, "suggestions")
+        assert suggestions_llm is not None
+        assert suggestions_llm.generate("sys", "hi") == "from-pro"
+
+        why_llm = provider_from_settings(session, "why")
+        assert why_llm is not None
+        assert why_llm.generate("sys", "hi") == "from-flash"
+
+        themes_llm = provider_from_settings(session, "themes")
+        assert themes_llm is not None
+        assert themes_llm.generate("sys", "hi") == "from-ollama"
+        assert json.loads(ollama_route.calls.last.request.content)["model"] == "qwen3:14b"
+
+        # If the pinned model fails, it falls back to the default order (gemini-2.5-flash-lite).
+        pro_route.mock(return_value=httpx.Response(429, text="quota"))
+        fallback_reply = suggestions_llm.generate("sys", "hi")
+        assert fallback_reply == "from-flash"
+        assert flash_route.called
+
+    # Switch default model on Gemini.
+    sw = client.put(
+        "/api/v1/settings/llm/gemini/default-model",
+        json={"model": "gemini-2.5-pro"},
+    )
+    assert sw.status_code == 200, sw.text
+    assert sw.json()["llm"]["gemini_model"] == "gemini-2.5-pro"
+
+    # Removing gemini-2.5-pro promotes gemini-2.5-flash-lite back to default
+    # and clears the suggestions override.
+    rem = client.delete("/api/v1/settings/llm/gemini/models", params={"model": "gemini-2.5-pro"})
+    assert rem.status_code == 200, rem.text
+    after_rem = rem.json()["llm"]
+    assert after_rem["gemini_model"] == "gemini-2.5-flash-lite"
+    assert after_rem["gemini_models"] == ["gemini-2.5-flash-lite"]
+    assert "suggestions" not in after_rem["purpose_models"]
+    assert after_rem["purpose_models"]["themes"] == {"provider": "ollama", "model": "qwen3:14b"}
+
+    # Cannot remove the last remaining model while the provider is active.
+    rem_last = client.delete(
+        "/api/v1/settings/llm/gemini/models", params={"model": "gemini-2.5-flash-lite"}
+    )
+    assert rem_last.status_code == 400

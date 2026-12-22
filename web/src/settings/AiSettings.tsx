@@ -6,6 +6,31 @@ import { Button, ErrorText, Field } from '../ui'
 
 type Provider = ServerSettings['llm']['order'][number]
 type ToggleablePurpose = NonNullable<ServerSettings['llm']['disabled_purposes']>[number]
+type PurposeModelMap = NonNullable<ServerSettings['llm']['purpose_models']>
+
+function modelsOfProvider(llm: ServerSettings['llm'], p: Provider): string[] {
+  return (
+    (p === 'ollama'
+      ? llm.ollama_models
+      : p === 'gemini'
+        ? llm.gemini_models
+        : p === 'openai'
+          ? llm.openai_models
+          : llm.claude_models) ?? []
+  )
+}
+
+function defaultModelOfProvider(llm: ServerSettings['llm'], p: Provider): string {
+  return (
+    (p === 'ollama'
+      ? llm.ollama_model
+      : p === 'gemini'
+        ? llm.gemini_model || llm.default_gemini_model
+        : p === 'openai'
+          ? llm.openai_model || llm.default_openai_model
+          : llm.claude_model || llm.default_claude_model) ?? ''
+  )
+}
 
 const AI_FEATURES: { id: ToggleablePurpose; label: string; description: string }[] = [
   {
@@ -132,7 +157,7 @@ function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
   const [clearOllamaSearchKey, setClearOllamaSearchKey] = useState(false)
   const [ollamaSearxngUrl, setOllamaSearxngUrl] = useState(llm.ollama_searxng_url ?? '')
   const [openaiUrl, setOpenaiUrl] = useState(llm.openai_base_url ?? llm.default_openai_url)
-  const [model, setModel] = useState(modelOf(provider))
+  const [model, setModel] = useState(modelsOfProvider(llm, provider).length > 0 ? '' : modelOf(provider))
   const [geminiKey, setGeminiKey] = useState('')
   const [openaiKey, setOpenaiKey] = useState('')
   const [claudeKey, setClaudeKey] = useState('')
@@ -140,12 +165,17 @@ function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
     queryClient.setQueryData(['settings'], data)
     queryClient.invalidateQueries({ queryKey: ['persona'] })
   }
+  const savedModels = modelsOfProvider(llm, provider)
+  const trimmedModel = model.trim()
+  const isAddingNewModel = savedModels.length > 0 && trimmedModel.length > 0 && !savedModels.includes(trimmedModel)
   const save = useMutation({
     mutationFn: async () => {
+      const effectiveModel = trimmedModel || (savedModels.length > 0 ? modelOf(provider) : '')
       const { data, error } = await api.PUT('/api/v1/settings/llm', {
         body: {
           provider,
-          model: model || null,
+          model: effectiveModel || null,
+          set_as_default: !isAddingNewModel,
           ollama_url: provider === 'ollama' ? ollamaUrl : null,
           ollama_web_search_api_key: provider === 'ollama' ? ollamaSearchKey || null : null,
           clear_ollama_web_search_api_key: provider === 'ollama' ? clearOllamaSearchKey : false,
@@ -161,6 +191,7 @@ function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
     },
     onSuccess: (data) => {
       saved(data)
+      setModel('')
       setOllamaSearchKey('')
       setClearOllamaSearchKey(false)
       setGeminiKey('')
@@ -179,14 +210,31 @@ function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
     },
     onSuccess: saved,
   })
+  const manageModel = useMutation({
+    mutationFn: async (action: { setDefault: string } | { remove: string }) => {
+      const { data, error } =
+        'setDefault' in action
+          ? await api.PUT('/api/v1/settings/llm/{provider}/default-model', {
+              params: { path: { provider } },
+              body: { model: action.setDefault },
+            })
+          : await api.DELETE('/api/v1/settings/llm/{provider}/models', {
+              params: { path: { provider }, query: { model: action.remove } },
+            })
+      if (error) throw new Error(errorMessage(error))
+      return data
+    },
+    onSuccess: saved,
+  })
   const submit = (event: FormEvent) => {
     event.preventDefault()
     save.mutate()
   }
   const choose = (value: Provider) => {
     setProvider(value)
-    setModel(modelOf(value))
+    setModel(modelsOfProvider(llm, value).length > 0 ? '' : modelOf(value))
     save.reset()
+    manageModel.reset()
   }
   const inUse = llm.order.includes(provider)
   const savedOpenaiUrl = (llm.openai_base_url ?? llm.default_openai_url).trim().replace(/\/+$/, '')
@@ -223,6 +271,11 @@ function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
                     <span className="w-8 text-xs text-white/45">{ORDINALS[n]}</span>
                     <span className="flex-1 text-white">
                       {PROVIDER_LABELS[p]} <span className="text-white/45">· {modelOf(p) || defaultModelOf(p)}</span>
+                      {modelsOfProvider(llm, p).length > 1 && (
+                        <span className="ml-2 rounded bg-white/10 px-1.5 py-0.5 text-xs text-white/65">
+                          +{modelsOfProvider(llm, p).length - 1} more
+                        </span>
+                      )}
                       {p === 'ollama' && (llm.ollama_searxng_url || llm.ollama_web_search_configured) && (
                         <span className="ml-2 rounded bg-emerald-500/15 px-1.5 py-0.5 text-xs text-emerald-300">
                           web search
@@ -319,11 +372,16 @@ function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
                   required
                 />
                 <Field
-                  label="Model"
+                  label={savedModels.length > 0 ? 'Add model' : 'Model'}
                   placeholder="gemma4"
+                  hint={
+                    savedModels.length > 0
+                      ? 'Enter another pulled Ollama model to add it, or leave blank to update connection settings.'
+                      : undefined
+                  }
                   value={model}
                   onChange={(e) => setModel(e.target.value)}
-                  required
+                  required={savedModels.length === 0}
                 />
                 <Field
                   label="SearXNG URL (optional web search)"
@@ -375,9 +433,13 @@ function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
                   required={!llm.gemini_configured}
                 />
                 <Field
-                  label="Model"
+                  label={savedModels.length > 0 ? 'Add model' : 'Model'}
                   placeholder={llm.default_gemini_model}
-                  hint={`Leave blank to use ${llm.default_gemini_model}, which follows Google’s current Flash model.`}
+                  hint={
+                    savedModels.length > 0
+                      ? 'Enter another Gemini model ID (for example gemini-2.5-pro) to add it, or leave blank to update the API key.'
+                      : `Leave blank to use ${llm.default_gemini_model}, which follows Google’s current Flash model.`
+                  }
                   value={model}
                   onChange={(e) => setModel(e.target.value)}
                 />
@@ -406,12 +468,14 @@ function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
                   required={!openaiKeySavedForUrl}
                 />
                 <Field
-                  label="Model"
+                  label={savedModels.length > 0 ? 'Add model' : 'Model'}
                   placeholder={openaiDefaultModel}
                   hint={
-                    isOpenRouter
-                      ? 'Leave blank to use openrouter/free, or enter an OpenRouter model ID such as google/gemma-3-27b-it:free or openai/gpt-4o-mini.'
-                      : `Leave blank to use ${llm.default_openai_model}.`
+                    savedModels.length > 0
+                      ? 'Enter another model ID to add it for this provider, or leave blank to update connection settings.'
+                      : isOpenRouter
+                        ? 'Leave blank to use openrouter/free, or enter an OpenRouter model ID such as google/gemma-3-27b-it:free or openai/gpt-4o-mini.'
+                        : `Leave blank to use ${llm.default_openai_model}.`
                   }
                   value={model}
                   onChange={(e) => setModel(e.target.value)}
@@ -434,18 +498,78 @@ function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
                   required={!llm.claude_configured}
                 />
                 <Field
-                  label="Model"
+                  label={savedModels.length > 0 ? 'Add model' : 'Model'}
                   placeholder={llm.default_claude_model}
-                  hint={`Leave blank to use ${llm.default_claude_model}.`}
+                  hint={
+                    savedModels.length > 0
+                      ? 'Enter another Claude model ID to add it, or leave blank to update the API key.'
+                      : `Leave blank to use ${llm.default_claude_model}.`
+                  }
                   value={model}
                   onChange={(e) => setModel(e.target.value)}
                 />
               </>
             )}
+            {savedModels.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-white/65">Saved models</p>
+                <div className="flex flex-wrap gap-2">
+                  {savedModels.map((m) => {
+                    const isDefault = m === (modelOf(provider) || defaultModelOf(provider))
+                    const canRemove = savedModels.length > 1 || !inUse
+                    return (
+                      <div
+                        key={m}
+                        className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs ${
+                          isDefault
+                            ? 'border-accent/40 bg-accent/10 text-white'
+                            : 'border-white/10 bg-white/5 text-white/80'
+                        }`}
+                      >
+                        <span className="font-mono">{m}</span>
+                        {isDefault ? (
+                          <span className="rounded bg-accent/20 px-1.5 py-0.5 text-[10px] font-medium text-accent-strong">
+                            default
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={manageModel.isPending}
+                            onClick={() => manageModel.mutate({ setDefault: m })}
+                            className="rounded px-1.5 py-0.5 text-[11px] text-white/55 hover:bg-white/10 hover:text-white disabled:opacity-40"
+                          >
+                            Set default
+                          </button>
+                        )}
+                        {canRemove && (
+                          <button
+                            type="button"
+                            aria-label={`Remove ${m}`}
+                            title={`Remove ${m}`}
+                            disabled={manageModel.isPending}
+                            onClick={() => manageModel.mutate({ remove: m })}
+                            className="rounded px-1 text-white/50 hover:bg-white/10 hover:text-red-300 disabled:opacity-40"
+                          >
+                            ×
+                          </button>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+                {manageModel.error && <ErrorText>{manageModel.error.message}</ErrorText>}
+              </div>
+            )}
             {save.error && <ErrorText>{save.error.message}</ErrorText>}
             {save.isSuccess && <p className="text-sm text-emerald-300">Test prompt answered; settings saved.</p>}
             <Button type="submit" disabled={save.isPending}>
-              {save.isPending ? 'Testing…' : inUse ? 'Test and save' : 'Test and add'}
+              {save.isPending
+                ? 'Testing…'
+                : isAddingNewModel
+                  ? 'Test and add model'
+                  : inUse
+                    ? 'Test and save'
+                    : 'Test and add'}
             </Button>
           </form>
         </>
@@ -521,11 +645,13 @@ function AutoAnalyzeSection({ me, settings }: { me: Me; settings: ServerSettings
 
 function AiFeaturesSection({ me, settings }: { me: Me; settings: ServerSettings }) {
   const queryClient = useQueryClient()
+  const llm = settings.llm
   const save = useMutation({
-    mutationFn: async (disabledPurposes: ToggleablePurpose[]) => {
-      const { data, error } = await api.PUT('/api/v1/settings/llm/purposes', {
-        body: { disabled_purposes: disabledPurposes },
-      })
+    mutationFn: async (body: {
+      disabled_purposes?: ToggleablePurpose[]
+      purpose_models?: Record<string, { provider: Provider; model: string } | null>
+    }) => {
+      const { data, error } = await api.PUT('/api/v1/settings/llm/purposes', { body })
       if (error) throw new Error(errorMessage(error))
       return data
     },
@@ -533,16 +659,47 @@ function AiFeaturesSection({ me, settings }: { me: Me; settings: ServerSettings 
       queryClient.setQueryData(['settings'], data)
     },
   })
-  const disabledList = save.isPending
-    ? save.variables
-    : (settings.llm.disabled_purposes ?? [])
+  const disabledList =
+    save.isPending && save.variables.disabled_purposes !== undefined
+      ? save.variables.disabled_purposes
+      : (llm.disabled_purposes ?? [])
   const disabledSet = new Set(disabledList)
+  const purposeModels: PurposeModelMap =
+    save.isPending && save.variables.purpose_models !== undefined
+      ? (Object.fromEntries(
+          Object.entries(save.variables.purpose_models).filter(([, v]) => v !== null),
+        ) as PurposeModelMap)
+      : (llm.purpose_models ?? {})
+
+  const modelOptions = llm.order.flatMap((p) => {
+    const list = modelsOfProvider(llm, p)
+    const effective = list.length > 0 ? list : [defaultModelOfProvider(llm, p)].filter(Boolean)
+    return effective.map((m) => ({
+      key: `${p}::${m}`,
+      provider: p,
+      model: m,
+      label: `${PROVIDER_LABELS[p].split(' ')[0]} · ${m}`,
+    }))
+  })
 
   const toggle = (purpose: ToggleablePurpose, enabled: boolean) => {
     const next = new Set(disabledSet)
     if (enabled) next.delete(purpose)
     else next.add(purpose)
-    save.mutate([...next])
+    save.mutate({ disabled_purposes: [...next] })
+  }
+
+  const selectModel = (purpose: ToggleablePurpose, key: string) => {
+    const next: Record<string, { provider: Provider; model: string } | null> = { ...purposeModels }
+    if (!key) {
+      delete next[purpose]
+    } else {
+      const sep = key.indexOf('::')
+      const provider = key.slice(0, sep) as Provider
+      const model = key.slice(sep + 2)
+      next[purpose] = { provider, model }
+    }
+    save.mutate({ purpose_models: next })
   }
 
   return (
@@ -550,40 +707,79 @@ function AiFeaturesSection({ me, settings }: { me: Me; settings: ServerSettings 
       <div>
         <h2 className="font-semibold text-white">AI features</h2>
         <p className="mt-1 text-sm text-white/60">
-          Turn individual AI calls on or off. Disabling slow or failing features prevents them from
-          running automatically or blocking movie popups.
+          Turn individual AI calls on or off and optionally pick a specific configured model for each feature.
+          Disabling slow or failing features prevents them from running automatically or blocking movie popups.
         </p>
       </div>
       <div className="mt-4 divide-y divide-white/10">
         {AI_FEATURES.map((feature) => {
           const enabled = !disabledSet.has(feature.id)
+          const override = purposeModels[feature.id]
+          const overrideKey = override ? `${override.provider}::${override.model}` : ''
+          const overrideMissing =
+            override !== undefined && !modelOptions.some((option) => option.key === overrideKey)
           return (
-            <div key={feature.id} className="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0">
-              <div className="min-w-0">
+            <div
+              key={feature.id}
+              className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0 sm:flex-nowrap"
+            >
+              <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium text-white">{feature.label}</p>
                 <p className="mt-0.5 text-xs text-white/55">{feature.description}</p>
               </div>
-              {me.is_admin ? (
-                <label className="relative inline-flex shrink-0 cursor-pointer items-center">
-                  <input
-                    type="checkbox"
-                    aria-label={feature.label}
-                    checked={enabled}
-                    onChange={(e) => toggle(feature.id, e.target.checked)}
-                    disabled={save.isPending}
-                    className="peer sr-only"
-                  />
-                  <div className="h-6 w-11 rounded-full bg-white/10 peer-checked:bg-accent peer-focus:ring-2 peer-focus:ring-accent/40 after:absolute after:top-0.5 after:left-[2px] after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-all peer-checked:after:translate-x-full peer-checked:after:border-white" />
-                </label>
-              ) : (
-                <span
-                  className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs ${
-                    enabled ? 'bg-emerald-500/15 text-emerald-300' : 'bg-white/10 text-white/60'
-                  }`}
-                >
-                  {enabled ? 'On' : 'Off'}
-                </span>
-              )}
+              <div className="flex shrink-0 items-center gap-3">
+                {me.is_admin ? (
+                  <>
+                    {(modelOptions.length > 0 || override) && (
+                      <select
+                        aria-label={`Model for ${feature.label}`}
+                        value={overrideKey}
+                        onChange={(e) => selectModel(feature.id, e.target.value)}
+                        disabled={!enabled || save.isPending}
+                        className="max-w-56 rounded-lg border border-white/10 bg-black/40 px-2.5 py-1.5 text-xs text-white/85 focus:border-accent focus:outline-none disabled:opacity-40"
+                      >
+                        <option value="">Default (follow order)</option>
+                        {overrideMissing && override && (
+                          <option value={overrideKey}>
+                            {PROVIDER_LABELS[override.provider].split(' ')[0]} · {override.model} (inactive)
+                          </option>
+                        )}
+                        {modelOptions.map((option) => (
+                          <option key={option.key} value={option.key}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    <label className="relative inline-flex shrink-0 cursor-pointer items-center">
+                      <input
+                        type="checkbox"
+                        aria-label={feature.label}
+                        checked={enabled}
+                        onChange={(e) => toggle(feature.id, e.target.checked)}
+                        disabled={save.isPending}
+                        className="peer sr-only"
+                      />
+                      <div className="h-6 w-11 rounded-full bg-white/10 peer-checked:bg-accent peer-focus:ring-2 peer-focus:ring-accent/40 after:absolute after:top-0.5 after:left-[2px] after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-all peer-checked:after:translate-x-full peer-checked:after:border-white" />
+                    </label>
+                  </>
+                ) : (
+                  <>
+                    {enabled && override && (
+                      <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-xs text-white/70">
+                        {PROVIDER_LABELS[override.provider].split(' ')[0]} · {override.model}
+                      </span>
+                    )}
+                    <span
+                      className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs ${
+                        enabled ? 'bg-emerald-500/15 text-emerald-300' : 'bg-white/10 text-white/60'
+                      }`}
+                    >
+                      {enabled ? 'On' : 'Off'}
+                    </span>
+                  </>
+                )}
+              </div>
             </div>
           )
         })}

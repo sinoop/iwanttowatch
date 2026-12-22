@@ -212,6 +212,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/llm/{provider}/default-model": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Llm Default Model
+         * @description Choose which saved model is this provider's default in the fallback order.
+         */
+        put: operations["set_llm_default_model_api_v1_settings_llm__provider__default_model_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/llm/{provider}/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Llm Model
+         * @description Remove a saved model from a provider and clear any per-feature overrides using it.
+         */
+        delete: operations["remove_llm_model_api_v1_settings_llm__provider__models_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/llm/{provider}": {
         parameters: {
             query?: never;
@@ -364,7 +404,7 @@ export interface paths {
         get?: never;
         /**
          * Set Llm Purposes
-         * @description Enable or disable individual AI call types.
+         * @description Enable or disable individual AI call types and optionally choose a model per feature.
          */
         put: operations["set_llm_purposes_api_v1_settings_llm_purposes_put"];
         post?: never;
@@ -3794,6 +3834,11 @@ export interface components {
             /** Duration Ms */
             duration_ms: number;
         };
+        /** LlmDefaultModel */
+        LlmDefaultModel: {
+            /** Model */
+            model: string;
+        };
         /** LlmOrder */
         LlmOrder: {
             /** Order */
@@ -3802,7 +3847,11 @@ export interface components {
         /** LlmPurposesUpdate */
         LlmPurposesUpdate: {
             /** Disabled Purposes */
-            disabled_purposes: ("why" | "watchability" | "reception" | "themes" | "remakes" | "clash" | "ask" | "suggestions" | "persona" | "moods")[];
+            disabled_purposes?: ("why" | "watchability" | "reception" | "themes" | "remakes" | "clash" | "ask" | "suggestions" | "persona" | "moods")[] | null;
+            /** Purpose Models */
+            purpose_models?: {
+                [key: string]: components["schemas"]["PurposeModel"] | null;
+            } | null;
         };
         /** LlmSettings */
         LlmSettings: {
@@ -3812,6 +3861,8 @@ export interface components {
             ollama_url: string | null;
             /** Ollama Model */
             ollama_model: string | null;
+            /** Ollama Models */
+            ollama_models?: string[];
             /**
              * Ollama Web Search Configured
              * @default false
@@ -3823,6 +3874,8 @@ export interface components {
             gemini_configured: boolean;
             /** Gemini Model */
             gemini_model: string | null;
+            /** Gemini Models */
+            gemini_models?: string[];
             /**
              * Default Gemini Model
              * @default gemini-flash-latest
@@ -3837,6 +3890,8 @@ export interface components {
             openai_configured: boolean;
             /** Openai Model */
             openai_model?: string | null;
+            /** Openai Models */
+            openai_models?: string[];
             /**
              * Default Openai Url
              * @default https://api.openai.com/v1
@@ -3854,6 +3909,8 @@ export interface components {
             claude_configured: boolean;
             /** Claude Model */
             claude_model?: string | null;
+            /** Claude Models */
+            claude_models?: string[];
             /**
              * Default Claude Model
              * @default claude-3-5-haiku-latest
@@ -3861,6 +3918,10 @@ export interface components {
             default_claude_model: string;
             /** Disabled Purposes */
             disabled_purposes?: ("why" | "watchability" | "reception" | "themes" | "remakes" | "clash" | "ask" | "suggestions" | "persona" | "moods")[];
+            /** Purpose Models */
+            purpose_models?: {
+                [key: string]: components["schemas"]["PurposeModel"];
+            };
         };
         /** LlmUpdate */
         LlmUpdate: {
@@ -3871,6 +3932,11 @@ export interface components {
             provider: "ollama" | "gemini" | "openai" | "claude";
             /** Model */
             model?: string | null;
+            /**
+             * Set As Default
+             * @default true
+             */
+            set_as_default: boolean;
             /** Ollama Url */
             ollama_url?: string | null;
             /** Ollama Web Search Api Key */
@@ -4276,6 +4342,16 @@ export interface components {
             name: string;
             /** Logo Path */
             logo_path: string | null;
+        };
+        /** PurposeModel */
+        PurposeModel: {
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "ollama" | "gemini" | "openai" | "claude";
+            /** Model */
+            model: string;
         };
         /** RadarItem */
         RadarItem: {
@@ -5541,6 +5617,74 @@ export interface operations {
                 "application/json": components["schemas"]["LlmOrder"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerSettings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_llm_default_model_api_v1_settings_llm__provider__default_model_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: "ollama" | "gemini" | "openai" | "claude";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LlmDefaultModel"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerSettings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_llm_model_api_v1_settings_llm__provider__models_delete: {
+        parameters: {
+            query: {
+                model: string;
+            };
+            header?: never;
+            path: {
+                provider: "ollama" | "gemini" | "openai" | "claude";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

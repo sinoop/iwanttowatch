@@ -31,20 +31,17 @@ from iwanttowatch.jellyfin import (
 )
 from iwanttowatch.llm import (
     CLAUDE_KEY_SETTING,
-    CLAUDE_MODEL_SETTING,
     DEFAULT_CLAUDE_MODEL,
     DEFAULT_GEMINI_MODEL,
     DEFAULT_OPENAI_MODEL,
     DEFAULT_OPENAI_URL,
     DISABLED_PURPOSES_SETTING,
     GEMINI_KEY_SETTING,
-    GEMINI_MODEL_SETTING,
-    OLLAMA_MODEL_SETTING,
+    MODEL_SETTING_FOR,
     OLLAMA_SEARXNG_URL_SETTING,
     OLLAMA_URL_SETTING,
     OLLAMA_WEB_SEARCH_KEY_SETTING,
     OPENAI_KEY_SETTING,
-    OPENAI_MODEL_SETTING,
     OPENAI_URL_SETTING,
     ORDER_SETTING,
     TOGGLEABLE_PURPOSES,
@@ -57,6 +54,10 @@ from iwanttowatch.llm import (
     disabled_purposes,
     llm_order,
     make_provider,
+    models_for,
+    purpose_models,
+    set_models_for,
+    set_purpose_models,
 )
 from iwanttowatch.models import (
     ConnectorStatus,
@@ -77,26 +78,37 @@ from iwanttowatch.updates import (
 router = APIRouter(prefix="/api/v1/settings")
 
 
+class PurposeModel(BaseModel):
+    provider: ProviderName
+    model: str = Field(min_length=1, max_length=200)
+
+
 class LlmSettings(BaseModel):
     # The providers in use, asked in this order until one answers; empty means off.
     order: list[ProviderName]
     ollama_url: str | None
     ollama_model: str | None
+    ollama_models: list[str] = Field(default_factory=list)
     ollama_web_search_configured: bool = False
     ollama_searxng_url: str | None = None
     gemini_configured: bool
     gemini_model: str | None
+    gemini_models: list[str] = Field(default_factory=list)
     default_gemini_model: str = DEFAULT_GEMINI_MODEL
     openai_base_url: str | None = None
     openai_configured: bool = False
     openai_model: str | None = None
+    openai_models: list[str] = Field(default_factory=list)
     default_openai_url: str = DEFAULT_OPENAI_URL
     default_openai_model: str = DEFAULT_OPENAI_MODEL
     claude_configured: bool = False
     claude_model: str | None = None
+    claude_models: list[str] = Field(default_factory=list)
     default_claude_model: str = DEFAULT_CLAUDE_MODEL
     # AI call purposes manually turned off by an admin.
     disabled_purposes: list[ToggleablePurpose] = Field(default_factory=list)
+    # Optional per-purpose (provider, model) overrides.
+    purpose_models: dict[ToggleablePurpose, PurposeModel] = Field(default_factory=dict)
 
 
 class JellyfinSettings(BaseModel):
@@ -237,6 +249,8 @@ class LlmOrder(BaseModel):
 class LlmUpdate(BaseModel):
     provider: ProviderName
     model: str | None = Field(default=None, max_length=200)
+    # Whether this model should become the provider's default model (used in the fallback order).
+    set_as_default: bool = True
     ollama_url: str | None = Field(default=None, max_length=500)
     ollama_web_search_api_key: str | None = Field(default=None, max_length=500)
     clear_ollama_web_search_api_key: bool = False
@@ -246,6 +260,10 @@ class LlmUpdate(BaseModel):
     openai_base_url: str | None = Field(default=None, max_length=500)
     openai_api_key: str | None = Field(default=None, max_length=500)
     claude_api_key: str | None = Field(default=None, max_length=500)
+
+
+class LlmDefaultModel(BaseModel):
+    model: str = Field(min_length=1, max_length=200)
 
 
 def _utc(value: datetime | None) -> datetime | None:
@@ -392,18 +410,26 @@ def _settings_out(
         llm=LlmSettings(
             order=llm_order(session),
             ollama_url=get_setting(session, OLLAMA_URL_SETTING),
-            ollama_model=get_setting(session, OLLAMA_MODEL_SETTING),
+            ollama_model=get_setting(session, MODEL_SETTING_FOR["ollama"]),
+            ollama_models=models_for(session, "ollama"),
             ollama_web_search_configured=get_setting(session, OLLAMA_WEB_SEARCH_KEY_SETTING)
             is not None,
             ollama_searxng_url=get_setting(session, OLLAMA_SEARXNG_URL_SETTING),
             gemini_configured=get_setting(session, GEMINI_KEY_SETTING) is not None,
-            gemini_model=get_setting(session, GEMINI_MODEL_SETTING),
+            gemini_model=get_setting(session, MODEL_SETTING_FOR["gemini"]),
+            gemini_models=models_for(session, "gemini"),
             openai_base_url=get_setting(session, OPENAI_URL_SETTING),
             openai_configured=get_setting(session, OPENAI_KEY_SETTING) is not None,
-            openai_model=get_setting(session, OPENAI_MODEL_SETTING),
+            openai_model=get_setting(session, MODEL_SETTING_FOR["openai"]),
+            openai_models=models_for(session, "openai"),
             claude_configured=get_setting(session, CLAUDE_KEY_SETTING) is not None,
-            claude_model=get_setting(session, CLAUDE_MODEL_SETTING),
+            claude_model=get_setting(session, MODEL_SETTING_FOR["claude"]),
+            claude_models=models_for(session, "claude"),
             disabled_purposes=disabled_purposes(session),
+            purpose_models={
+                purpose: PurposeModel(provider=prov, model=mod)
+                for purpose, (prov, mod) in purpose_models(session).items()
+            },
         ),
     )
 
@@ -541,6 +567,63 @@ def order_llms(
     return _settings_out(session, True, request.app.state.update_checker)
 
 
+@router.put("/llm/{provider}/default-model")
+def set_llm_default_model(
+    provider: ProviderName,
+    body: LlmDefaultModel,
+    _admin: AdminUser,
+    request: Request,
+    session: DbSession,
+) -> ServerSettings:
+    """Choose which saved model is this provider's default in the fallback order."""
+    model = body.model.strip()
+    saved = models_for(session, provider)
+    if model not in saved:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, f"Model '{model}' is not saved for {provider}"
+        )
+    set_setting(session, MODEL_SETTING_FOR[provider], model)
+    session.commit()
+    return _settings_out(session, True, request.app.state.update_checker)
+
+
+@router.delete("/llm/{provider}/models")
+def remove_llm_model(
+    provider: ProviderName,
+    _admin: AdminUser,
+    request: Request,
+    session: DbSession,
+    model: str = Query(min_length=1, max_length=200),
+) -> ServerSettings:
+    """Remove a saved model from a provider and clear any per-feature overrides using it."""
+    target = model.strip()
+    saved = models_for(session, provider)
+    if target not in saved:
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND, f"Model '{target}' is not saved for {provider}"
+        )
+    if len(saved) <= 1 and provider in llm_order(session):
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "Cannot remove the last model while this provider is in use; "
+            "turn the provider off instead",
+        )
+    remaining = [m for m in saved if m != target]
+    set_models_for(session, provider, remaining)
+    if get_setting(session, MODEL_SETTING_FOR[provider]) == target:
+        set_setting(session, MODEL_SETTING_FOR[provider], remaining[0] if remaining else None)
+    current_overrides = purpose_models(session)
+    cleaned_overrides = {
+        purpose: entry
+        for purpose, entry in current_overrides.items()
+        if entry != (provider, target)
+    }
+    if len(cleaned_overrides) != len(current_overrides):
+        set_purpose_models(session, cleaned_overrides)
+    session.commit()
+    return _settings_out(session, True, request.app.state.update_checker)
+
+
 @router.delete("/llm/{provider}")
 def remove_llm(
     provider: ProviderName, _admin: AdminUser, request: Request, session: DbSession
@@ -623,9 +706,9 @@ def set_llm(
     except LlmError as error:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Test failed: {error}") from error
 
+    openai_url_changed = body.provider == "openai" and openai_url != stored_openai_url
     if body.provider == "ollama":
         set_setting(session, OLLAMA_URL_SETTING, ollama_url)
-        set_setting(session, OLLAMA_MODEL_SETTING, model)
         if body.clear_ollama_web_search_api_key:
             set_setting(session, OLLAMA_WEB_SEARCH_KEY_SETTING, None)
         elif body.ollama_web_search_api_key and body.ollama_web_search_api_key.strip():
@@ -640,15 +723,33 @@ def set_llm(
             )
     elif body.provider == "gemini":
         set_setting(session, GEMINI_KEY_SETTING, gemini_key)
-        set_setting(session, GEMINI_MODEL_SETTING, model)
     elif body.provider == "openai":
         set_setting(session, OPENAI_URL_SETTING, openai_url)
         if openai_key:
             set_setting(session, OPENAI_KEY_SETTING, openai_key)
-        set_setting(session, OPENAI_MODEL_SETTING, model)
     else:
         set_setting(session, CLAUDE_KEY_SETTING, claude_key)
-        set_setting(session, CLAUDE_MODEL_SETTING, model)
+
+    existing_models = [] if openai_url_changed else models_for(session, body.provider)
+    if model not in existing_models:
+        existing_models.append(model)
+    set_models_for(session, body.provider, existing_models)
+    if (
+        body.set_as_default
+        or openai_url_changed
+        or not get_setting(session, MODEL_SETTING_FOR[body.provider])
+    ):
+        set_setting(session, MODEL_SETTING_FOR[body.provider], model)
+    if openai_url_changed:
+        current_overrides = purpose_models(session)
+        cleaned_overrides = {
+            purpose: entry
+            for purpose, entry in current_overrides.items()
+            if entry[0] != "openai" or entry[1] in existing_models
+        }
+        if len(cleaned_overrides) != len(current_overrides):
+            set_purpose_models(session, cleaned_overrides)
+
     order = llm_order(session)
     if body.provider not in order:
         _set_order(session, [*order, body.provider])
@@ -738,17 +839,34 @@ def set_ai_auto_analyze(
 
 
 class LlmPurposesUpdate(BaseModel):
-    disabled_purposes: list[ToggleablePurpose]
+    disabled_purposes: list[ToggleablePurpose] | None = None
+    purpose_models: dict[ToggleablePurpose, PurposeModel | None] | None = None
 
 
 @router.put("/llm/purposes")
 def set_llm_purposes(
     body: LlmPurposesUpdate, _admin: AdminUser, request: Request, session: DbSession
 ) -> ServerSettings:
-    """Enable or disable individual AI call types."""
-    disabled_set = set(body.disabled_purposes)
-    ordered = [purpose for purpose in TOGGLEABLE_PURPOSES if purpose in disabled_set]
-    set_setting(session, DISABLED_PURPOSES_SETTING, ",".join(ordered) if ordered else None)
+    """Enable or disable individual AI call types and optionally choose a model per feature."""
+    if body.disabled_purposes is not None:
+        disabled_set = set(body.disabled_purposes)
+        ordered = [purpose for purpose in TOGGLEABLE_PURPOSES if purpose in disabled_set]
+        set_setting(session, DISABLED_PURPOSES_SETTING, ",".join(ordered) if ordered else None)
+    if body.purpose_models is not None:
+        cleaned: dict[ToggleablePurpose, tuple[ProviderName, str]] = {}
+        for purpose, choice in body.purpose_models.items():
+            if choice is None:
+                continue
+            model = choice.model.strip()
+            if not model:
+                continue
+            if model not in models_for(session, choice.provider):
+                raise HTTPException(
+                    status.HTTP_400_BAD_REQUEST,
+                    f"Model '{model}' is not saved for {choice.provider}",
+                )
+            cleaned[purpose] = (choice.provider, model)
+        set_purpose_models(session, cleaned)
     session.commit()
     return _settings_out(session, True, request.app.state.update_checker)
 

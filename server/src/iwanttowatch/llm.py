@@ -19,7 +19,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from iwanttowatch.db import utcnow
-from iwanttowatch.models import LlmCall, get_setting
+from iwanttowatch.models import LlmCall, get_setting, set_setting
 
 log = logging.getLogger(__name__)
 
@@ -27,17 +27,23 @@ log = logging.getLogger(__name__)
 ORDER_SETTING = "llm_order"
 # Comma-separated AI call purposes manually turned off by an admin.
 DISABLED_PURPOSES_SETTING = "llm_disabled_purposes"
+# JSON object mapping ToggleablePurpose -> {"provider": ProviderName, "model": str}.
+PURPOSE_MODELS_SETTING = "llm_purpose_models"
 OLLAMA_URL_SETTING = "ollama_url"
 OLLAMA_MODEL_SETTING = "ollama_model"
+OLLAMA_MODELS_SETTING = "ollama_models"
 OLLAMA_WEB_SEARCH_KEY_SETTING = "ollama_web_search_api_key"
 OLLAMA_SEARXNG_URL_SETTING = "ollama_searxng_url"
 GEMINI_KEY_SETTING = "gemini_api_key"
 GEMINI_MODEL_SETTING = "gemini_model"
+GEMINI_MODELS_SETTING = "gemini_models"
 OPENAI_URL_SETTING = "openai_base_url"
 OPENAI_KEY_SETTING = "openai_api_key"
 OPENAI_MODEL_SETTING = "openai_model"
+OPENAI_MODELS_SETTING = "openai_models"
 CLAUDE_KEY_SETTING = "claude_api_key"
 CLAUDE_MODEL_SETTING = "claude_model"
+CLAUDE_MODELS_SETTING = "claude_models"
 
 OLLAMA_WEB_SEARCH_URL = "https://ollama.com/api/web_search"
 SEARCH_TIMEOUT_SECONDS = 15
@@ -122,6 +128,19 @@ TOGGLEABLE_PURPOSES: tuple[ToggleablePurpose, ...] = (
 )
 ProviderName = Literal["ollama", "gemini", "openai", "claude"]
 PROVIDERS: tuple[ProviderName, ...] = ("ollama", "gemini", "openai", "claude")
+
+MODEL_SETTING_FOR: dict[ProviderName, str] = {
+    "ollama": OLLAMA_MODEL_SETTING,
+    "gemini": GEMINI_MODEL_SETTING,
+    "openai": OPENAI_MODEL_SETTING,
+    "claude": CLAUDE_MODEL_SETTING,
+}
+MODELS_SETTING_FOR: dict[ProviderName, str] = {
+    "ollama": OLLAMA_MODELS_SETTING,
+    "gemini": GEMINI_MODELS_SETTING,
+    "openai": OPENAI_MODELS_SETTING,
+    "claude": CLAUDE_MODELS_SETTING,
+}
 
 
 class LlmError(Exception):
@@ -741,18 +760,105 @@ def model_for(session: Session, name: ProviderName) -> str:
     return get_setting(session, GEMINI_MODEL_SETTING) or DEFAULT_GEMINI_MODEL
 
 
+def models_for(session: Session, name: ProviderName) -> list[str]:
+    """All saved models for a provider, always including its primary model if set."""
+    raw = get_setting(session, MODELS_SETTING_FOR[name])
+    models: list[str] = []
+    if raw:
+        try:
+            parsed = json.loads(raw)
+        except ValueError:
+            parsed = []
+        if isinstance(parsed, list):
+            for item in parsed:
+                if isinstance(item, str):
+                    clean = item.strip()
+                    if clean and clean not in models:
+                        models.append(clean)
+    primary = (get_setting(session, MODEL_SETTING_FOR[name]) or "").strip()
+    if primary and primary not in models:
+        models.insert(0, primary)
+    if not models and name in llm_order(session):
+        fallback = model_for(session, name).strip()
+        if fallback:
+            models.append(fallback)
+    return models
+
+
+def set_models_for(session: Session, name: ProviderName, models: list[str]) -> list[str]:
+    """Persist a provider's deduplicated list of saved models."""
+    cleaned: list[str] = []
+    for item in models:
+        m = item.strip()
+        if m and m not in cleaned:
+            cleaned.append(m)
+    set_setting(session, MODELS_SETTING_FOR[name], json.dumps(cleaned) if cleaned else None)
+    return cleaned
+
+
+def purpose_models(session: Session) -> dict[ToggleablePurpose, tuple[ProviderName, str]]:
+    """Per-purpose (provider, model) overrides configured by an admin."""
+    raw = get_setting(session, PURPOSE_MODELS_SETTING)
+    if not raw:
+        return {}
+    try:
+        parsed = json.loads(raw)
+    except ValueError:
+        return {}
+    if not isinstance(parsed, dict):
+        return {}
+    result: dict[ToggleablePurpose, tuple[ProviderName, str]] = {}
+    for purpose in TOGGLEABLE_PURPOSES:
+        entry = parsed.get(purpose)
+        if not isinstance(entry, dict):
+            continue
+        provider = entry.get("provider")
+        model = entry.get("model")
+        if provider in PROVIDERS and isinstance(model, str) and model.strip():
+            result[purpose] = (provider, model.strip())
+    return result
+
+
+def set_purpose_models(
+    session: Session, mapping: dict[ToggleablePurpose, tuple[ProviderName, str]]
+) -> None:
+    """Persist per-purpose (provider, model) overrides."""
+    payload: dict[str, dict[str, str]] = {}
+    for purpose in TOGGLEABLE_PURPOSES:
+        entry = mapping.get(purpose)
+        if entry is None:
+            continue
+        provider, model = entry
+        clean = model.strip()
+        if provider in PROVIDERS and clean:
+            payload[purpose] = {"provider": provider, "model": clean}
+    set_setting(session, PURPOSE_MODELS_SETTING, json.dumps(payload) if payload else None)
+
+
 def provider_from_settings(
     session: Session, purpose: Purpose, user_id: int | None = None
 ) -> LlmProvider | None:
     """The LLMs set up in Settings, in the admin's order, or None when none or disabled."""
     if not is_purpose_enabled(session, purpose):
         return None
+    active_order = llm_order(session)
+    if not active_order:
+        return None
+    targets: list[tuple[ProviderName, str]] = []
+    if purpose in TOGGLEABLE_PURPOSES:
+        override = purpose_models(session).get(purpose)
+        if override is not None and override[0] in active_order:
+            targets.append(override)
+    for name in active_order:
+        pair = (name, model_for(session, name))
+        if pair not in targets:
+            targets.append(pair)
     providers = [
         make_provider(
             session,
             purpose,
             name,
-            model_for(session, name),
+            model,
             get_setting(session, OLLAMA_URL_SETTING),
             get_setting(session, GEMINI_KEY_SETTING),
             user_id,
@@ -762,7 +868,7 @@ def provider_from_settings(
             ollama_web_search_api_key=get_setting(session, OLLAMA_WEB_SEARCH_KEY_SETTING),
             ollama_searxng_url=get_setting(session, OLLAMA_SEARXNG_URL_SETTING),
         )
-        for name in llm_order(session)
+        for name, model in targets
     ]
     if not providers:
         return None
