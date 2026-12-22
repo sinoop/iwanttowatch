@@ -661,6 +661,148 @@ def _post(http: httpx.Client, path: str, body: dict[str, Any], name: str) -> dic
     return result
 
 
+_NON_CHAT_MODEL_TOKENS = (
+    "whisper",
+    "tts-",
+    "dall-e",
+    "text-embedding",
+    "embedding",
+    "moderation",
+    "prompt-guard",
+    "safeguard",
+    "orpheus",
+    "babbage",
+    "davinci",
+    "realtime",
+    "transcribe",
+)
+
+
+def _get_json(
+    url: str,
+    name: str,
+    *,
+    headers: dict[str, str] | None = None,
+    params: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    try:
+        response = httpx.get(url, headers=headers, params=params, timeout=SEARCH_TIMEOUT_SECONDS)
+    except httpx.TransportError as error:
+        raise LlmError(f"Couldn't reach {name}: {error}") from error
+    if response.status_code >= 400:
+        try:
+            detail = response.json().get("error")
+            detail = detail.get("message") if isinstance(detail, dict) else detail
+        except ValueError:
+            detail = None
+        raise LlmError(
+            f"{name} returned HTTP {response.status_code}: {detail or response.text[:200]}"
+        )
+    try:
+        parsed = response.json()
+    except ValueError as error:
+        raise LlmError(f"{name} returned invalid JSON") from error
+    if not isinstance(parsed, dict):
+        raise LlmError(f"{name} returned an unexpected response")
+    return parsed
+
+
+def list_available_models(
+    provider: str,
+    *,
+    ollama_url: str | None = None,
+    gemini_api_key: str | None = None,
+    openai_url: str | None = None,
+    openai_api_key: str | None = None,
+    claude_api_key: str | None = None,
+) -> list[str]:
+    """Fetch available chat model IDs directly from a configured provider's API."""
+    if provider == "ollama":
+        base = (ollama_url or "").strip().rstrip("/")
+        if not base:
+            raise LlmError("Enter an Ollama URL first")
+        data = _get_json(f"{base}/api/tags", "Ollama")
+        raw = data.get("models") or []
+        models = sorted(
+            {
+                str(item.get("name") or "").strip()
+                for item in raw
+                if isinstance(item, dict) and str(item.get("name") or "").strip()
+            }
+        )
+        return models
+
+    if provider == "gemini":
+        key = clean_api_key(gemini_api_key)
+        if not key:
+            raise LlmError("Enter a Gemini API key first")
+        data = _get_json(
+            f"{GEMINI_BASE_URL}/models",
+            "Gemini",
+            headers={"x-goog-api-key": key},
+            params={"pageSize": "100"},
+        )
+        raw = data.get("models") or []
+        found: set[str] = set()
+        for item in raw:
+            if not isinstance(item, dict):
+                continue
+            methods = item.get("supportedGenerationMethods") or []
+            if isinstance(methods, list) and "generateContent" not in methods:
+                continue
+            name = str(item.get("name") or "").strip()
+            if name.startswith("models/"):
+                name = name[len("models/") :]
+            if name:
+                found.add(name)
+        return sorted(found)
+
+    if is_openai_provider(provider):
+        base = clean_openai_base_url(openai_url) or DEFAULT_OPENAI_URL
+        key = clean_api_key(openai_api_key)
+        headers = {"Authorization": f"Bearer {key}"} if key else {}
+        data = _get_json(f"{base}/models", "OpenAI-compatible", headers=headers)
+        raw = data.get("data") or []
+        found = set()
+        for item in raw:
+            if not isinstance(item, dict):
+                continue
+            if item.get("active") is False:
+                continue
+            out_mod = item.get("output_modalities")
+            if isinstance(out_mod, list) and out_mod and "text" not in out_mod:
+                continue
+            model_id = str(item.get("id") or "").strip()
+            if not model_id:
+                continue
+            lowered = model_id.lower()
+            if any(tok in lowered for tok in _NON_CHAT_MODEL_TOKENS):
+                continue
+            found.add(model_id)
+        return sorted(found)
+
+    if provider == "claude":
+        key = clean_api_key(claude_api_key)
+        if not key:
+            raise LlmError("Enter an Anthropic API key first")
+        data = _get_json(
+            f"{CLAUDE_BASE_URL}/models",
+            "Claude",
+            headers={"x-api-key": key, "anthropic-version": "2023-06-01"},
+            params={"limit": "100"},
+        )
+        raw = data.get("data") or []
+        return sorted(
+            {
+                str(item.get("id") or "").strip()
+                for item in raw
+                if isinstance(item, dict) and str(item.get("id") or "").strip()
+            }
+        )
+
+    raise LlmError(f"Unknown provider '{provider}'")
+
+
 class LoggedProvider:
     """Records each call in the LLM log, in its own transaction, so a call is logged
     even when the caller's work is rolled back."""

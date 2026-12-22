@@ -192,6 +192,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/llm/models/fetch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fetch Llm Models
+         * @description Query the provider's live models endpoint using entered or saved credentials.
+         */
+        post: operations["fetch_llm_models_api_v1_settings_llm_models_fetch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/llm/order": {
         parameters: {
             query?: never;
@@ -3826,6 +3846,11 @@ export interface components {
             /** Calls */
             calls: components["schemas"]["LlmCallOut"][];
         };
+        /** LlmAvailableModels */
+        LlmAvailableModels: {
+            /** Models */
+            models: string[];
+        };
         /** LlmCallOut */
         LlmCallOut: {
             /** Id */
@@ -3858,6 +3883,26 @@ export interface components {
         LlmDefaultModel: {
             /** Model */
             model: string;
+        };
+        /** LlmModelsFetch */
+        LlmModelsFetch: {
+            /** Provider */
+            provider: string;
+            /** Ollama Url */
+            ollama_url?: string | null;
+            /** Gemini Api Key */
+            gemini_api_key?: string | null;
+            /** Openai Base Url */
+            openai_base_url?: string | null;
+            /** Openai Api Key */
+            openai_api_key?: string | null;
+            /**
+             * Create New Openai
+             * @default false
+             */
+            create_new_openai: boolean;
+            /** Claude Api Key */
+            claude_api_key?: string | null;
         };
         /** LlmOrder */
         LlmOrder: {
@@ -5639,6 +5684,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ServerSettings"];
+                };
+            };
+        };
+    };
+    fetch_llm_models_api_v1_settings_llm_models_fetch_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LlmModelsFetch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LlmAvailableModels"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

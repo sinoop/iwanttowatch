@@ -246,6 +246,7 @@ function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
   const [geminiKey, setGeminiKey] = useState('')
   const [openaiKey, setOpenaiKey] = useState('')
   const [claudeKey, setClaudeKey] = useState('')
+  const [fetchedModels, setFetchedModels] = useState<string[] | null>(null)
   const saved = (data: ServerSettings) => {
     queryClient.setQueryData(['settings'], data)
     queryClient.invalidateQueries({ queryKey: ['persona'] })
@@ -336,7 +337,28 @@ function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
         setOpenaiUrl(nextEp?.base_url ?? data.llm.default_openai_url)
         setOpenaiKey('')
         setModel('')
+        setFetchedModels(null)
       }
+    },
+  })
+  const fetchModels = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await api.POST('/api/v1/settings/llm/models/fetch', {
+        body: {
+          provider: activeProviderId,
+          ollama_url: provider === 'ollama' ? ollamaUrl || null : null,
+          gemini_api_key: provider === 'gemini' ? geminiKey || null : null,
+          openai_base_url: provider === 'openai' ? openaiUrl || null : null,
+          openai_api_key: provider === 'openai' ? openaiKey || null : null,
+          create_new_openai: isCreatingNewOpenAi,
+          claude_api_key: provider === 'claude' ? claudeKey || null : null,
+        },
+      })
+      if (error) throw new Error(errorMessage(error))
+      return data.models
+    },
+    onSuccess: (models) => {
+      setFetchedModels(models)
     },
   })
   const selectOpenAiEndpoint = (id: string) => {
@@ -352,8 +374,10 @@ function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
       setModel('')
     }
     setOpenaiKey('')
+    setFetchedModels(null)
     save.reset()
     manageModel.reset()
+    fetchModels.reset()
   }
   const choose = (value: BuiltInProvider) => {
     setProvider(value)
@@ -375,8 +399,10 @@ function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
     } else {
       setModel(modelsOfProvider(llm, value).length > 0 ? '' : modelOf(value))
     }
+    setFetchedModels(null)
     save.reset()
     manageModel.reset()
+    fetchModels.reset()
   }
   const inUse = !isCreatingNewOpenAi && llm.order.includes(activeProviderId)
   const savedOpenaiUrl = (activeOpenAi?.base_url ?? '').trim().replace(/\/+$/, '')
@@ -707,6 +733,45 @@ function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
                 />
               </>
             )}
+            <View style={tw`gap-2`}>
+              <View style={tw`flex-row flex-wrap items-center gap-2`}>
+                <Button
+                  variant="ghost"
+                  style={tw`border border-white/15 bg-white/5 px-3 py-1.5`}
+                  textStyle={tw`text-xs text-white/80`}
+                  disabled={fetchModels.isPending}
+                  onPress={() => fetchModels.mutate()}
+                >
+                  {fetchModels.isPending
+                    ? 'Fetching models…'
+                    : fetchedModels
+                      ? 'Refresh models'
+                      : 'Fetch available models'}
+                </Button>
+                {fetchedModels && (
+                  <T style={tw`text-xs text-white/50`}>
+                    {fetchedModels.length === 0
+                      ? 'No chat models returned.'
+                      : `${fetchedModels.length} available`}
+                  </T>
+                )}
+              </View>
+              {fetchModels.error && <ErrorText>{fetchModels.error.message}</ErrorText>}
+              {fetchedModels && fetchedModels.length > 0 && (
+                <Select
+                  label="Pick an available model"
+                  placeholder={`Choose a model (${fetchedModels.length})…`}
+                  value={fetchedModels.includes(model) ? model : null}
+                  options={fetchedModels.map((m) => ({
+                    value: m,
+                    label: savedModels.includes(m) ? `${m} (saved)` : m,
+                  }))}
+                  onChange={(v) => setModel(v)}
+                  style={tw`py-1.5`}
+                  textStyle={tw`text-xs`}
+                />
+              )}
+            </View>
             {savedModels.length > 0 && (
               <View style={tw`gap-2`}>
                 <T style={tw`text-xs font-medium text-white/65`}>Saved models</T>

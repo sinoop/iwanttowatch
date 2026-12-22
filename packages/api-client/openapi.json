@@ -349,6 +349,45 @@
         }
       }
     },
+    "/api/v1/settings/llm/models/fetch": {
+      "post": {
+        "summary": "Fetch Llm Models",
+        "description": "Query the provider's live models endpoint using entered or saved credentials.",
+        "operationId": "fetch_llm_models_api_v1_settings_llm_models_fetch_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LlmModelsFetch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LlmAvailableModels"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/settings/llm/order": {
       "put": {
         "summary": "Order Llms",
@@ -10464,6 +10503,22 @@
         ],
         "title": "LlmActivity"
       },
+      "LlmAvailableModels": {
+        "properties": {
+          "models": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Models"
+          }
+        },
+        "type": "object",
+        "required": [
+          "models"
+        ],
+        "title": "LlmAvailableModels"
+      },
       "LlmCallOut": {
         "properties": {
           "id": {
@@ -10563,6 +10618,86 @@
           "model"
         ],
         "title": "LlmDefaultModel"
+      },
+      "LlmModelsFetch": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Provider"
+          },
+          "ollama_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ollama Url"
+          },
+          "gemini_api_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gemini Api Key"
+          },
+          "openai_base_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Openai Base Url"
+          },
+          "openai_api_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Openai Api Key"
+          },
+          "create_new_openai": {
+            "type": "boolean",
+            "title": "Create New Openai",
+            "default": false
+          },
+          "claude_api_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claude Api Key"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider"
+        ],
+        "title": "LlmModelsFetch"
       },
       "LlmOrder": {
         "properties": {

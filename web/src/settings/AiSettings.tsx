@@ -247,6 +247,8 @@ function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
   const [geminiKey, setGeminiKey] = useState('')
   const [openaiKey, setOpenaiKey] = useState('')
   const [claudeKey, setClaudeKey] = useState('')
+  const [fetchedModels, setFetchedModels] = useState<string[] | null>(null)
+  const [modelFilter, setModelFilter] = useState('')
   const saved = (data: ServerSettings) => {
     queryClient.setQueryData(['settings'], data)
     queryClient.invalidateQueries({ queryKey: ['persona'] })
@@ -336,7 +338,30 @@ function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
         setOpenaiUrl(nextEp?.base_url ?? data.llm.default_openai_url)
         setOpenaiKey('')
         setModel('')
+        setFetchedModels(null)
+        setModelFilter('')
       }
+    },
+  })
+  const fetchModels = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await api.POST('/api/v1/settings/llm/models/fetch', {
+        body: {
+          provider: activeProviderId,
+          ollama_url: provider === 'ollama' ? ollamaUrl || null : null,
+          gemini_api_key: provider === 'gemini' ? geminiKey || null : null,
+          openai_base_url: provider === 'openai' ? openaiUrl || null : null,
+          openai_api_key: provider === 'openai' ? openaiKey || null : null,
+          create_new_openai: isCreatingNewOpenAi,
+          claude_api_key: provider === 'claude' ? claudeKey || null : null,
+        },
+      })
+      if (error) throw new Error(errorMessage(error))
+      return data.models
+    },
+    onSuccess: (models) => {
+      setFetchedModels(models)
+      setModelFilter('')
     },
   })
   const submit = (event: FormEvent) => {
@@ -356,8 +381,11 @@ function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
       setModel('')
     }
     setOpenaiKey('')
+    setFetchedModels(null)
+    setModelFilter('')
     save.reset()
     manageModel.reset()
+    fetchModels.reset()
   }
   const choose = (value: BuiltInProvider) => {
     setProvider(value)
@@ -379,8 +407,11 @@ function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
     } else {
       setModel(modelsOfProvider(llm, value).length > 0 ? '' : modelOf(value))
     }
+    setFetchedModels(null)
+    setModelFilter('')
     save.reset()
     manageModel.reset()
+    fetchModels.reset()
   }
   const inUse = !isCreatingNewOpenAi && llm.order.includes(activeProviderId)
   const savedOpenaiUrl = (activeOpenAi?.base_url ?? '').trim().replace(/\/+$/, '')
@@ -709,6 +740,69 @@ function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
                 />
               </>
             )}
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={fetchModels.isPending}
+                  onClick={() => fetchModels.mutate()}
+                  className="rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-white/80 hover:border-white/30 hover:bg-white/10 hover:text-white disabled:opacity-40"
+                >
+                  {fetchModels.isPending
+                    ? 'Fetching models…'
+                    : fetchedModels
+                      ? 'Refresh models'
+                      : 'Fetch available models'}
+                </button>
+                {fetchedModels && (
+                  <span className="text-xs text-white/50">
+                    {fetchedModels.length === 0
+                      ? 'No chat models returned.'
+                      : `${fetchedModels.length} available — pick one to fill the Model box`}
+                  </span>
+                )}
+              </div>
+              {fetchModels.error && <ErrorText>{fetchModels.error.message}</ErrorText>}
+              {fetchedModels && fetchedModels.length > 0 && (() => {
+                const q = modelFilter.trim().toLowerCase()
+                const visible = q
+                  ? fetchedModels.filter((m) => m.toLowerCase().includes(q))
+                  : fetchedModels
+                return (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {fetchedModels.length > 10 && (
+                      <input
+                        type="search"
+                        aria-label="Filter fetched models"
+                        placeholder={`Filter ${fetchedModels.length} models…`}
+                        value={modelFilter}
+                        onChange={(e) => setModelFilter(e.target.value)}
+                        className="w-48 rounded-lg border border-white/10 bg-black/40 px-2.5 py-1.5 text-xs text-white placeholder:text-white/35 focus:border-accent focus:outline-none"
+                      />
+                    )}
+                    <select
+                      aria-label="Pick an available model"
+                      value={visible.includes(model) ? model : ''}
+                      onChange={(e) => {
+                        if (e.target.value) setModel(e.target.value)
+                      }}
+                      className="min-w-56 flex-1 rounded-lg border border-white/10 bg-black/40 px-2.5 py-1.5 text-xs text-white/85 focus:border-accent focus:outline-none"
+                    >
+                      <option value="">
+                        {visible.length === 0
+                          ? 'No matching models'
+                          : `Choose a model (${visible.length})…`}
+                      </option>
+                      {visible.map((m) => (
+                        <option key={m} value={m}>
+                          {savedModels.includes(m) ? `${m} (saved)` : m}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )
+              })()}
+            </div>
             {savedModels.length > 0 && (
               <div className="space-y-2">
                 <p className="text-xs font-medium text-white/65">Saved models</p>

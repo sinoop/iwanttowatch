@@ -55,6 +55,7 @@ from iwanttowatch.llm import (
     infer_openai_name,
     is_openai_provider,
     is_valid_provider_id,
+    list_available_models,
     llm_order,
     make_openai_endpoint_id,
     make_provider,
@@ -283,6 +284,20 @@ class LlmUpdate(BaseModel):
 
 class LlmDefaultModel(BaseModel):
     model: str = Field(min_length=1, max_length=200)
+
+
+class LlmModelsFetch(BaseModel):
+    provider: str = Field(min_length=1, max_length=60)
+    ollama_url: str | None = Field(default=None, max_length=500)
+    gemini_api_key: str | None = Field(default=None, max_length=500)
+    openai_base_url: str | None = Field(default=None, max_length=500)
+    openai_api_key: str | None = Field(default=None, max_length=500)
+    create_new_openai: bool = False
+    claude_api_key: str | None = Field(default=None, max_length=500)
+
+
+class LlmAvailableModels(BaseModel):
+    models: list[str]
 
 
 def _utc(value: datetime | None) -> datetime | None:
@@ -592,6 +607,49 @@ def _set_order(session: Session, order: list[str]) -> None:
 def _require_valid_provider(provider: str) -> None:
     if not is_valid_provider_id(provider):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Unknown provider '{provider}'")
+
+
+@router.post("/llm/models/fetch")
+def fetch_llm_models(
+    body: LlmModelsFetch, _admin: AdminUser, session: DbSession
+) -> LlmAvailableModels:
+    """Query the provider's live models endpoint using entered or saved credentials."""
+    _require_valid_provider(body.provider)
+    is_openai = is_openai_provider(body.provider)
+    existing_ep = (
+        None
+        if (is_openai and body.create_new_openai)
+        else (find_openai_endpoint(session, body.provider) if is_openai else None)
+    )
+    ollama_url = (body.ollama_url or "").strip() or get_setting(session, OLLAMA_URL_SETTING)
+    gemini_key = clean_api_key(body.gemini_api_key) or clean_api_key(
+        get_setting(session, GEMINI_KEY_SETTING)
+    )
+    stored_openai_url = (
+        clean_openai_base_url(existing_ep.base_url) if existing_ep else DEFAULT_OPENAI_URL
+    )
+    openai_url = clean_openai_base_url(body.openai_base_url) or stored_openai_url
+    provided_openai_key = clean_api_key(body.openai_api_key)
+    openai_key = provided_openai_key or (
+        clean_api_key(existing_ep.api_key)
+        if existing_ep is not None and openai_url == stored_openai_url
+        else ""
+    )
+    claude_key = clean_api_key(body.claude_api_key) or clean_api_key(
+        get_setting(session, CLAUDE_KEY_SETTING)
+    )
+    try:
+        models = list_available_models(
+            body.provider,
+            ollama_url=ollama_url,
+            gemini_api_key=gemini_key,
+            openai_url=openai_url,
+            openai_api_key=openai_key,
+            claude_api_key=claude_key,
+        )
+    except LlmError as error:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(error)) from error
+    return LlmAvailableModels(models=models)
 
 
 @router.put("/llm/order")

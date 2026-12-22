@@ -740,3 +740,114 @@ def test_multiple_openai_compatible_endpoints_and_routing(
         "provider": "openai",
         "model": "google/gemma-3-27b-it:free",
     }
+
+
+def test_fetch_available_models_for_all_providers(
+    client: TestClient, mock: respx.MockRouter
+) -> None:
+    mock.get("https://api.groq.com/openai/v1/models").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "data": [
+                    {
+                        "id": "openai/gpt-oss-120b",
+                        "active": True,
+                        "output_modalities": ["text"],
+                    },
+                    {
+                        "id": "openai/gpt-oss-20b",
+                        "active": True,
+                        "output_modalities": ["text"],
+                    },
+                    {
+                        "id": "whisper-large-v3",
+                        "active": True,
+                        "output_modalities": ["transcription"],
+                    },
+                    {
+                        "id": "canopylabs/orpheus-v1-english",
+                        "active": True,
+                        "output_modalities": ["speech"],
+                    },
+                    {
+                        "id": "meta-llama/llama-prompt-guard-2-86m",
+                        "active": True,
+                        "output_modalities": ["text"],
+                    },
+                    {
+                        "id": "openai/gpt-oss-safeguard-20b",
+                        "active": True,
+                        "output_modalities": ["text"],
+                    },
+                    {
+                        "id": "retired-model",
+                        "active": False,
+                        "output_modalities": ["text"],
+                    },
+                ]
+            },
+        )
+    )
+    mock.get("http://ollama.local:11434/api/tags").mock(
+        return_value=httpx.Response(
+            200,
+            json={"models": [{"name": "qwen3:14b"}, {"name": "gemma4:e4b"}]},
+        )
+    )
+    mock.get(f"{GEMINI_BASE_URL}/models").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "models": [
+                    {
+                        "name": "models/gemini-2.5-pro",
+                        "supportedGenerationMethods": ["generateContent"],
+                    },
+                    {
+                        "name": "models/text-embedding-004",
+                        "supportedGenerationMethods": ["embedContent"],
+                    },
+                ]
+            },
+        )
+    )
+    mock.get("https://api.anthropic.com/v1/models").mock(
+        return_value=httpx.Response(
+            200,
+            json={"data": [{"id": "claude-sonnet-4-5"}, {"id": "claude-3-5-haiku-latest"}]},
+        )
+    )
+
+    res_groq = client.post(
+        "/api/v1/settings/llm/models/fetch",
+        json={
+            "provider": "openai",
+            "openai_base_url": "https://api.groq.com/openai/v1",
+            "openai_api_key": "gsk-live",
+            "create_new_openai": True,
+        },
+    )
+    assert res_groq.status_code == 200, res_groq.text
+    assert res_groq.json()["models"] == ["openai/gpt-oss-120b", "openai/gpt-oss-20b"]
+
+    res_ollama = client.post(
+        "/api/v1/settings/llm/models/fetch",
+        json={"provider": "ollama", "ollama_url": "http://ollama.local:11434"},
+    )
+    assert res_ollama.status_code == 200, res_ollama.text
+    assert res_ollama.json()["models"] == ["gemma4:e4b", "qwen3:14b"]
+
+    res_gemini = client.post(
+        "/api/v1/settings/llm/models/fetch",
+        json={"provider": "gemini", "gemini_api_key": "g-key"},
+    )
+    assert res_gemini.status_code == 200, res_gemini.text
+    assert res_gemini.json()["models"] == ["gemini-2.5-pro"]
+
+    res_claude = client.post(
+        "/api/v1/settings/llm/models/fetch",
+        json={"provider": "claude", "claude_api_key": "sk-ant-test"},
+    )
+    assert res_claude.status_code == 200, res_claude.text
+    assert res_claude.json()["models"] == ["claude-3-5-haiku-latest", "claude-sonnet-4-5"]
