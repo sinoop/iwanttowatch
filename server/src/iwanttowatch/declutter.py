@@ -222,6 +222,34 @@ def set_marked_tmdb_id(session: Session, user_id: int, tmdb_id: int, marked: boo
     session.commit()
 
 
+def set_marked_tmdb_ids(
+    session: Session, user_id: int, tmdb_ids: list[int], marked: bool = True
+) -> None:
+    """Add or remove this user's deletion marks for multiple films in one transaction."""
+    unique_ids = list(dict.fromkeys(tmdb_ids))
+    if not unique_ids:
+        return
+    if marked:
+        existing = set(
+            session.scalars(
+                select(DeclutterMark.tmdb_id).where(
+                    DeclutterMark.user_id == user_id, DeclutterMark.tmdb_id.in_(unique_ids)
+                )
+            )
+        )
+        for tmdb_id in unique_ids:
+            if tmdb_id not in existing:
+                session.add(DeclutterMark(user_id=user_id, tmdb_id=tmdb_id))
+            _set_id(session, DECLUTTER_IGNORED_SETTING, tmdb_id, False)
+    else:
+        session.execute(
+            delete(DeclutterMark).where(
+                DeclutterMark.user_id == user_id, DeclutterMark.tmdb_id.in_(unique_ids)
+            )
+        )
+    session.commit()
+
+
 def clear_marks(session: Session, tmdb_id: int) -> None:
     """Remove every household member's mark on a film, as when an admin turns the request down."""
     _clear_marks(session, tmdb_id)

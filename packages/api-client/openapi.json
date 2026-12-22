@@ -1999,6 +1999,45 @@
         }
       }
     },
+    "/api/v1/titles/batch/reaction": {
+      "post": {
+        "summary": "Set Reactions Batch",
+        "description": "Apply a reaction or watched state to multiple films at once.",
+        "operationId": "set_reactions_batch_api_v1_titles_batch_reaction_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchReactionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchReactionResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/titles/{tmdb_id}/reaction": {
       "get": {
         "summary": "Read Reaction",
@@ -3943,6 +3982,84 @@
         }
       }
     },
+    "/api/v1/titles/batch/shortlist": {
+      "post": {
+        "summary": "Batch Shortlist",
+        "description": "Add or remove multiple films on the user's or household group's shortlist.",
+        "operationId": "batch_shortlist_api_v1_titles_batch_shortlist_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchShortlistRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchActionResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/titles/batch/radarr": {
+      "post": {
+        "summary": "Batch Download Via Radarr",
+        "description": "Queue multiple movies for download via Radarr and start automatic searches.",
+        "operationId": "batch_download_via_radarr_api_v1_titles_batch_radarr_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchRadarrRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchRadarrResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/me/export": {
       "get": {
         "summary": "Export Data",
@@ -5494,6 +5611,48 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/DeclutterMarkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeclutterMarked"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/library/declutter/mark-batch": {
+      "post": {
+        "tags": [
+          "declutter"
+        ],
+        "summary": "Mark Candidates Batch",
+        "description": "Mark or unmark multiple films for deletion in one request.",
+        "operationId": "mark_candidates_batch_api_v1_library_declutter_mark_batch_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeclutterBatchMarkRequest"
               }
             }
           },
@@ -7441,6 +7600,171 @@
         ],
         "title": "BallotFilm"
       },
+      "BatchActionResponse": {
+        "properties": {
+          "updated_count": {
+            "type": "integer",
+            "title": "Updated Count"
+          },
+          "failed_count": {
+            "type": "integer",
+            "title": "Failed Count"
+          },
+          "errors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "updated_count",
+          "failed_count"
+        ],
+        "title": "BatchActionResponse"
+      },
+      "BatchRadarrRequest": {
+        "properties": {
+          "tmdb_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Tmdb Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tmdb_ids"
+        ],
+        "title": "BatchRadarrRequest"
+      },
+      "BatchRadarrResponse": {
+        "properties": {
+          "queued_count": {
+            "type": "integer",
+            "title": "Queued Count"
+          },
+          "failed_count": {
+            "type": "integer",
+            "title": "Failed Count"
+          },
+          "errors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "queued_count",
+          "failed_count"
+        ],
+        "title": "BatchRadarrResponse"
+      },
+      "BatchReactionRequest": {
+        "properties": {
+          "tmdb_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Tmdb Ids"
+          },
+          "reaction": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "disliked",
+                  "okay",
+                  "liked",
+                  "loved"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reaction"
+          },
+          "watched": {
+            "type": "boolean",
+            "title": "Watched",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "tmdb_ids"
+        ],
+        "title": "BatchReactionRequest"
+      },
+      "BatchReactionResponse": {
+        "properties": {
+          "updated_count": {
+            "type": "integer",
+            "title": "Updated Count"
+          },
+          "failed_count": {
+            "type": "integer",
+            "title": "Failed Count"
+          },
+          "errors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "updated_count",
+          "failed_count"
+        ],
+        "title": "BatchReactionResponse"
+      },
+      "BatchShortlistRequest": {
+        "properties": {
+          "tmdb_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Tmdb Ids"
+          },
+          "save": {
+            "type": "boolean",
+            "title": "Save",
+            "default": true
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "user",
+              "group"
+            ],
+            "title": "Scope",
+            "default": "user"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tmdb_ids"
+        ],
+        "title": "BatchShortlistRequest"
+      },
       "Body_add_guest_from_card_api_v1_guests_card_post": {
         "properties": {
           "name": {
@@ -7919,6 +8243,29 @@
           "feedback"
         ],
         "title": "DataExport"
+      },
+      "DeclutterBatchMarkRequest": {
+        "properties": {
+          "tmdb_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Tmdb Ids"
+          },
+          "marked": {
+            "type": "boolean",
+            "title": "Marked",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "tmdb_ids"
+        ],
+        "title": "DeclutterBatchMarkRequest"
       },
       "DeclutterCandidateItem": {
         "properties": {

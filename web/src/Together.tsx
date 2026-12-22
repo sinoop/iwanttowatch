@@ -5,6 +5,8 @@ import { Link } from 'react-router'
 import { renderSVG } from 'uqr'
 import { api, copyToClipboard, errorMessage, facts, useChildren, useRadarrBatchSync, useRadarrShortlist, useServerSettings, watchOnQuery, type WatchOn } from './api'
 import { PlatformFilter, WatchBadges } from './Streaming'
+import { MultiSelectBar, SelectModeButton, SelectionCheckboxOverlay } from './MultiSelect'
+import { selectionRingClass, useMultiSelect } from './useMultiSelect'
 import TitleDialog, { AssignToChildButton, BookmarkIcon, Chips, DownloadIcon, ImdbBadge, MatchBadge } from './TitleDialog'
 import { Button, ErrorText, Field, Poster } from './ui'
 
@@ -95,6 +97,14 @@ export default function Together({ me }: { me: Me }) {
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['together', 'picks'] }),
   })
 
+  const groupItems = picks.data?.items ?? []
+  const multi = useMultiSelect(groupItems.map((item) => item.tmdb_id))
+  const allShortlisted =
+    multi.selectedIds.length > 0 &&
+    multi.selectedIds.every(
+      (id) => groupItems.find((item) => item.tmdb_id === id)?.shortlisted_by !== null,
+    )
+
   return (
     <>
       <h1 className="text-2xl font-semibold">Watch together</h1>
@@ -138,6 +148,13 @@ export default function Together({ me }: { me: Me }) {
               <option value="all">All group picks</option>
               <option value="only">Group shortlist ({picks.data.shortlist_count})</option>
             </select>
+            {groupItems.length > 0 && (
+              <SelectModeButton
+                selecting={multi.selecting}
+                count={multi.selectedIds.length}
+                onToggle={multi.toggleSelecting}
+              />
+            )}
             {shortlistOnly && radarrShortlist.data?.configured && (
               <>
                 {radarrShortlist.data.to_request_count > 0 && (
@@ -220,12 +237,26 @@ export default function Together({ me }: { me: Me }) {
               onOpen={() => setOpen(item.tmdb_id)}
               onShortlist={() => shortlist.mutate({ tmdbId: item.tmdb_id, save: item.shortlisted_by === null })}
               busy={shortlist.isPending && shortlist.variables.tmdbId === item.tmdb_id}
+              selecting={multi.selecting}
+              selected={multi.selected.has(item.tmdb_id)}
+              onToggleSelect={multi.toggleItem}
             />
           ))}
         </ul>
       )}
 
       <TitleDialog tmdbId={open} onClose={() => setOpen(null)} />
+      <MultiSelectBar
+        selecting={multi.selecting}
+        selectedIds={multi.selectedIds}
+        allVisibleSelected={multi.allVisibleSelected}
+        allShortlisted={allShortlisted}
+        shortlistScope="group"
+        isChild={me.is_child}
+        onToggleSelectAll={multi.toggleSelectAll}
+        onClear={multi.clearSelection}
+        onClose={multi.exitSelection}
+      />
     </>
   )
 }
@@ -370,51 +401,74 @@ function GroupCard({
   onOpen,
   onShortlist,
   busy,
+  selecting,
+  selected,
+  onToggleSelect,
 }: {
   item: GroupItem
   childProfiles: ChildProfile[]
   onOpen: () => void
   onShortlist: () => void
   busy: boolean
+  selecting: boolean
+  selected: boolean
+  onToggleSelect: (tmdbId: number, shiftKey?: boolean) => void
 }) {
   const saved = item.shortlisted_by !== null
   return (
     <li className="flex flex-col">
       <button
         type="button"
-        onClick={onOpen}
-        className="group relative block rounded-lg text-left focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none"
-        aria-label={`${item.title}, ${item.match}% for the group${item.imdb ? `, IMDb ${item.imdb.rating.toFixed(1)}` : ''}`}
+        onClick={(e) => (selecting ? onToggleSelect(item.tmdb_id, e.shiftKey) : onOpen())}
+        aria-pressed={selecting ? selected : undefined}
+        className={`group relative block rounded-lg text-left focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none ${
+          selecting ? 'cursor-pointer select-none' : ''
+        }`}
+        aria-label={
+          selecting
+            ? `${selected ? 'Deselect' : 'Select'} ${item.title}`
+            : `${item.title}, ${item.match}% for the group${item.imdb ? `, IMDb ${item.imdb.rating.toFixed(1)}` : ''}`
+        }
       >
-        <Poster path={item.poster_path} title={item.title} className="transition-shadow group-hover:ring-2 group-hover:ring-accent" />
-        <div className="absolute top-2 left-2 flex items-center gap-1.5">
-          <MatchBadge match={item.match} className="shadow-lg shadow-black/50" />
-          {item.imdb && <ImdbBadge imdb={item.imdb} className="shadow-lg shadow-black/50" />}
-        </div>
-      </button>
-      <div className="mt-1.5 flex items-center gap-1">
-        <button
-          type="button"
-          title={saved ? 'Remove from the group shortlist' : 'Add to the group shortlist'}
-          aria-label={saved ? 'Remove from the group shortlist' : 'Add to the group shortlist'}
-          aria-pressed={saved}
-          disabled={busy}
-          onClick={onShortlist}
-          className={`flex size-8 items-center justify-center rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none disabled:opacity-40 ${
-            saved ? 'bg-accent/15 text-accent-strong' : 'text-white/45 hover:bg-white/10 hover:text-white'
-          }`}
-        >
-          <BookmarkIcon filled={saved} />
-        </button>
-        <AssignToChildButton
-          compact
-          tmdbId={item.tmdb_id}
+        <Poster
+          path={item.poster_path}
           title={item.title}
-          assigned={item.assigned_children ?? []}
-          childProfiles={childProfiles}
+          className={`transition-shadow group-hover:ring-2 group-hover:ring-accent ${selectionRingClass(selecting, selected)}`}
         />
-        {saved && <span className="truncate text-xs text-white/50">Added by {item.shortlisted_by}</span>}
-      </div>
+        {selecting ? (
+          <SelectionCheckboxOverlay selected={selected} />
+        ) : (
+          <div className="absolute top-2 left-2 flex items-center gap-1.5">
+            <MatchBadge match={item.match} className="shadow-lg shadow-black/50" />
+            {item.imdb && <ImdbBadge imdb={item.imdb} className="shadow-lg shadow-black/50" />}
+          </div>
+        )}
+      </button>
+      {!selecting && (
+        <div className="mt-1.5 flex items-center gap-1">
+          <button
+            type="button"
+            title={saved ? 'Remove from the group shortlist' : 'Add to the group shortlist'}
+            aria-label={saved ? 'Remove from the group shortlist' : 'Add to the group shortlist'}
+            aria-pressed={saved}
+            disabled={busy}
+            onClick={onShortlist}
+            className={`flex size-8 items-center justify-center rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none disabled:opacity-40 ${
+              saved ? 'bg-accent/15 text-accent-strong' : 'text-white/45 hover:bg-white/10 hover:text-white'
+            }`}
+          >
+            <BookmarkIcon filled={saved} />
+          </button>
+          <AssignToChildButton
+            compact
+            tmdbId={item.tmdb_id}
+            title={item.title}
+            assigned={item.assigned_children ?? []}
+            childProfiles={childProfiles}
+          />
+          {saved && <span className="truncate text-xs text-white/50">Added by {item.shortlisted_by}</span>}
+        </div>
+      )}
       <h2 className="mt-1 text-sm leading-snug font-medium">{item.title}</h2>
       <p className="text-xs text-white/50">{facts(item).join(' · ')}</p>
       <WatchBadges availability={item.availability} />

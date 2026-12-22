@@ -8,6 +8,7 @@ import { Link } from './nav'
 import { usePlatform } from './platform'
 import { QrCode } from './QrCode'
 import { PlatformFilter, WatchBadges } from './Streaming'
+import { MultiSelectBar, SelectModeButton, SelectionCheckboxOverlay, useMultiSelect } from './MultiSelect'
 import TitleDialog, { AssignToChildButton, BookmarkIcon, Chips, DownloadIcon, ImdbBadge, MatchBadge } from './TitleDialog'
 import { colors, tw } from './tw'
 import { Button, CHEVRON_DOWN, Dialog, ErrorText, Field, Grid, Icon, Poster, Select, T, Tap } from './ui'
@@ -98,6 +99,14 @@ export default function Together({ me }: { me: Me }) {
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['together', 'picks'] }),
   })
 
+  const groupItems = picks.data?.items ?? []
+  const multi = useMultiSelect(groupItems.map((item) => item.tmdb_id))
+  const allShortlisted =
+    multi.selectedIds.length > 0 &&
+    multi.selectedIds.every(
+      (id) => groupItems.find((item) => item.tmdb_id === id)?.shortlisted_by !== null,
+    )
+
   return (
     <View>
       <T accessibilityRole="header" style={tw`text-2xl font-semibold`}>
@@ -140,6 +149,13 @@ export default function Together({ me }: { me: Me }) {
               style={[tw`py-1.5`, shortlistOnly ? tw`border-accent/60 bg-accent/10` : tw`border-white/10 bg-black/30`]}
               textStyle={shortlistOnly ? tw`text-accent-strong` : tw`text-white/80`}
             />
+            {groupItems.length > 0 && (
+              <SelectModeButton
+                selecting={multi.selecting}
+                count={multi.selectedIds.length}
+                onToggle={multi.toggleSelecting}
+              />
+            )}
             {shortlistOnly && radarrShortlist.data?.configured && (
               <>
                 {radarrShortlist.data.to_request_count > 0 && (
@@ -179,6 +195,18 @@ export default function Together({ me }: { me: Me }) {
           </>
         )}
       </View>
+
+      <MultiSelectBar
+        selecting={multi.selecting}
+        selectedIds={multi.selectedIds}
+        allVisibleSelected={multi.allVisibleSelected}
+        allShortlisted={allShortlisted}
+        shortlistScope="group"
+        isChild={me.is_child}
+        onToggleSelectAll={multi.toggleSelectAll}
+        onClear={multi.clearSelection}
+        onClose={multi.exitSelection}
+      />
 
       {!me.is_child && <GuestVote users={users} />}
 
@@ -221,6 +249,10 @@ export default function Together({ me }: { me: Me }) {
                 onOpen={() => setOpen(item.tmdb_id)}
                 onShortlist={() => shortlist.mutate({ tmdbId: item.tmdb_id, save: item.shortlisted_by === null })}
                 busy={shortlist.isPending && shortlist.variables.tmdbId === item.tmdb_id}
+                selecting={multi.selecting}
+                selected={multi.selected.has(item.tmdb_id)}
+                onToggleSelect={multi.toggleItem}
+                onLongPressSelect={multi.enterAndSelect}
               />
             ))}
           </Grid>
@@ -382,51 +414,73 @@ function GroupCard({
   onOpen,
   onShortlist,
   busy,
+  selecting,
+  selected,
+  onToggleSelect,
+  onLongPressSelect,
 }: {
   item: GroupItem
   childProfiles: ChildProfile[]
   onOpen: () => void
   onShortlist: () => void
   busy: boolean
+  selecting: boolean
+  selected: boolean
+  onToggleSelect: (tmdbId: number) => void
+  onLongPressSelect: (tmdbId: number) => void
 }) {
   const saved = item.shortlisted_by !== null
   return (
     <View style={tw`flex-col`}>
       <Tap
-        onPress={onOpen}
-        style={tw`relative rounded-lg`}
-        accessibilityLabel={`${item.title}, ${item.match}% for the group${item.imdb ? `, IMDb ${item.imdb.rating.toFixed(1)}` : ''}`}
+        onPress={() => (selecting ? onToggleSelect(item.tmdb_id) : onOpen())}
+        onLongPress={() => onLongPressSelect(item.tmdb_id)}
+        style={tw.style(
+          'relative overflow-hidden rounded-lg',
+          selecting && selected && 'border-2 border-accent',
+        )}
+        accessibilityLabel={
+          selecting
+            ? `${selected ? 'Deselect' : 'Select'} ${item.title}`
+            : `${item.title}, ${item.match}% for the group${item.imdb ? `, IMDb ${item.imdb.rating.toFixed(1)}` : ''}`
+        }
       >
         <Poster path={item.poster_path} title={item.title} />
-        <View style={tw`absolute top-2 left-2 flex-row items-center gap-1.5`}>
-          <MatchBadge match={item.match} style={tw`shadow-lg`} />
-          {item.imdb && <ImdbBadge imdb={item.imdb} style={tw`shadow-lg`} />}
-        </View>
-      </Tap>
-      <View style={tw`mt-1.5 flex-row items-center gap-1`}>
-        <Tap
-          accessibilityLabel={saved ? 'Remove from the group shortlist' : 'Add to the group shortlist'}
-          accessibilityState={{ selected: saved, disabled: busy }}
-          disabled={busy}
-          onPress={onShortlist}
-          style={[tw`size-8 items-center justify-center rounded-full`, saved && tw`bg-accent/15`]}
-          activeStyle={saved ? undefined : tw`bg-white/10`}
-        >
-          <BookmarkIcon filled={saved} color={saved ? colors.accentStrong : 'rgba(255,255,255,0.45)'} />
-        </Tap>
-        <AssignToChildButton
-          compact
-          tmdbId={item.tmdb_id}
-          title={item.title}
-          assigned={item.assigned_children ?? []}
-          childProfiles={childProfiles}
-        />
-        {saved && (
-          <T numberOfLines={1} style={tw`shrink text-xs text-white/50`}>
-            Added by {item.shortlisted_by}
-          </T>
+        {selecting ? (
+          <SelectionCheckboxOverlay selected={selected} />
+        ) : (
+          <View style={tw`absolute top-2 left-2 flex-row items-center gap-1.5`}>
+            <MatchBadge match={item.match} style={tw`shadow-lg`} />
+            {item.imdb && <ImdbBadge imdb={item.imdb} style={tw`shadow-lg`} />}
+          </View>
         )}
-      </View>
+      </Tap>
+      {!selecting && (
+        <View style={tw`mt-1.5 flex-row items-center gap-1`}>
+          <Tap
+            accessibilityLabel={saved ? 'Remove from the group shortlist' : 'Add to the group shortlist'}
+            accessibilityState={{ selected: saved, disabled: busy }}
+            disabled={busy}
+            onPress={onShortlist}
+            style={[tw`size-8 items-center justify-center rounded-full`, saved && tw`bg-accent/15`]}
+            activeStyle={saved ? undefined : tw`bg-white/10`}
+          >
+            <BookmarkIcon filled={saved} color={saved ? colors.accentStrong : 'rgba(255,255,255,0.45)'} />
+          </Tap>
+          <AssignToChildButton
+            compact
+            tmdbId={item.tmdb_id}
+            title={item.title}
+            assigned={item.assigned_children ?? []}
+            childProfiles={childProfiles}
+          />
+          {saved && (
+            <T numberOfLines={1} style={tw`shrink text-xs text-white/50`}>
+              Added by {item.shortlisted_by}
+            </T>
+          )}
+        </View>
+      )}
       <T accessibilityRole="header" style={tw`mt-1 text-sm leading-snug font-medium`}>
         {item.title}
       </T>

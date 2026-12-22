@@ -9,7 +9,7 @@ Self-hosted movie recommender that learns your taste from Jellyfin, IMDb, Letter
 ### Discover
 - Shows only unseen films available on your Jellyfin server or streaming subscriptions, ranked by your personal match percentage.
 - Quick filters for **In Theatres**, **Recently added**, genres, languages, decades, age ratings, and shortlists, plus a **Search / Ask AI** bar.
-- React right on any poster (**Watched**, **Didn't like**, **Okay**, **Liked**, **Loved**) to update your feed in seconds.
+- React right on any poster (**Watched**, **Didn't like**, **Okay**, **Liked**, **Loved**) to update your feed in seconds, or toggle **Select** on any movie list (Discover, My Taste, Watch Together, and Person filmographies) to bulk **Rate**, **Shortlist**, **Mark for deletion**, or **Download in Radarr**.
 
 ![Discover feed](docs/images/discover.webp)
 

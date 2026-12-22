@@ -6,6 +6,8 @@ import { api, errorMessage, facts, useChildren, useDismissRatingPrompt, useInPro
 import { QuickTags, ReactionIcon } from './RateDialog'
 import HeaderSearch from './Search'
 import { JellyfinLogo, PlatformFilter, WatchBadges } from './Streaming'
+import { MultiSelectBar, SelectModeButton, SelectionCheckboxOverlay } from './MultiSelect'
+import { selectionRingClass, useMultiSelect } from './useMultiSelect'
 import TitleDialog, { AssignToChildButton, BookmarkIcon, Chips, DownloadIcon, ImdbBadge, MatchBadge } from './TitleDialog'
 import { Button, ErrorText, Poster } from './ui'
 import { YearFilter } from './YearFilter'
@@ -189,6 +191,10 @@ export default function Discover({ me }: { me: Me }) {
 
   const first = feed.data?.pages[0]
   const items = feed.data?.pages.flatMap((p) => p.items) ?? []
+  const multi = useMultiSelect(items.map((item) => item.tmdb_id))
+  const allShortlisted =
+    multi.selectedIds.length > 0 &&
+    multi.selectedIds.every((id) => items.find((item) => item.tmdb_id === id)?.shortlisted)
   const tmdbMissing = settings.data && !settings.data.tmdb_configured
 
   return (
@@ -272,6 +278,15 @@ export default function Discover({ me }: { me: Me }) {
           batchSync={batchSync}
           jellyfinLinked={!!jellyfinAccount.data?.linked}
           jellyfinSync={jellyfinSync}
+          selectButton={
+            items.length > 0 ? (
+              <SelectModeButton
+                selecting={multi.selecting}
+                count={multi.selectedIds.length}
+                onToggle={multi.toggleSelecting}
+              />
+            ) : null
+          }
         />
       )}
 
@@ -336,6 +351,9 @@ export default function Discover({ me }: { me: Me }) {
                 (undoReaction.isPending && undoReaction.variables === item.tmdb_id) ||
                 (shortlist.isPending && shortlist.variables.tmdbId === item.tmdb_id)
               }
+              selecting={multi.selecting}
+              selected={multi.selected.has(item.tmdb_id)}
+              onToggleSelect={multi.toggleItem}
             />
           ))}
         </ul>
@@ -349,6 +367,16 @@ export default function Discover({ me }: { me: Me }) {
       )}
 
       <TitleDialog tmdbId={open} onClose={() => setOpen(null)} />
+      <MultiSelectBar
+        selecting={multi.selecting}
+        selectedIds={multi.selectedIds}
+        allVisibleSelected={multi.allVisibleSelected}
+        allShortlisted={allShortlisted}
+        isChild={me.is_child}
+        onToggleSelectAll={multi.toggleSelectAll}
+        onClear={multi.clearSelection}
+        onClose={multi.exitSelection}
+      />
       {toast && (
         <UndoToast
           key={
@@ -492,6 +520,7 @@ function Filters({
   batchSync,
   jellyfinLinked,
   jellyfinSync,
+  selectButton,
 }: {
   page: FeedPage
   maxCertificate: string | null
@@ -525,6 +554,7 @@ function Filters({
     data?: { synced_count: number; skipped_count: number; playlist_name: string }
     mutate: () => void
   }
+  selectButton?: ReactNode
 }) {
   const [expanded, setExpanded] = useState(false)
 
@@ -761,6 +791,7 @@ function Filters({
 
           {/* Refresh button next to filter dropdowns */}
           <RefreshButton page={page} language={language} genre={genre} contentType={contentType} watchOn={watchOn} />
+          {selectButton}
         </div>
 
         {/* Right side: Radarr batch sync & Jellyfin playlist sync if shortlist only is selected */}
@@ -1129,6 +1160,9 @@ function FeedCard({
   onAct,
   onShortlist,
   busy,
+  selecting = false,
+  selected = false,
+  onToggleSelect,
 }: {
   item: FeedItem
   childProfiles: ChildProfile[]
@@ -1139,97 +1173,115 @@ function FeedCard({
   onAct: (kind: 'snoozed' | 'dismissed') => void
   onShortlist: () => void
   busy: boolean
+  selecting?: boolean
+  selected?: boolean
+  onToggleSelect?: (tmdbId: number, shiftKey?: boolean) => void
 }) {
   return (
     <li className="flex flex-col">
       <div className="group relative rounded-lg">
         <button
           type="button"
-          onClick={onOpen}
-          className="block w-full rounded-lg text-left focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none"
-          aria-label={`${item.title}, ${item.match}% match${item.imdb ? `, IMDb ${item.imdb.rating.toFixed(1)}` : ''}`}
+          onClick={(e) => (selecting && onToggleSelect ? onToggleSelect(item.tmdb_id, e.shiftKey) : onOpen())}
+          aria-pressed={selecting ? selected : undefined}
+          className={`block w-full rounded-lg text-left focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none ${
+            selecting ? 'cursor-pointer select-none' : ''
+          }`}
+          aria-label={
+            selecting
+              ? `${selected ? 'Deselect' : 'Select'} ${item.title}`
+              : `${item.title}, ${item.match}% match${item.imdb ? `, IMDb ${item.imdb.rating.toFixed(1)}` : ''}`
+          }
         >
           <Poster
             path={item.poster_path}
             title={item.title}
-            className="transition-shadow group-hover:ring-2 group-hover:ring-accent"
+            className={`transition-shadow group-hover:ring-2 group-hover:ring-accent ${selectionRingClass(selecting, selected)}`}
           />
-          <div className="absolute top-2 left-2 flex items-center gap-1.5">
-            <MatchBadge match={item.match} className="shadow-lg shadow-black/50" />
-            {item.imdb && <ImdbBadge imdb={item.imdb} className="shadow-lg shadow-black/50" />}
-          </div>
+          {selecting ? (
+            <SelectionCheckboxOverlay selected={selected} />
+          ) : (
+            <div className="absolute top-2 left-2 flex items-center gap-1.5">
+              <MatchBadge match={item.match} className="shadow-lg shadow-black/50" />
+              {item.imdb && <ImdbBadge imdb={item.imdb} className="shadow-lg shadow-black/50" />}
+            </div>
+          )}
         </button>
-        <div
-          className="absolute bottom-2 left-2 z-10 flex items-center gap-0.5 rounded-full border border-white/15 bg-black/60 p-0.5 shadow-xl shadow-black/50 backdrop-blur-md"
-          role="group"
-          aria-label={`Rate or mark ${item.title}`}
-          onClick={(e) => e.stopPropagation()}
-        >
-          <CardAction
-            label="Watched"
-            disabled={busy}
-            onClick={() => onRate('watched')}
-            className="text-white/70 hover:bg-white/15"
+        {!selecting && (
+          <div
+            className="absolute bottom-2 left-2 z-10 flex items-center gap-0.5 rounded-full border border-white/15 bg-black/60 p-0.5 shadow-xl shadow-black/50 backdrop-blur-md"
+            role="group"
+            aria-label={`Rate or mark ${item.title}`}
+            onClick={(e) => e.stopPropagation()}
           >
-            <ReactionIcon reaction="watched" className="size-4" />
+            <CardAction
+              label="Watched"
+              disabled={busy}
+              onClick={() => onRate('watched')}
+              className="text-white/70 hover:bg-white/15"
+            >
+              <ReactionIcon reaction="watched" className="size-4" />
+            </CardAction>
+            <CardAction
+              label="Didn’t like — Not for me"
+              disabled={busy}
+              onClick={() => onRate('disliked')}
+              className="text-white/70 hover:bg-white/15"
+            >
+              <ReactionIcon reaction="disliked" className="size-4" />
+            </CardAction>
+            <CardAction
+              label="Okay — Fine once, wouldn’t watch again"
+              disabled={busy}
+              onClick={() => onRate('okay')}
+              className="text-white/70 hover:bg-white/15"
+            >
+              <ReactionIcon reaction="okay" className="size-4" />
+            </CardAction>
+            <CardAction
+              label="Liked — Good, could watch once more"
+              disabled={busy}
+              onClick={() => onRate('liked')}
+              className="text-white/70 hover:bg-white/15"
+            >
+              <ReactionIcon reaction="liked" className="size-4" />
+            </CardAction>
+            <CardAction
+              label="Loved — Could rewatch anytime"
+              disabled={busy}
+              onClick={() => onRate('loved')}
+              className="text-white/70 hover:bg-white/15"
+            >
+              <ReactionIcon reaction="loved" className="size-4" />
+            </CardAction>
+          </div>
+        )}
+      </div>
+      {!selecting && (
+        <div className="mt-1.5 flex items-center justify-end" role="group" aria-label={`Actions for ${item.title}`}>
+          <CardAction
+            label={item.shortlisted ? 'Remove from shortlist' : 'Add to shortlist'}
+            pressed={item.shortlisted}
+            disabled={busy}
+            onClick={onShortlist}
+          >
+            <BookmarkIcon filled={item.shortlisted} />
           </CardAction>
-          <CardAction
-            label="Didn’t like — Not for me"
-            disabled={busy}
-            onClick={() => onRate('disliked')}
-            className="text-white/70 hover:bg-white/15"
-          >
-            <ReactionIcon reaction="disliked" className="size-4" />
+          <AssignToChildButton
+            compact
+            tmdbId={item.tmdb_id}
+            title={item.title}
+            assigned={item.assigned_children ?? []}
+            childProfiles={childProfiles}
+          />
+          <CardAction label="Not now (hide for 30 days)" disabled={busy} onClick={() => onAct('snoozed')}>
+            <Icon d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 6v6l4 2" />
           </CardAction>
-          <CardAction
-            label="Okay — Fine once, wouldn’t watch again"
-            disabled={busy}
-            onClick={() => onRate('okay')}
-            className="text-white/70 hover:bg-white/15"
-          >
-            <ReactionIcon reaction="okay" className="size-4" />
-          </CardAction>
-          <CardAction
-            label="Liked — Good, could watch once more"
-            disabled={busy}
-            onClick={() => onRate('liked')}
-            className="text-white/70 hover:bg-white/15"
-          >
-            <ReactionIcon reaction="liked" className="size-4" />
-          </CardAction>
-          <CardAction
-            label="Loved — Could rewatch anytime"
-            disabled={busy}
-            onClick={() => onRate('loved')}
-            className="text-white/70 hover:bg-white/15"
-          >
-            <ReactionIcon reaction="loved" className="size-4" />
+          <CardAction label="Not interested" disabled={busy} onClick={() => onAct('dismissed')}>
+            <Icon d="M18 6 6 18M6 6l12 12" />
           </CardAction>
         </div>
-      </div>
-      <div className="mt-1.5 flex items-center justify-end" role="group" aria-label={`Actions for ${item.title}`}>
-        <CardAction
-          label={item.shortlisted ? 'Remove from shortlist' : 'Add to shortlist'}
-          pressed={item.shortlisted}
-          disabled={busy}
-          onClick={onShortlist}
-        >
-          <BookmarkIcon filled={item.shortlisted} />
-        </CardAction>
-        <AssignToChildButton
-          compact
-          tmdbId={item.tmdb_id}
-          title={item.title}
-          assigned={item.assigned_children ?? []}
-          childProfiles={childProfiles}
-        />
-        <CardAction label="Not now (hide for 30 days)" disabled={busy} onClick={() => onAct('snoozed')}>
-          <Icon d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 6v6l4 2" />
-        </CardAction>
-        <CardAction label="Not interested" disabled={busy} onClick={() => onAct('dismissed')}>
-          <Icon d="M18 6 6 18M6 6l12 12" />
-        </CardAction>
-      </div>
+      )}
       <h2 className="mt-1 text-sm leading-snug font-medium">{item.title}</h2>
       <p className="text-xs text-white/50">{facts(item).join(' · ')}</p>
       <WatchBadges availability={item.availability} />

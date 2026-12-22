@@ -1,4 +1,4 @@
-import type { components, Reaction } from '@iwanttowatch/api-client'
+import type { components, Me, Reaction } from '@iwanttowatch/api-client'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -11,6 +11,8 @@ import {
   useQuickRate,
 } from './api'
 import { ReactionBadge, ReactionIcon } from './RateDialog'
+import { MultiSelectBar, SelectModeButton, SelectionCheckboxOverlay } from './MultiSelect'
+import { selectionRingClass, useMultiSelect } from './useMultiSelect'
 import { JellyfinLogo, ProviderLogo } from './Streaming'
 import { ImdbBadge, MatchBadge } from './TitleDialog'
 import { Button, ErrorText, Poster } from './ui'
@@ -164,22 +166,28 @@ function FilmCreditTile({
   isPopular = false,
   scoringMatch = false,
   ratingBusy = false,
+  selecting = false,
+  selected = false,
   onPrefetchSchedule,
   onPrefetchCancel,
   onPrefetchImmediate,
   onSelect,
   onQuickRate,
+  onToggleSelect,
 }: {
   film: PersonCredit
   activeRole?: string | null
   isPopular?: boolean
   scoringMatch?: boolean
   ratingBusy?: boolean
+  selecting?: boolean
+  selected?: boolean
   onPrefetchSchedule: (tmdbId: number) => void
   onPrefetchCancel: () => void
   onPrefetchImmediate: (tmdbId: number) => void
   onSelect: (film: PersonCredit) => void
   onQuickRate: (film: PersonCredit, reaction: Reaction | 'watched') => void
+  onToggleSelect: (tmdbId: number, shiftKey?: boolean) => void
 }) {
   const reaction =
     (film.user_reaction as Reaction | null) ||
@@ -208,16 +216,23 @@ function FilmCreditTile({
         isPopular
           ? 'bg-[#11141b]'
           : 'border border-white/10 bg-white/[0.03] shadow-lg group-hover:-translate-y-0.5 group-hover:border-accent/60 group-hover:shadow-[0_10px_28px_rgba(0,0,0,0.6)]'
-      }`}
+      } ${selectionRingClass(selecting, selected)}`}
     >
       <button
         type="button"
-        onMouseEnter={() => onPrefetchSchedule(film.tmdb_id)}
-        onMouseLeave={onPrefetchCancel}
-        onFocus={() => onPrefetchImmediate(film.tmdb_id)}
-        onClick={() => onSelect(film)}
-        className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
-        aria-label={`${film.title}${film.year ? ` (${film.year})` : ''}`}
+        onMouseEnter={selecting ? undefined : () => onPrefetchSchedule(film.tmdb_id)}
+        onMouseLeave={selecting ? undefined : onPrefetchCancel}
+        onFocus={selecting ? undefined : () => onPrefetchImmediate(film.tmdb_id)}
+        onClick={(e) => (selecting ? onToggleSelect(film.tmdb_id, e.shiftKey) : onSelect(film))}
+        aria-pressed={selecting ? selected : undefined}
+        className={`block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${
+          selecting ? 'cursor-pointer select-none' : ''
+        }`}
+        aria-label={
+          selecting
+            ? `${selected ? 'Deselect' : 'Select'} ${film.title}`
+            : `${film.title}${film.year ? ` (${film.year})` : ''}`
+        }
       >
         <Poster
           path={film.poster_path ?? null}
@@ -225,50 +240,56 @@ function FilmCreditTile({
           className="w-full rounded-none"
         />
 
-        {/* Mobile compact top-left Match + top-right Rating overlays */}
-        <div className="pointer-events-none absolute top-1.5 left-1.5 sm:hidden">
-          {film.match !== null && film.match !== undefined ? (
-            <CompactMatchBadge match={film.match} />
-          ) : scoringMatch ? (
-            <span
-              title="Calculating match…"
-              aria-label="Calculating match"
-              className="inline-grid size-7 shrink-0 animate-pulse place-items-center rounded-full bg-black/75 ring-1 ring-white/15 backdrop-blur-sm"
-            >
-              <span className="size-2.5 animate-spin rounded-full border-2 border-amber-300/80 border-t-transparent" />
-            </span>
-          ) : null}
-        </div>
-        {(film.imdb_rating !== null && film.imdb_rating !== undefined) || film.vote_average ? (
-          <div className="pointer-events-none absolute top-1.5 right-1.5 sm:hidden">
-            <CompactRatingBadge imdbRating={film.imdb_rating} voteAverage={film.vote_average} />
-          </div>
-        ) : null}
+        {selecting ? (
+          <SelectionCheckboxOverlay selected={selected} />
+        ) : (
+          <>
+            {/* Mobile compact top-left Match + top-right Rating overlays */}
+            <div className="pointer-events-none absolute top-1.5 left-1.5 sm:hidden">
+              {film.match !== null && film.match !== undefined ? (
+                <CompactMatchBadge match={film.match} />
+              ) : scoringMatch ? (
+                <span
+                  title="Calculating match…"
+                  aria-label="Calculating match"
+                  className="inline-grid size-7 shrink-0 animate-pulse place-items-center rounded-full bg-black/75 ring-1 ring-white/15 backdrop-blur-sm"
+                >
+                  <span className="size-2.5 animate-spin rounded-full border-2 border-amber-300/80 border-t-transparent" />
+                </span>
+              ) : null}
+            </div>
+            {(film.imdb_rating !== null && film.imdb_rating !== undefined) || film.vote_average ? (
+              <div className="pointer-events-none absolute top-1.5 right-1.5 sm:hidden">
+                <CompactRatingBadge imdbRating={film.imdb_rating} voteAverage={film.vote_average} />
+              </div>
+            ) : null}
 
-        {/* Desktop top-left Match + IMDb/TMDb overlay */}
-        <div className="pointer-events-none absolute top-2 left-2 hidden flex-wrap items-center gap-1 sm:flex">
-          {film.match !== null && film.match !== undefined ? (
-            <MatchBadge match={film.match} className="shadow-lg shadow-black/60" />
-          ) : scoringMatch ? (
-            <span
-              title="Calculating match…"
-              aria-label="Calculating match"
-              className="inline-grid size-8 shrink-0 animate-pulse place-items-center rounded-full bg-black/75 ring-1 ring-white/15 backdrop-blur-sm"
-            >
-              <span className="size-3 animate-spin rounded-full border-2 border-amber-300/80 border-t-transparent" />
-            </span>
-          ) : null}
-          {film.imdb_rating !== null && film.imdb_rating !== undefined ? (
-            <ImdbBadge
-              imdb={{ id: '', rating: film.imdb_rating, votes: film.imdb_votes ?? 0 }}
-              className="shadow-lg shadow-black/60"
-            />
-          ) : film.vote_average ? (
-            <span className="rounded-full border border-white/10 bg-black/75 px-1.5 py-0.5 text-[10px] font-semibold text-white/80 tabular-nums shadow-md backdrop-blur-sm">
-              TMDb {film.vote_average.toFixed(1)}
-            </span>
-          ) : null}
-        </div>
+            {/* Desktop top-left Match + IMDb/TMDb overlay */}
+            <div className="pointer-events-none absolute top-2 left-2 hidden flex-wrap items-center gap-1 sm:flex">
+              {film.match !== null && film.match !== undefined ? (
+                <MatchBadge match={film.match} className="shadow-lg shadow-black/60" />
+              ) : scoringMatch ? (
+                <span
+                  title="Calculating match…"
+                  aria-label="Calculating match"
+                  className="inline-grid size-8 shrink-0 animate-pulse place-items-center rounded-full bg-black/75 ring-1 ring-white/15 backdrop-blur-sm"
+                >
+                  <span className="size-3 animate-spin rounded-full border-2 border-amber-300/80 border-t-transparent" />
+                </span>
+              ) : null}
+              {film.imdb_rating !== null && film.imdb_rating !== undefined ? (
+                <ImdbBadge
+                  imdb={{ id: '', rating: film.imdb_rating, votes: film.imdb_votes ?? 0 }}
+                  className="shadow-lg shadow-black/60"
+                />
+              ) : film.vote_average ? (
+                <span className="rounded-full border border-white/10 bg-black/75 px-1.5 py-0.5 text-[10px] font-semibold text-white/80 tabular-nums shadow-md backdrop-blur-sm">
+                  TMDb {film.vote_average.toFixed(1)}
+                </span>
+              ) : null}
+            </div>
+          </>
+        )}
 
         {/* Bottom-left Available to watch badge (fades out on hover when quick-rate dock appears) */}
         {isAvailable && (
@@ -286,12 +307,13 @@ function FilmCreditTile({
       </button>
 
       {/* Bottom quick-rate hover dock (desktop/pointer) */}
-      <div
-        className="absolute inset-x-2 bottom-2 z-10 hidden items-center justify-center gap-0.5 rounded-full border border-white/15 bg-black/75 p-0.5 opacity-0 shadow-xl shadow-black/60 backdrop-blur-md transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100 sm:flex"
-        role="group"
-        aria-label={`Quick rate ${film.title}`}
-        onClick={(e) => e.stopPropagation()}
-      >
+      {!selecting && (
+        <div
+          className="absolute inset-x-2 bottom-2 z-10 hidden items-center justify-center gap-0.5 rounded-full border border-white/15 bg-black/75 p-0.5 opacity-0 shadow-xl shadow-black/60 backdrop-blur-md transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100 sm:flex"
+          role="group"
+          aria-label={`Quick rate ${film.title}`}
+          onClick={(e) => e.stopPropagation()}
+        >
         {(
           [
             { id: 'watched', label: 'Watched', active: Boolean(film.watched && !reaction), activeCls: 'bg-white/20 text-white' },
@@ -316,7 +338,8 @@ function FilmCreditTile({
             <ReactionIcon reaction={btn.id} className="size-3.5" />
           </button>
         ))}
-      </div>
+        </div>
+      )}
     </div>
   )
 
@@ -490,6 +513,16 @@ export default function PersonDialog({
           }
           return (b.vote_average ?? -1) - (a.vote_average ?? -1) || (b.vote_count ?? 0) - (a.vote_count ?? 0)
         })
+
+  const me = queryClient.getQueryData<Me>(['me'])
+  const multi = useMultiSelect(
+    displayedFilms.map((f) => f.tmdb_id),
+    { escapeExits: false },
+  )
+  const exitMultiSelect = multi.exitSelection
+  useEffect(() => {
+    exitMultiSelect()
+  }, [personId, exitMultiSelect])
 
   const availableDisplayedCount = displayedFilms.filter(isFilmAvailable).length
   const hasAudienceVotes = (f: PersonCredit) => (f.vote_count ?? 0) > 0 || (f.imdb_votes ?? 0) > 0
@@ -1440,6 +1473,11 @@ export default function PersonDialog({
                           <span className="hidden sm:inline">Available to watch</span>
                         </span>
                       )}
+                      <SelectModeButton
+                        selecting={multi.selecting}
+                        count={multi.selectedIds.length}
+                        onToggle={multi.toggleSelecting}
+                      />
                     </div>
                   </div>
                   <div className="grid grid-cols-3 gap-x-2.5 gap-y-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
@@ -1451,14 +1489,27 @@ export default function PersonDialog({
                         isPopular={hasPopularHighlights && popularIds.has(film.tmdb_id)}
                         scoringMatch={scoringMatchIds.has(film.tmdb_id)}
                         ratingBusy={quickRate.isPending}
+                        selecting={multi.selecting}
+                        selected={multi.selected.has(film.tmdb_id)}
                         onPrefetchSchedule={schedulePrefetch}
                         onPrefetchCancel={cancelPrefetch}
                         onPrefetchImmediate={prefetchFilm}
                         onSelect={handleSelectFilm}
                         onQuickRate={handleQuickRate}
+                        onToggleSelect={multi.toggleItem}
                       />
                     ))}
                   </div>
+                  <MultiSelectBar
+                    sticky
+                    selecting={multi.selecting}
+                    selectedIds={multi.selectedIds}
+                    allVisibleSelected={multi.allVisibleSelected}
+                    isChild={Boolean(me?.is_child)}
+                    onToggleSelectAll={multi.toggleSelectAll}
+                    onClear={multi.clearSelection}
+                    onClose={multi.exitSelection}
+                  />
                 </>
               )}
             </div>

@@ -692,6 +692,104 @@ export function useMarkForDeclutter() {
   })
 }
 
+/** Mark or unmark multiple films for deletion in Declutter. */
+export function useBatchMarkForDeclutter() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ tmdbIds, marked }: { tmdbIds: number[]; marked: boolean }) => {
+      const { data, error } = await api.POST('/api/v1/library/declutter/mark-batch', {
+        body: { tmdb_ids: tmdbIds, marked },
+      })
+      if (error) throw new Error(errorMessage(error))
+      return new Set(data.tmdb_ids)
+    },
+    onSuccess: (marked) => queryClient.setQueryData(['declutter', 'marked'], marked),
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ['declutter'] })
+      queryClient.invalidateQueries({ queryKey: ['ratings'] })
+    },
+  })
+}
+
+/** Rate multiple films at once with a single reaction. */
+export function useBatchReaction() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({
+      tmdbIds,
+      reaction,
+      watched = true,
+    }: {
+      tmdbIds: number[]
+      reaction: Reaction | null
+      watched?: boolean
+    }) => {
+      const { data, error } = await api.POST('/api/v1/titles/batch/reaction', {
+        body: { tmdb_ids: tmdbIds, reaction, watched },
+      })
+      if (error) throw new Error(errorMessage(error))
+      return data
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ['ratings'] })
+      queryClient.invalidateQueries({ queryKey: ['feed'] })
+      queryClient.invalidateQueries({ queryKey: ['together', 'picks'] })
+      queryClient.invalidateQueries({ queryKey: ['taste'] })
+      queryClient.invalidateQueries({ queryKey: ['person'] })
+      queryClient.invalidateQueries({ queryKey: ['reaction'] })
+      queryClient.invalidateQueries({ queryKey: ['title'] })
+      queryClient.invalidateQueries({ queryKey: ['outliers'] })
+      queryClient.invalidateQueries({ queryKey: ['declutter'] })
+    },
+  })
+}
+
+/** Add or remove multiple films on the user's or household group's shortlist. */
+export function useBatchShortlist() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({
+      tmdbIds,
+      save,
+      scope = 'user',
+    }: {
+      tmdbIds: number[]
+      save: boolean
+      scope?: 'user' | 'group'
+    }) => {
+      const { data, error } = await api.POST('/api/v1/titles/batch/shortlist', {
+        body: { tmdb_ids: tmdbIds, save, scope },
+      })
+      if (error) throw new Error(errorMessage(error))
+      return data
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ['feed'] })
+      queryClient.invalidateQueries({ queryKey: ['together', 'picks'] })
+      queryClient.invalidateQueries({ queryKey: ['radarr', 'shortlist'] })
+      queryClient.invalidateQueries({ queryKey: ['title'] })
+    },
+  })
+}
+
+/** Queue multiple films for download in Radarr. */
+export function useBatchRadarrDownload() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ tmdbIds }: { tmdbIds: number[] }) => {
+      const { data, error } = await api.POST('/api/v1/titles/batch/radarr', {
+        body: { tmdb_ids: tmdbIds },
+      })
+      if (error) throw new Error(errorMessage(error))
+      return data
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ['radarr'] })
+      queryClient.invalidateQueries({ queryKey: ['title'] })
+    },
+  })
+}
+
 /** Radar: inspect unwatched high-match recommendations missing from streaming. */
 export function useRadarMissing(minMatch = 70, scope: 'user' | 'group' = 'user', enabled = true) {
   return useQuery({

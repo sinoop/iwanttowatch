@@ -1,4 +1,4 @@
-import type { components, Reaction } from '@iwanttowatch/api-client'
+import type { components, Me, Reaction } from '@iwanttowatch/api-client'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { Image, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native'
@@ -12,6 +12,7 @@ import {
   usePerson,
   useQuickRate,
 } from './api'
+import { MultiSelectBar, SelectModeButton, SelectionCheckboxOverlay, useMultiSelect } from './MultiSelect'
 import { ReactionBadge, ReactionIcon } from './RateDialog'
 import { JellyfinLogo, ProviderLogo } from './Streaming'
 import { ImdbBadge, MatchBadge } from './TitleDialog'
@@ -106,11 +107,15 @@ function FilmCreditTile({
   compact = false,
   scoringMatch = false,
   ratingBusy = false,
+  selecting = false,
+  selected = false,
   onPrefetchSchedule,
   onPrefetchCancel,
   onPrefetchImmediate,
   onSelect,
   onQuickRate,
+  onToggleSelect,
+  onLongPressSelect,
 }: {
   film: PersonCredit
   activeRole?: string | null
@@ -118,11 +123,15 @@ function FilmCreditTile({
   compact?: boolean
   scoringMatch?: boolean
   ratingBusy?: boolean
+  selecting?: boolean
+  selected?: boolean
   onPrefetchSchedule: (tmdbId: number) => void
   onPrefetchCancel: () => void
   onPrefetchImmediate: (tmdbId: number) => void
   onSelect: (film: PersonCredit) => void
   onQuickRate: (film: PersonCredit, reaction: Reaction | 'watched') => void
+  onToggleSelect: (tmdbId: number) => void
+  onLongPressSelect: (tmdbId: number) => void
 }) {
   const reaction =
     (film.user_reaction as Reaction | null) ||
@@ -153,29 +162,37 @@ function FilmCreditTile({
 
   const posterCard = (
     <View
-      style={
+      style={[
         isPopular
           ? compact
             ? tw`relative overflow-hidden rounded-[8.5px] bg-[#11141b]`
             : tw`relative overflow-hidden rounded-xl bg-[#11141b]`
           : compact
             ? tw`relative overflow-hidden rounded-[8.5px] border border-white/10 bg-white/3`
-            : tw`relative overflow-hidden rounded-xl border border-white/10 bg-white/3`
-      }
+            : tw`relative overflow-hidden rounded-xl border border-white/10 bg-white/3`,
+        selecting && selected && tw`border-2 border-accent`,
+      ]}
     >
       <Tap
-        onHoverIn={() => onPrefetchSchedule(film.tmdb_id)}
-        onHoverOut={onPrefetchCancel}
-        onFocus={() => onPrefetchImmediate(film.tmdb_id)}
-        onPress={() => onSelect(film)}
-        accessibilityLabel={`${film.title}${film.year ? ` (${film.year})` : ''}`}
+        onHoverIn={selecting ? undefined : () => onPrefetchSchedule(film.tmdb_id)}
+        onHoverOut={selecting ? undefined : onPrefetchCancel}
+        onFocus={selecting ? undefined : () => onPrefetchImmediate(film.tmdb_id)}
+        onPress={() => (selecting ? onToggleSelect(film.tmdb_id) : onSelect(film))}
+        onLongPress={() => onLongPressSelect(film.tmdb_id)}
+        accessibilityLabel={
+          selecting
+            ? `${selected ? 'Deselect' : 'Select'} ${film.title}`
+            : `${film.title}${film.year ? ` (${film.year})` : ''}`
+        }
         style={tw`w-full`}
         activeStyle={tw`opacity-90`}
       >
         <Poster path={film.poster_path ?? null} title={film.title} style={tw`rounded-none`} />
       </Tap>
 
-      {compact ? (
+      {selecting && <SelectionCheckboxOverlay selected={selected} />}
+
+      {!selecting && (compact ? (
         <>
           {/* Compact mobile top-left Match + top-right Rating overlays */}
           <View pointerEvents="none" style={tw`absolute top-1.5 left-1.5`}>
@@ -295,7 +312,7 @@ function FilmCreditTile({
             ))}
           </View>
         </>
-      )}
+      ))}
     </View>
   )
 
@@ -467,6 +484,13 @@ export default function PersonDialog({ personId, onClose, onSelectFilm, onBack, 
           }
           return (b.vote_average ?? -1) - (a.vote_average ?? -1) || (b.vote_count ?? 0) - (a.vote_count ?? 0)
         })
+
+  const me = queryClient.getQueryData<Me>(['me'])
+  const multi = useMultiSelect(displayedFilms.map((f) => f.tmdb_id))
+  const exitMultiSelect = multi.exitSelection
+  useEffect(() => {
+    exitMultiSelect()
+  }, [personId, exitMultiSelect])
 
   const availableDisplayedCount = displayedFilms.filter(isFilmAvailable).length
   const hasAudienceVotes = (f: PersonCredit) => (f.vote_count ?? 0) > 0 || (f.imdb_votes ?? 0) > 0
@@ -1307,8 +1331,22 @@ export default function PersonDialog({ personId, onClose, onSelectFilm, onBack, 
                   </T>
                 </View>
               )}
+              <SelectModeButton
+                selecting={multi.selecting}
+                count={multi.selectedIds.length}
+                onToggle={multi.toggleSelecting}
+              />
             </View>
           </View>
+          <MultiSelectBar
+            selecting={multi.selecting}
+            selectedIds={multi.selectedIds}
+            allVisibleSelected={multi.allVisibleSelected}
+            isChild={Boolean(me?.is_child)}
+            onToggleSelectAll={multi.toggleSelectAll}
+            onClear={multi.clearSelection}
+            onClose={multi.exitSelection}
+          />
           <Grid cols={{ base: 3, sm: 3, lg: 4 }} gap={wide ? 16 : 10} rowGap={wide ? 16 : 12}>
             {displayedFilms.map((film) => (
               <FilmCreditTile
@@ -1319,11 +1357,15 @@ export default function PersonDialog({ personId, onClose, onSelectFilm, onBack, 
                 compact={!wide}
                 scoringMatch={scoringMatchIds.has(film.tmdb_id)}
                 ratingBusy={quickRate.isPending}
+                selecting={multi.selecting}
+                selected={multi.selected.has(film.tmdb_id)}
                 onPrefetchSchedule={schedulePrefetch}
                 onPrefetchCancel={cancelPrefetch}
                 onPrefetchImmediate={prefetchFilm}
                 onSelect={handleSelectFilm}
                 onQuickRate={handleQuickRate}
+                onToggleSelect={multi.toggleItem}
+                onLongPressSelect={multi.enterAndSelect}
               />
             ))}
           </Grid>

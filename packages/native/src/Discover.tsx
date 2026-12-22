@@ -11,6 +11,7 @@ import { usePlatform } from './platform'
 import { QuickTags, ReactionIcon } from './RateDialog'
 import HeaderSearch from './Search'
 import { JellyfinLogo, PlatformFilter, WatchBadges } from './Streaming'
+import { MultiSelectBar, SelectModeButton, SelectionCheckboxOverlay, useMultiSelect } from './MultiSelect'
 import TitleDialog, { AssignToChildButton, BookmarkIcon, Chips, DownloadIcon, ImdbBadge, MatchBadge } from './TitleDialog'
 import { colors, tw } from './tw'
 import { Button, ErrorText, Grid, Icon, Poster, Select, T, Tap } from './ui'
@@ -172,6 +173,10 @@ export default function Discover({ me }: { me: Me }) {
 
   const first = feed.data?.pages[0]
   const items = feed.data?.pages.flatMap((p) => p.items) ?? []
+  const multi = useMultiSelect(items.map((item) => item.tmdb_id))
+  const allShortlisted =
+    multi.selectedIds.length > 0 &&
+    multi.selectedIds.every((id) => items.find((item) => item.tmdb_id === id)?.shortlisted)
   const tmdbMissing = settings.data && !settings.data.tmdb_configured
 
   return (
@@ -253,8 +258,28 @@ export default function Discover({ me }: { me: Me }) {
           batchSync={batchSync}
           jellyfinLinked={!!jellyfinAccount.data?.linked}
           jellyfinSync={jellyfinSync}
+          selectButton={
+            items.length > 0 ? (
+              <SelectModeButton
+                selecting={multi.selecting}
+                count={multi.selectedIds.length}
+                onToggle={multi.toggleSelecting}
+              />
+            ) : null
+          }
         />
       )}
+
+      <MultiSelectBar
+        selecting={multi.selecting}
+        selectedIds={multi.selectedIds}
+        allVisibleSelected={multi.allVisibleSelected}
+        allShortlisted={allShortlisted}
+        isChild={me.is_child}
+        onToggleSelectAll={multi.toggleSelectAll}
+        onClear={multi.clearSelection}
+        onClose={multi.exitSelection}
+      />
 
       {(feedback.error || shortlist.error || batchSync.error || jellyfinSync.error) && (
         <ErrorText style={tw`mt-6`}>
@@ -312,6 +337,10 @@ export default function Discover({ me }: { me: Me }) {
                   (undoReaction.isPending && undoReaction.variables === item.tmdb_id) ||
                   (shortlist.isPending && shortlist.variables.tmdbId === item.tmdb_id)
                 }
+                selecting={multi.selecting}
+                selected={multi.selected.has(item.tmdb_id)}
+                onToggleSelect={multi.toggleItem}
+                onLongPressSelect={multi.enterAndSelect}
               />
             ))}
           </Grid>
@@ -493,6 +522,7 @@ function Filters({
   batchSync,
   jellyfinLinked,
   jellyfinSync,
+  selectButton,
 }: {
   page: FeedPage
   maxCertificate: string | null
@@ -526,6 +556,7 @@ function Filters({
     data?: { synced_count: number; skipped_count: number; playlist_name: string }
     mutate: () => void
   }
+  selectButton?: ReactNode
 }) {
   const [expanded, setExpanded] = useState(false)
 
@@ -747,6 +778,7 @@ function Filters({
 
           {/* Refresh button next to filter dropdowns */}
           <RefreshButton page={page} language={language} genre={genre} contentType={contentType} watchOn={watchOn} />
+          {selectButton}
         </View>
 
         {/* Right side: Radarr batch sync & Jellyfin playlist sync if shortlist only is selected */}
@@ -1118,6 +1150,10 @@ function FeedCard({
   onAct,
   onShortlist,
   busy,
+  selecting = false,
+  selected = false,
+  onToggleSelect,
+  onLongPressSelect,
 }: {
   item: FeedItem
   childProfiles: ChildProfile[]
@@ -1128,66 +1164,88 @@ function FeedCard({
   onAct: (kind: 'snoozed' | 'dismissed') => void
   onShortlist: () => void
   busy: boolean
+  selecting?: boolean
+  selected?: boolean
+  onToggleSelect?: (tmdbId: number) => void
+  onLongPressSelect?: (tmdbId: number) => void
 }) {
   const capsuleColor = 'rgba(255,255,255,0.7)'
   return (
     <View style={tw`flex-col`}>
-      <View style={tw`relative rounded-lg`}>
+      <View
+        style={tw.style(
+          'relative overflow-hidden rounded-lg',
+          selecting && selected && 'border-2 border-accent',
+        )}
+      >
         <Tap
-          onPress={onOpen}
+          onPress={() => (selecting && onToggleSelect ? onToggleSelect(item.tmdb_id) : onOpen())}
+          onLongPress={() => onLongPressSelect?.(item.tmdb_id)}
           style={tw`w-full rounded-lg`}
-          accessibilityLabel={`${item.title}, ${item.match}% match${item.imdb ? `, IMDb ${item.imdb.rating.toFixed(1)}` : ''}`}
+          accessibilityLabel={
+            selecting
+              ? `${selected ? 'Deselect' : 'Select'} ${item.title}`
+              : `${item.title}, ${item.match}% match${item.imdb ? `, IMDb ${item.imdb.rating.toFixed(1)}` : ''}`
+          }
         >
           <Poster path={item.poster_path} title={item.title} size="w342" />
-          <View pointerEvents="none" style={tw`absolute top-2 left-2 flex-row items-center gap-1.5`}>
-            <MatchBadge match={item.match} style={tw`shadow-lg`} />
-            {item.imdb && <ImdbBadge imdb={item.imdb} style={tw`shadow-lg`} />}
-          </View>
+          {selecting ? (
+            <SelectionCheckboxOverlay selected={selected} />
+          ) : (
+            <View pointerEvents="none" style={tw`absolute top-2 left-2 flex-row items-center gap-1.5`}>
+              <MatchBadge match={item.match} style={tw`shadow-lg`} />
+              {item.imdb && <ImdbBadge imdb={item.imdb} style={tw`shadow-lg`} />}
+            </View>
+          )}
         </Tap>
-        <View
-          accessibilityLabel={`Rate or mark ${item.title}`}
-          style={tw`absolute bottom-2 left-2 z-10 flex-row items-center gap-0.5 rounded-full border border-white/15 bg-black/60 p-0.5 shadow-xl`}
-        >
-          <CardAction label="Watched" disabled={busy} onPress={() => onRate('watched')} color={capsuleColor} activeStyle={tw`bg-white/15`}>
-            {(color) => <ReactionIcon reaction="watched" size={16} color={color} />}
+        {!selecting && (
+          <View
+            accessibilityLabel={`Rate or mark ${item.title}`}
+            style={tw`absolute bottom-2 left-2 z-10 flex-row items-center gap-0.5 rounded-full border border-white/15 bg-black/60 p-0.5 shadow-xl`}
+          >
+            <CardAction label="Watched" disabled={busy} onPress={() => onRate('watched')} color={capsuleColor} activeStyle={tw`bg-white/15`}>
+              {(color) => <ReactionIcon reaction="watched" size={16} color={color} />}
+            </CardAction>
+            <CardAction label="Didn’t like" disabled={busy} onPress={() => onRate('disliked')} color={capsuleColor} activeStyle={tw`bg-white/15`}>
+              {(color) => <ReactionIcon reaction="disliked" size={16} color={color} />}
+            </CardAction>
+            <CardAction label="Okay — One-time watch" disabled={busy} onPress={() => onRate('okay')} color={capsuleColor} activeStyle={tw`bg-white/15`}>
+              {(color) => <ReactionIcon reaction="okay" size={16} color={color} />}
+            </CardAction>
+            <CardAction label="Liked — Watch once more" disabled={busy} onPress={() => onRate('liked')} color={capsuleColor} activeStyle={tw`bg-white/15`}>
+              {(color) => <ReactionIcon reaction="liked" size={16} color={color} />}
+            </CardAction>
+            <CardAction label="Loved — Rewatch anytime" disabled={busy} onPress={() => onRate('loved')} color={capsuleColor} activeStyle={tw`bg-white/15`}>
+              {(color) => <ReactionIcon reaction="loved" size={16} color={color} />}
+            </CardAction>
+          </View>
+        )}
+      </View>
+      {!selecting && (
+        <View style={tw`mt-1.5 flex-row items-center justify-end`} accessibilityLabel={`Actions for ${item.title}`}>
+          <CardAction
+            label={item.shortlisted ? 'Remove from shortlist' : 'Add to shortlist'}
+            pressed={item.shortlisted}
+            disabled={busy}
+            onPress={onShortlist}
+          >
+            {(color) => <BookmarkIcon filled={item.shortlisted} size={16} color={color} />}
           </CardAction>
-          <CardAction label="Didn’t like" disabled={busy} onPress={() => onRate('disliked')} color={capsuleColor} activeStyle={tw`bg-white/15`}>
-            {(color) => <ReactionIcon reaction="disliked" size={16} color={color} />}
+          <AssignToChildButton
+            compact
+            tmdbId={item.tmdb_id}
+            title={item.title}
+            assigned={item.assigned_children ?? []}
+            childProfiles={childProfiles}
+          />
+          <CardAction label="Not now (hide for 30 days)" disabled={busy} onPress={() => onAct('snoozed')}>
+            {(color) => <Icon d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 6v6l4 2" size={16} color={color} />}
           </CardAction>
-          <CardAction label="Okay — One-time watch" disabled={busy} onPress={() => onRate('okay')} color={capsuleColor} activeStyle={tw`bg-white/15`}>
-            {(color) => <ReactionIcon reaction="okay" size={16} color={color} />}
-          </CardAction>
-          <CardAction label="Liked — Watch once more" disabled={busy} onPress={() => onRate('liked')} color={capsuleColor} activeStyle={tw`bg-white/15`}>
-            {(color) => <ReactionIcon reaction="liked" size={16} color={color} />}
-          </CardAction>
-          <CardAction label="Loved — Rewatch anytime" disabled={busy} onPress={() => onRate('loved')} color={capsuleColor} activeStyle={tw`bg-white/15`}>
-            {(color) => <ReactionIcon reaction="loved" size={16} color={color} />}
+          <CardAction label="Not interested" disabled={busy} onPress={() => onAct('dismissed')}>
+            {(color) => <Icon d="M18 6 6 18M6 6l12 12" size={16} color={color} />}
           </CardAction>
         </View>
-      </View>
-      <View style={tw`mt-1.5 flex-row items-center justify-end`} accessibilityLabel={`Actions for ${item.title}`}>
-        <CardAction
-          label={item.shortlisted ? 'Remove from shortlist' : 'Add to shortlist'}
-          pressed={item.shortlisted}
-          disabled={busy}
-          onPress={onShortlist}
-        >
-          {(color) => <BookmarkIcon filled={item.shortlisted} size={16} color={color} />}
-        </CardAction>
-        <AssignToChildButton
-          compact
-          tmdbId={item.tmdb_id}
-          title={item.title}
-          assigned={item.assigned_children ?? []}
-          childProfiles={childProfiles}
-        />
-        <CardAction label="Not now (hide for 30 days)" disabled={busy} onPress={() => onAct('snoozed')}>
-          {(color) => <Icon d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 6v6l4 2" size={16} color={color} />}
-        </CardAction>
-        <CardAction label="Not interested" disabled={busy} onPress={() => onAct('dismissed')}>
-          {(color) => <Icon d="M18 6 6 18M6 6l12 12" size={16} color={color} />}
-        </CardAction>
-      </View>
+      )}
       <T accessibilityRole="header" style={tw`mt-1 text-sm leading-snug font-medium`}>
         {item.title}
       </T>

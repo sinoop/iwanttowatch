@@ -11,6 +11,7 @@ from iwanttowatch.declutter import (
     inspect_declutter_candidates,
     set_ignored_tmdb_id,
     set_marked_tmdb_id,
+    set_marked_tmdb_ids,
 )
 from iwanttowatch.radarr import RadarrError
 
@@ -157,6 +158,11 @@ def read_marked(user: AdultUser, session: DbSession) -> DeclutterMarked:
     return DeclutterMarked(tmdb_ids=sorted(get_marked_tmdb_ids(session, user.id)))
 
 
+class DeclutterBatchMarkRequest(BaseModel):
+    tmdb_ids: list[int] = Field(min_length=1, max_length=200)
+    marked: bool = True
+
+
 @router.post("/mark", response_model=DeclutterMarked)
 def mark_candidate(
     body: DeclutterMarkRequest,
@@ -172,4 +178,15 @@ def mark_candidate(
         clear_marks(session, body.tmdb_id)
     else:
         set_marked_tmdb_id(session, user.id, body.tmdb_id, marked=body.marked)
+    return DeclutterMarked(tmdb_ids=sorted(get_marked_tmdb_ids(session, user.id)))
+
+
+@router.post("/mark-batch", response_model=DeclutterMarked)
+def mark_candidates_batch(
+    body: DeclutterBatchMarkRequest,
+    user: AdultUser,
+    session: DbSession,
+) -> DeclutterMarked:
+    """Mark or unmark multiple films for deletion in one request."""
+    set_marked_tmdb_ids(session, user.id, body.tmdb_ids, marked=body.marked)
     return DeclutterMarked(tmdb_ids=sorted(get_marked_tmdb_ids(session, user.id)))

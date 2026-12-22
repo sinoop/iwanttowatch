@@ -22,6 +22,7 @@ import { ReactionBadge, ReactionIcon } from './RateDialog'
 import { FilmSearch } from './Search'
 import { TrashIcon } from './settings/SettingsLayout'
 import { WatchBadges } from './Streaming'
+import { MultiSelectBar, SelectModeButton, SelectionCheckboxOverlay, useMultiSelect } from './MultiSelect'
 import { TagIcon } from './TagIcon'
 import { TASTE_VIEWS } from './tasteViews'
 import TitleDialog, { DeclutterMarkButton, MatchBadge } from './TitleDialog'
@@ -92,7 +93,7 @@ export default function Taste({ me }: { me: Me }) {
         </View>
       )}
 
-      <Ratings onSelectFilm={setDetailId} />
+      <Ratings onSelectFilm={setDetailId} isChild={isChild} />
       <TitleDialog tmdbId={detailId} onClose={() => setDetailId(null)} />
     </View>
   )
@@ -137,7 +138,7 @@ function FilterPill({
   )
 }
 
-function Ratings({ onSelectFilm }: { onSelectFilm: (tmdbId: number) => void }) {
+function Ratings({ onSelectFilm, isChild }: { onSelectFilm: (tmdbId: number) => void; isChild: boolean }) {
   const { path } = useNav()
   const view = TASTE_VIEWS.find((v) => v.to === path) ?? TASTE_VIEWS[0]
   const tab = view.id
@@ -280,7 +281,9 @@ function Ratings({ onSelectFilm }: { onSelectFilm: (tmdbId: number) => void }) {
   })
   const pages = ratings.data?.pages ?? []
   const items = pages.flatMap((page) => page.items)
-  const where = useAvailability(items.map((item) => item.tmdb_id))
+  const visibleIds = items.map((item) => item.tmdb_id)
+  const multi = useMultiSelect(visibleIds)
+  const where = useAvailability(visibleIds)
   const first = pages[0]
   if (!first) return null
 
@@ -365,7 +368,7 @@ function Ratings({ onSelectFilm }: { onSelectFilm: (tmdbId: number) => void }) {
       </View>
 
       {tab === 'divergent' ? (
-        <DivergentSection onSelectFilm={onSelectFilm} />
+        <DivergentSection onSelectFilm={onSelectFilm} isChild={isChild} />
       ) : tab === 'people' ? (
         <PeopleSection onSelectPerson={(id) => setPersonDetailId(id)} />
       ) : (
@@ -627,9 +630,27 @@ function Ratings({ onSelectFilm }: { onSelectFilm: (tmdbId: number) => void }) {
                   style={selectStyle(sortOrder !== 'newest')}
                   textStyle={selectText(sortOrder !== 'newest')}
                 />
+
+                {items.length > 0 && (
+                  <SelectModeButton
+                    selecting={multi.selecting}
+                    count={multi.selectedIds.length}
+                    onToggle={multi.toggleSelecting}
+                  />
+                )}
               </View>
             </View>
           )}
+
+          <MultiSelectBar
+            selecting={multi.selecting}
+            selectedIds={multi.selectedIds}
+            allVisibleSelected={multi.allVisibleSelected}
+            isChild={isChild}
+            onToggleSelectAll={multi.toggleSelectAll}
+            onClear={multi.clearSelection}
+            onClose={multi.exitSelection}
+          />
 
           {items.length === 0 ? (
             isFiltered ? (
@@ -655,7 +676,16 @@ function Ratings({ onSelectFilm }: { onSelectFilm: (tmdbId: number) => void }) {
           ) : (
             <Grid cols={{ base: 3, sm: 4, md: 6 }} gap={16} style={tw`mt-5`}>
               {items.map((item) => (
-                <RatingCard key={item.tmdb_id} item={item} where={where.get(item.tmdb_id)} onSelectFilm={onSelectFilm} />
+                <RatingCard
+                  key={item.tmdb_id}
+                  item={item}
+                  where={where.get(item.tmdb_id)}
+                  onSelectFilm={onSelectFilm}
+                  selecting={multi.selecting}
+                  selected={multi.selected.has(item.tmdb_id)}
+                  onToggleSelect={multi.toggleItem}
+                  onLongPressSelect={multi.enterAndSelect}
+                />
               ))}
             </Grid>
           )}
@@ -856,7 +886,7 @@ function PeopleSection({ onSelectPerson }: { onSelectPerson: (id: number) => voi
   )
 }
 
-function DivergentSection({ onSelectFilm }: { onSelectFilm: (tmdbId: number) => void }) {
+function DivergentSection({ onSelectFilm, isChild }: { onSelectFilm: (tmdbId: number) => void; isChild: boolean }) {
   const settings = useServerSettings()
   const llmConfigured =
     Boolean(settings.data?.llm.order.length) &&
@@ -869,7 +899,9 @@ function DivergentSection({ onSelectFilm }: { onSelectFilm: (tmdbId: number) => 
 
   const profile = divergent.data
   const items = profile?.items ?? []
-  const where = useAvailability(items.map((item) => item.tmdb_id))
+  const visibleIds = items.map((item) => item.tmdb_id)
+  const multi = useMultiSelect(visibleIds)
+  const where = useAvailability(visibleIds)
 
   if (divergent.isLoading) {
     return <T style={tw`mt-6 text-sm text-white/50`}>Analyzing where your taste diverges from the crowd…</T>
@@ -910,9 +942,25 @@ function DivergentSection({ onSelectFilm }: { onSelectFilm: (tmdbId: number) => 
           </View>
         </View>
       )}
-      <T style={tw`text-sm text-white/60`}>
-        Films where your ratings strongly conflicted with general audience ratings on IMDb and TMDb.
-      </T>
+      <View style={tw`flex-row flex-wrap items-center justify-between gap-2`}>
+        <T style={tw`flex-1 text-sm text-white/60`}>
+          Films where your ratings strongly conflicted with general audience ratings on IMDb and TMDb.
+        </T>
+        <SelectModeButton
+          selecting={multi.selecting}
+          count={multi.selectedIds.length}
+          onToggle={multi.toggleSelecting}
+        />
+      </View>
+      <MultiSelectBar
+        selecting={multi.selecting}
+        selectedIds={multi.selectedIds}
+        allVisibleSelected={multi.allVisibleSelected}
+        isChild={isChild}
+        onToggleSelectAll={multi.toggleSelectAll}
+        onClear={multi.clearSelection}
+        onClose={multi.exitSelection}
+      />
       <Grid cols={{ base: 1, sm: 2, lg: 3 }} gap={16} style={tw`mt-4`}>
         {items.map((item) => (
           <DivergentCard
@@ -921,6 +969,10 @@ function DivergentSection({ onSelectFilm }: { onSelectFilm: (tmdbId: number) => 
             where={where.get(item.tmdb_id)}
             onSelectFilm={onSelectFilm}
             llmConfigured={llmConfigured}
+            selecting={multi.selecting}
+            selected={multi.selected.has(item.tmdb_id)}
+            onToggleSelect={multi.toggleItem}
+            onLongPressSelect={multi.enterAndSelect}
           />
         ))}
       </Grid>
@@ -970,11 +1022,19 @@ function DivergentCard({
   where,
   onSelectFilm,
   llmConfigured,
+  selecting,
+  selected,
+  onToggleSelect,
+  onLongPressSelect,
 }: {
   item: DivergentTitle
   where: TitleAvailability | undefined
   onSelectFilm: (tmdbId: number) => void
   llmConfigured: boolean
+  selecting: boolean
+  selected: boolean
+  onToggleSelect: (tmdbId: number) => void
+  onLongPressSelect: (tmdbId: number) => void
 }) {
   const showOriginal = item.original_title && item.original_title !== item.title
   const reactionValue =
@@ -983,16 +1043,31 @@ function DivergentCard({
   const lovedMore = item.divergence > 0
 
   return (
-    <View style={tw`flex-1 rounded-xl border border-white/10 bg-white/2 p-3.5`}>
+    <View
+      style={tw.style(
+        'flex-1 rounded-xl border bg-white/2 p-3.5',
+        selecting && selected ? 'border-accent' : 'border-white/10',
+      )}
+    >
       <View style={tw`flex-row gap-3`}>
-        <View style={tw`w-16 shrink-0 sm:w-20`}>
-          <Tap onPress={() => onSelectFilm(item.tmdb_id)} accessibilityLabel={item.title} style={tw`w-full rounded-lg`}>
+        <View style={tw`relative w-16 shrink-0 sm:w-20`}>
+          {selecting && <SelectionCheckboxOverlay selected={selected} />}
+          <Tap
+            onPress={() => (selecting ? onToggleSelect(item.tmdb_id) : onSelectFilm(item.tmdb_id))}
+            onLongPress={() => onLongPressSelect(item.tmdb_id)}
+            accessibilityLabel={selecting ? `${selected ? 'Deselect' : 'Select'} ${item.title}` : item.title}
+            style={tw`w-full rounded-lg`}
+          >
             <Poster path={item.poster_path} title={item.title} />
           </Tap>
         </View>
         <View style={tw`min-w-0 flex-1`}>
           <View style={tw`flex-row items-start justify-between gap-1`}>
-            <Tap onPress={() => onSelectFilm(item.tmdb_id)} style={tw`min-w-0 shrink rounded`}>
+            <Tap
+              onPress={() => (selecting ? onToggleSelect(item.tmdb_id) : onSelectFilm(item.tmdb_id))}
+              onLongPress={() => onLongPressSelect(item.tmdb_id)}
+              style={tw`min-w-0 shrink rounded`}
+            >
               {({ focused, pressed }) => (
                 <T numberOfLines={1} style={[tw`text-sm font-semibold`, (focused || pressed) && tw`text-accent`]}>
                   {item.title}
@@ -1074,10 +1149,18 @@ function RatingCard({
   item,
   where,
   onSelectFilm,
+  selecting,
+  selected,
+  onToggleSelect,
+  onLongPressSelect,
 }: {
   item: RatedTitle
   where: TitleAvailability | undefined
   onSelectFilm: (tmdbId: number) => void
+  selecting: boolean
+  selected: boolean
+  onToggleSelect: (tmdbId: number) => void
+  onLongPressSelect: (tmdbId: number) => void
 }) {
   const showOriginal = item.original_title && item.original_title !== item.title
   const reactionVal =
@@ -1094,19 +1177,34 @@ function RatingCard({
   return (
     <View style={tw`relative min-w-0`}>
       <Tap
-        onPress={() => onSelectFilm(item.tmdb_id)}
-        accessibilityLabel={`${item.title}${item.year ? `, ${item.year}` : ''}${item.match != null ? `, ${item.match}% match` : ''}${item.favorite ? ', Liked on Letterboxd' : ''}${reaction ? `, ${reaction.ratedLabel}` : ''}`}
+        onPress={() => (selecting ? onToggleSelect(item.tmdb_id) : onSelectFilm(item.tmdb_id))}
+        onLongPress={() => onLongPressSelect(item.tmdb_id)}
+        accessibilityLabel={
+          selecting
+            ? `${selected ? 'Deselect' : 'Select'} ${item.title}`
+            : `${item.title}${item.year ? `, ${item.year}` : ''}${item.match != null ? `, ${item.match}% match` : ''}${item.favorite ? ', Liked on Letterboxd' : ''}${reaction ? `, ${reaction.ratedLabel}` : ''}`
+        }
         style={tw`w-full rounded-lg`}
       >
-        <View style={tw`relative`}>
+        <View
+          style={tw.style(
+            'relative overflow-hidden rounded-lg',
+            selecting && selected && 'border-2 border-accent',
+          )}
+        >
           <Poster path={item.poster_path} title={item.title} />
-          {item.match !== null && item.match !== undefined && (
-            <View style={[tw`absolute top-1.5 left-1.5 z-10`, { transform: [{ scale: 0.75 }], transformOrigin: 'top left' }]}>
-              <MatchBadge
-                match={item.match}
-                style={{ shadowColor: '#000', shadowOpacity: 0.6, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 6 }}
-              />
-            </View>
+          {selecting ? (
+            <SelectionCheckboxOverlay selected={selected} />
+          ) : (
+            item.match !== null &&
+            item.match !== undefined && (
+              <View style={[tw`absolute top-1.5 left-1.5 z-10`, { transform: [{ scale: 0.75 }], transformOrigin: 'top left' }]}>
+                <MatchBadge
+                  match={item.match}
+                  style={{ shadowColor: '#000', shadowOpacity: 0.6, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 6 }}
+                />
+              </View>
+            )
           )}
           {(item.favorite || reaction) && (
             <View
@@ -1145,11 +1243,13 @@ function RatingCard({
           </T>
         ) : null}
       </Tap>
-      <View pointerEvents="box-none" style={[tw`absolute inset-x-0 top-0`, { aspectRatio: 2 / 3 }]}>
-        <View style={tw`absolute right-1.5 bottom-1.5`}>
-          <DeclutterMarkButton tmdbId={item.tmdb_id} title={item.title} onServer={where?.on_jellyfin ?? false} compact />
+      {!selecting && (
+        <View pointerEvents="box-none" style={[tw`absolute inset-x-0 top-0`, { aspectRatio: 2 / 3 }]}>
+          <View style={tw`absolute right-1.5 bottom-1.5`}>
+            <DeclutterMarkButton tmdbId={item.tmdb_id} title={item.title} onServer={where?.on_jellyfin ?? false} compact />
+          </View>
         </View>
-      </View>
+      )}
       <WatchBadges availability={where} />
     </View>
   )

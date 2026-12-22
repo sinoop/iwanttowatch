@@ -833,6 +833,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/titles/batch/reaction": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set Reactions Batch
+         * @description Apply a reaction or watched state to multiple films at once.
+         */
+        post: operations["set_reactions_batch_api_v1_titles_batch_reaction_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/titles/{tmdb_id}/reaction": {
         parameters: {
             query?: never;
@@ -1437,6 +1457,46 @@ export interface paths {
          * @description Record a Yes/No answer on a clash hypothesis and update the user's taste signals.
          */
         post: operations["answer_title_clash_hypothesis_api_v1_titles__tmdb_id__clash__hypothesis_id__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/titles/batch/shortlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Batch Shortlist
+         * @description Add or remove multiple films on the user's or household group's shortlist.
+         */
+        post: operations["batch_shortlist_api_v1_titles_batch_shortlist_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/titles/batch/radarr": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Batch Download Via Radarr
+         * @description Queue multiple movies for download via Radarr and start automatic searches.
+         */
+        post: operations["batch_download_via_radarr_api_v1_titles_batch_radarr_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2110,6 +2170,26 @@ export interface paths {
          * @description Mark or unmark a film for deletion; an admin reviews marked films in Declutter.
          */
         post: operations["mark_candidate_api_v1_library_declutter_mark_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/declutter/mark-batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark Candidates Batch
+         * @description Mark or unmark multiple films for deletion in one request.
+         */
+        post: operations["mark_candidates_batch_api_v1_library_declutter_mark_batch_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2810,6 +2890,66 @@ export interface components {
             poster_path: string | null;
             availability: components["schemas"]["TitleAvailability"];
         };
+        /** BatchActionResponse */
+        BatchActionResponse: {
+            /** Updated Count */
+            updated_count: number;
+            /** Failed Count */
+            failed_count: number;
+            /** Errors */
+            errors?: string[];
+        };
+        /** BatchRadarrRequest */
+        BatchRadarrRequest: {
+            /** Tmdb Ids */
+            tmdb_ids: number[];
+        };
+        /** BatchRadarrResponse */
+        BatchRadarrResponse: {
+            /** Queued Count */
+            queued_count: number;
+            /** Failed Count */
+            failed_count: number;
+            /** Errors */
+            errors?: string[];
+        };
+        /** BatchReactionRequest */
+        BatchReactionRequest: {
+            /** Tmdb Ids */
+            tmdb_ids: number[];
+            /** Reaction */
+            reaction?: ("disliked" | "okay" | "liked" | "loved") | null;
+            /**
+             * Watched
+             * @default true
+             */
+            watched: boolean;
+        };
+        /** BatchReactionResponse */
+        BatchReactionResponse: {
+            /** Updated Count */
+            updated_count: number;
+            /** Failed Count */
+            failed_count: number;
+            /** Errors */
+            errors?: string[];
+        };
+        /** BatchShortlistRequest */
+        BatchShortlistRequest: {
+            /** Tmdb Ids */
+            tmdb_ids: number[];
+            /**
+             * Save
+             * @default true
+             */
+            save: boolean;
+            /**
+             * Scope
+             * @default user
+             * @enum {string}
+             */
+            scope: "user" | "group";
+        };
         /** Body_add_guest_from_card_api_v1_guests_card_post */
         Body_add_guest_from_card_api_v1_guests_card_post: {
             /** Name */
@@ -2976,6 +3116,16 @@ export interface components {
              * @default []
              */
             favorite_people: components["schemas"]["ExportedFavoritePerson"][];
+        };
+        /** DeclutterBatchMarkRequest */
+        DeclutterBatchMarkRequest: {
+            /** Tmdb Ids */
+            tmdb_ids: number[];
+            /**
+             * Marked
+             * @default true
+             */
+            marked: boolean;
         };
         /** DeclutterCandidateItem */
         DeclutterCandidateItem: {
@@ -6804,6 +6954,39 @@ export interface operations {
             };
         };
     };
+    set_reactions_batch_api_v1_titles_batch_reaction_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BatchReactionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchReactionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     read_reaction_api_v1_titles__tmdb_id__reaction_get: {
         parameters: {
             query?: never;
@@ -7959,6 +8142,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClashHypothesisAnswerResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    batch_shortlist_api_v1_titles_batch_shortlist_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BatchShortlistRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchActionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    batch_download_via_radarr_api_v1_titles_batch_radarr_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BatchRadarrRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchRadarrResponse"];
                 };
             };
             /** @description Validation Error */
@@ -9143,6 +9392,39 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["DeclutterMarkRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeclutterMarked"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mark_candidates_batch_api_v1_library_declutter_mark_batch_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeclutterBatchMarkRequest"];
             };
         };
         responses: {

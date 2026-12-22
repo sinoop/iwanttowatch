@@ -6,7 +6,7 @@ from typing import Annotated, Any, Literal, cast
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from iwanttowatch import radarr
 from iwanttowatch.api.deps import AdultUser, CurrentUser, DbSession, Tmdb
@@ -71,6 +71,7 @@ from iwanttowatch.models import (
     Explanation,
     Feedback,
     FeedBuild,
+    GroupShortlistItem,
     LibraryItem,
     OpinionClash,
     Recommendation,
@@ -1198,6 +1199,155 @@ def answer_title_clash_hypothesis(
         clash_hypotheses=clash_hypotheses_out(updated),
         effect=effect,
         tags=tags,
+    )
+
+
+class BatchShortlistRequest(BaseModel):
+    tmdb_ids: list[int] = Field(min_length=1, max_length=200)
+    save: bool = True
+    scope: Literal["user", "group"] = "user"
+
+
+class BatchActionResponse(BaseModel):
+    updated_count: int
+    failed_count: int
+    errors: list[str] = Field(default_factory=list)
+
+
+class BatchRadarrRequest(BaseModel):
+    tmdb_ids: list[int] = Field(min_length=1, max_length=200)
+
+
+class BatchRadarrResponse(BaseModel):
+    queued_count: int
+    failed_count: int
+    errors: list[str] = Field(default_factory=list)
+
+
+@router.post("/titles/batch/shortlist", response_model=BatchActionResponse)
+def batch_shortlist(
+    body: BatchShortlistRequest,
+    user: CurrentUser,
+    session: DbSession,
+    request: Request,
+    tmdb: Tmdb,
+) -> BatchActionResponse:
+    """Add or remove multiple films on the user's or household group's shortlist."""
+    unique_ids = list(dict.fromkeys(body.tmdb_ids))
+    if not body.save:
+        if body.scope == "group":
+            result = session.execute(
+                delete(GroupShortlistItem).where(GroupShortlistItem.tmdb_id.in_(unique_ids))
+            )
+        else:
+            result = session.execute(
+                delete(ShortlistItem).where(
+                    ShortlistItem.user_id == user.id, ShortlistItem.tmdb_id.in_(unique_ids)
+                )
+            )
+        session.commit()
+        removed = int(getattr(result, "rowcount", 0) or 0)
+        return BatchActionResponse(updated_count=removed, failed_count=0, errors=[])
+
+    updated_count = 0
+    errors: list[str] = []
+    needs_rescore = False
+
+    for tmdb_id in unique_ids:
+        try:
+            title = load_title_and_availability(session, request, tmdb, tmdb_id, user.region)
+        except HTTPException as err:
+            errors.append(f"TMDb {tmdb_id}: {err.detail}")
+            continue
+
+        if body.scope == "group":
+            if session.get(GroupShortlistItem, tmdb_id) is None:
+                session.add(GroupShortlistItem(tmdb_id=tmdb_id, added_by=user.id))
+                session.commit()
+                radarr.auto_sync_if_unstreamable(session, tmdb, user, tmdb_id, title)
+            updated_count += 1
+        else:
+            if session.get(ShortlistItem, (user.id, tmdb_id)) is None:
+                session.add(ShortlistItem(user_id=user.id, tmdb_id=tmdb_id))
+                session.commit()
+                if (
+                    not ensure_shortlist_recommendation(session, user, tmdb_id)
+                    and session.get(Recommendation, (user.id, tmdb_id)) is None
+                ):
+                    needs_rescore = True
+                radarr.auto_sync_if_unstreamable(session, tmdb, user, tmdb_id, title)
+            updated_count += 1
+
+    if needs_rescore:
+        request.app.state.feed_worker.rescore_soon(user.id)
+
+    return BatchActionResponse(
+        updated_count=updated_count,
+        failed_count=len(errors),
+        errors=errors,
+    )
+
+
+@router.post("/titles/batch/radarr", response_model=BatchRadarrResponse)
+def batch_download_via_radarr(
+    body: BatchRadarrRequest,
+    user: AdultUser,
+    session: DbSession,
+    request: Request,
+) -> BatchRadarrResponse:
+    """Queue multiple movies for download via Radarr and start automatic searches."""
+    client = radarr.client_from_settings(session)
+    if client is None:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Radarr is not configured in Settings")
+
+    profile_id_str = get_setting(session, radarr.QUALITY_PROFILE_SETTING)
+    profile_id = int(profile_id_str) if profile_id_str and profile_id_str.isdigit() else None
+    try:
+        if profile_id is None:
+            profiles = client.quality_profiles()
+            if not profiles:
+                raise radarr.RadarrError("No quality profiles found in Radarr")
+            profile_id = profiles[0]["id"]
+        default_root_folder = get_setting(session, radarr.ROOT_FOLDER_SETTING)
+        if not default_root_folder:
+            root_folders = client.root_folders()
+            if not root_folders:
+                raise radarr.RadarrError("No root folders found in Radarr")
+            default_root_folder = root_folders[0]["path"]
+    except radarr.RadarrError as error:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"Radarr error: {error}") from error
+
+    min_avail = (
+        get_setting(session, radarr.MIN_AVAILABILITY_SETTING) or radarr.DEFAULT_MIN_AVAILABILITY
+    )
+
+    queued_count = 0
+    errors: list[str] = []
+    for tmdb_id in dict.fromkeys(body.tmdb_ids):
+        try:
+            title = load_title(session, request, tmdb_id)
+            radarr.queue_movie(
+                session=session,
+                tmdb_id=tmdb_id,
+                title=title.title,
+                year=title.year,
+                language=title.original_language,
+                client=client,
+                profile_id=profile_id,
+                default_root_folder=default_root_folder,
+                min_avail=min_avail,
+                search=True,
+            )
+            queued_count += 1
+        except HTTPException as err:
+            errors.append(f"TMDb {tmdb_id}: {err.detail}")
+        except radarr.RadarrError as err:
+            errors.append(f"TMDb {tmdb_id}: {err}")
+
+    return BatchRadarrResponse(
+        queued_count=queued_count,
+        failed_count=len(errors),
+        errors=errors,
     )
 
 

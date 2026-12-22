@@ -61,6 +61,18 @@ class ReactionUpdate(BaseModel):
     note: str = Field("", max_length=MAX_NOTE)
 
 
+class BatchReactionRequest(BaseModel):
+    tmdb_ids: list[int] = Field(min_length=1, max_length=200)
+    reaction: Reaction | None = None
+    watched: bool = True
+
+
+class BatchReactionResponse(BaseModel):
+    updated_count: int
+    failed_count: int
+    errors: list[str] = Field(default_factory=list)
+
+
 _TITLE_FETCH_LOCKS_GUARD = threading.Lock()
 _TITLE_FETCH_LOCKS: dict[int, threading.Lock] = {}
 
@@ -207,6 +219,72 @@ def _out(title: Title, entry: UserTitle | None) -> TitleReaction:
         note=entry.note if entry and entry.reaction else None,
         liked_tags=options(True),
         disliked_tags=options(False),
+    )
+
+
+@router.post("/batch/reaction", response_model=BatchReactionResponse)
+def set_reactions_batch(
+    body: BatchReactionRequest, user: CurrentUser, session: DbSession, request: Request
+) -> BatchReactionResponse:
+    """Apply a reaction or watched state to multiple films at once."""
+    unique_ids = list(dict.fromkeys(body.tmdb_ids))
+    today = date.today()
+    updated_count = 0
+    errors: list[str] = []
+    new_positive = body.reaction is not None and body.reaction != "disliked"
+
+    for tmdb_id in unique_ids:
+        try:
+            load_title(session, request, tmdb_id)
+        except HTTPException as err:
+            errors.append(f"TMDb {tmdb_id}: {err.detail}")
+            continue
+
+        entry = _entry(session, user.id, tmdb_id)
+        if entry is None:
+            entry = UserTitle(user_id=user.id, tmdb_id=tmdb_id, source=SOURCE)
+            session.add(entry)
+            old_positive: bool | None = None
+        else:
+            old_reaction = entry.reaction or (
+                rating_to_reaction(entry.rating) if entry.rating is not None else None
+            )
+            old_positive = old_reaction != "disliked" if old_reaction is not None else None
+
+        entry.reaction = body.reaction
+        if body.reaction is None:
+            entry.tags = []
+            entry.note = None
+        elif old_positive is not None and old_positive != new_positive:
+            entry.tags = []
+        entry.rated_at = today if body.reaction else None
+        entry.watched = body.watched
+        entry.watched_at = entry.watched_at or today
+        entry.rating = REACTION_FALLBACK[body.reaction] if body.reaction else None
+
+        prompt = session.scalar(
+            select(RatingPrompt).where(
+                RatingPrompt.user_id == user.id, RatingPrompt.tmdb_id == tmdb_id
+            )
+        )
+        if prompt is not None:
+            prompt.dismissed = True
+        updated_count += 1
+
+    if updated_count > 0:
+        refresh_reaction_ratings(session, user.id)
+        clear_user_rated_matches_cache(user.id)
+        session.commit()
+        worker = request.app.state.feed_worker
+        worker.rescore_soon(user.id)
+        if not user.is_child:
+            for child_id in session.scalars(select(User.id).where(User.is_child.is_(True))):
+                worker.rescore_soon(child_id)
+
+    return BatchReactionResponse(
+        updated_count=updated_count,
+        failed_count=len(errors),
+        errors=errors,
     )
 
 
