@@ -164,7 +164,7 @@ class UserTitle(Base):
     watched: Mapped[bool] = mapped_column(default=False)
     watched_at: Mapped[date | None]
     favorite: Mapped[bool] = mapped_column(default=False)
-    # In-app ratings only: "disliked", "liked", or "loved", and up to three tag IDs
+    # In-app ratings: "disliked", "okay", "liked", or "loved", plus tag IDs
     # from iwanttowatch.tags saying what the user liked most or what didn't work, and
     # an optional note in their own words.
     reaction: Mapped[str | None] = mapped_column(String(16))

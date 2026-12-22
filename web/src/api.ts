@@ -219,16 +219,43 @@ export function useServerSettings() {
   })
 }
 
-export const REACTIONS: { value: Reaction; label: string }[] = [
-  { value: 'disliked', label: 'Didn’t like' },
-  { value: 'liked', label: 'Liked' },
-  { value: 'loved', label: 'Loved' },
+export const REACTIONS: {
+  value: Reaction
+  label: string
+  ratedLabel: string
+  hint: string
+}[] = [
+  {
+    value: 'disliked',
+    label: 'Didn’t like',
+    ratedLabel: 'Didn’t like',
+    hint: 'Not for me — wouldn’t watch again',
+  },
+  {
+    value: 'okay',
+    label: 'Okay',
+    ratedLabel: 'One-time watch',
+    hint: 'Fine once — wouldn’t watch again',
+  },
+  {
+    value: 'liked',
+    label: 'Liked',
+    ratedLabel: 'Watch once more',
+    hint: 'Good — could watch once more',
+  },
+  {
+    value: 'loved',
+    label: 'Loved',
+    ratedLabel: 'Rewatch anytime',
+    hint: 'Could rewatch again and never get bored',
+  },
 ]
 
-/** Converts a numeric 0–10 rating to the 3-point reaction scale. */
+/** Converts a numeric 0–10 rating to the 4-point reaction scale. */
 export function ratingToReaction(rating: number): Reaction {
   if (rating >= 9.0) return 'loved'
-  if (rating >= 6.0) return 'liked'
+  if (rating >= 7.0) return 'liked'
+  if (rating >= 5.5) return 'okay'
   return 'disliked'
 }
 

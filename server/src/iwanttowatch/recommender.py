@@ -30,7 +30,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from iwanttowatch.models import Title
-from iwanttowatch.tags import BY_ID
+from iwanttowatch.tags import BY_ID, CATEGORY, Tag
 
 Floats = NDArray[np.float64]
 
@@ -538,13 +538,74 @@ def _feature_adjustment_bonus(
     return out
 
 
+def _tag_routed_vector(vectors: Vectors, film_vec: Floats, tag: Tag) -> Floats:
+    """Extract the slice of a film's TF-IDF vector that a rating tag describes.
+
+    Performance tags route to cast features, story tags to writers (falling back to
+    directors) plus matching story genres/keywords, craft tags to directors plus matching
+    genres/keywords, and feel tags to matching genres/keywords. Falls back to the full
+    film vector only when none of the targeted features exist in the vocabulary.
+    """
+    active_cols = np.flatnonzero(film_vec > 0)
+    if len(active_cols) == 0:
+        return np.zeros_like(film_vec)
+
+    cat = CATEGORY.get(tag.id)
+    tag_genres = {f"genre:{g}" for g in tag.genres}
+    tag_keywords = tag.keywords
+
+    def matches_meta(key: str) -> bool:
+        if key in tag_genres:
+            return True
+        return key.startswith("keyword:") and key[8:].lower() in tag_keywords
+
+    routed: list[int] = []
+    if cat == "performances":
+        routed = [
+            int(c)
+            for c in active_cols
+            if vectors.vocab[c].startswith("cast:") or matches_meta(vectors.vocab[c])
+        ]
+    elif cat == "story":
+        writers = [int(c) for c in active_cols if vectors.vocab[c].startswith("writer:")]
+        people = writers or [
+            int(c) for c in active_cols if vectors.vocab[c].startswith("director:")
+        ]
+        meta = [int(c) for c in active_cols if matches_meta(vectors.vocab[c])]
+        routed = people + meta
+    elif cat == "craft":
+        routed = [
+            int(c)
+            for c in active_cols
+            if vectors.vocab[c].startswith("director:") or matches_meta(vectors.vocab[c])
+        ]
+    elif cat == "feel":
+        routed = [int(c) for c in active_cols if matches_meta(vectors.vocab[c])]
+        if not routed:
+            routed = [
+                int(c) for c in active_cols if vectors.vocab[c].startswith(("genre:", "keyword:"))
+            ]
+
+    if routed:
+        out = np.zeros_like(film_vec)
+        out[routed] = film_vec[routed]
+        return out
+    return film_vec.copy()
+
+
 def _tag_feature_bonus(
     vectors: Vectors,
     labels: Sequence[Label],
     candidates: Sequence[int],
     rated_tags: Mapping[int, Collection[str]],
 ) -> Floats:
-    """Nudge candidates whose features align with positive vs. negative RatingTags."""
+    """Nudge candidates whose features align with positive vs. negative RatingTags.
+
+    Each tag routes its +1 / -1 signal to the slice of the rated film's feature vector
+    it actually describes (cast for performances, writers for story, directors for craft,
+    matching genres/keywords for feel), so mixed positive and negative tags on the same
+    film reinforce their respective features instead of canceling each other out.
+    """
     if not rated_tags or not vectors.vocab:
         return np.zeros(len(candidates))
     profile = np.zeros(len(vectors.vocab), dtype=np.float64)
@@ -553,14 +614,16 @@ def _tag_feature_bonus(
         tags = rated_tags.get(label.tmdb_id)
         if not tags or label.tmdb_id not in vectors.rows:
             continue
-        sign = 0.0
+        film_vec = vectors.matrix[vectors.rows[label.tmdb_id]].astype(np.float64)
         for tag_id in tags:
-            if (tag := BY_ID.get(tag_id)) is not None:
-                sign += 1.0 if tag.positive else -1.0
-        if sign != 0.0:
-            profile += np.sign(sign) * vectors.matrix[vectors.rows[label.tmdb_id]].astype(
-                np.float64
-            )
+            if (tag := BY_ID.get(tag_id)) is None:
+                continue
+            routed = _tag_routed_vector(vectors, film_vec, tag)
+            routed_norm = float(np.linalg.norm(routed))
+            if routed_norm == 0.0:
+                continue
+            sign = 1.0 if tag.positive else -1.0
+            profile += sign * (routed / routed_norm)
             used += 1
     norm = float(np.linalg.norm(profile))
     if used < 2 or norm == 0.0:

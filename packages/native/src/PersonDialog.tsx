@@ -272,8 +272,9 @@ function FilmCreditTile({
               [
                 { id: 'watched', label: 'Watched', active: Boolean(film.watched && !reaction), activeColor: '#ffffff', activeBg: tw`bg-white/20` },
                 { id: 'disliked', label: 'Didn’t like', active: reaction === 'disliked', activeColor: '#fda4af', activeBg: tw`bg-rose-500/30` },
-                { id: 'liked', label: 'Liked', active: reaction === 'liked', activeColor: '#6ee7b7', activeBg: tw`bg-emerald-500/30` },
-                { id: 'loved', label: 'Loved', active: reaction === 'loved', activeColor: '#fda4af', activeBg: tw`bg-rose-500/30` },
+                { id: 'okay', label: 'Okay — One-time watch', active: reaction === 'okay', activeColor: '#e2e8f0', activeBg: tw`bg-slate-400/30` },
+                { id: 'liked', label: 'Liked — Watch once more', active: reaction === 'liked', activeColor: '#fcd34d', activeBg: tw`bg-amber-500/30` },
+                { id: 'loved', label: 'Loved — Rewatch anytime', active: reaction === 'loved', activeColor: '#6ee7b7', activeBg: tw`bg-emerald-500/30` },
               ] as const
             ).map((btn) => (
               <Tap
@@ -641,7 +642,10 @@ export default function PersonDialog({ personId, onClose, onSelectFilm, onBack, 
   }
 
   const reactionTotal = person
-    ? person.affinity.loved_count + person.affinity.liked_count + person.affinity.disliked_count
+    ? person.affinity.loved_count +
+      person.affinity.liked_count +
+      (person.affinity.okay_count ?? 0) +
+      person.affinity.disliked_count
     : 0
   const affinityScore = person
     ? person.affinity.average_rating !== null && person.affinity.average_rating !== undefined
@@ -650,6 +654,7 @@ export default function PersonDialog({ personId, onClose, onSelectFilm, onBack, 
         ? Math.round(
             (person.affinity.loved_count * 100 +
               person.affinity.liked_count * 75 +
+              (person.affinity.okay_count ?? 0) * 50 +
               person.affinity.disliked_count * 20) /
               reactionTotal,
           )
@@ -785,13 +790,16 @@ export default function PersonDialog({ personId, onClose, onSelectFilm, onBack, 
                 </T>
                 <View style={tw`mt-2 flex-row flex-wrap items-center gap-1.5`}>
                   {person.affinity.loved_count > 0 && (
-                    <ReactionBadge reaction="loved" label={`${person.affinity.loved_count} Loved`} />
+                    <ReactionBadge reaction="loved" label={`${person.affinity.loved_count} Rewatch anytime`} />
                   )}
                   {person.affinity.liked_count > 0 && (
-                    <ReactionBadge reaction="liked" label={`${person.affinity.liked_count} Liked`} />
+                    <ReactionBadge reaction="liked" label={`${person.affinity.liked_count} Watch once more`} />
+                  )}
+                  {(person.affinity.okay_count ?? 0) > 0 && (
+                    <ReactionBadge reaction="okay" label={`${person.affinity.okay_count} One-time watch`} />
                   )}
                   {person.affinity.disliked_count > 0 && (
-                    <ReactionBadge reaction="disliked" label={`${person.affinity.disliked_count} Disliked`} />
+                    <ReactionBadge reaction="disliked" label={`${person.affinity.disliked_count} Didn’t like`} />
                   )}
                 </View>
               </>
@@ -1047,13 +1055,16 @@ export default function PersonDialog({ personId, onClose, onSelectFilm, onBack, 
                   {person.affinity.rated_count > 0 && (
                     <View style={tw`flex-row flex-wrap items-center gap-1.5`}>
                       {person.affinity.loved_count > 0 && (
-                        <ReactionBadge reaction="loved" label={`${person.affinity.loved_count} Loved`} />
+                        <ReactionBadge reaction="loved" label={`${person.affinity.loved_count} Rewatch anytime`} />
                       )}
                       {person.affinity.liked_count > 0 && (
-                        <ReactionBadge reaction="liked" label={`${person.affinity.liked_count} Liked`} />
+                        <ReactionBadge reaction="liked" label={`${person.affinity.liked_count} Watch once more`} />
+                      )}
+                      {(person.affinity.okay_count ?? 0) > 0 && (
+                        <ReactionBadge reaction="okay" label={`${person.affinity.okay_count} One-time watch`} />
                       )}
                       {person.affinity.disliked_count > 0 && (
-                        <ReactionBadge reaction="disliked" label={`${person.affinity.disliked_count} Disliked`} />
+                        <ReactionBadge reaction="disliked" label={`${person.affinity.disliked_count} Didn’t like`} />
                       )}
                     </View>
                   )}

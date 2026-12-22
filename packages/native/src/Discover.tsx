@@ -1154,10 +1154,13 @@ function FeedCard({
           <CardAction label="Didn’t like" disabled={busy} onPress={() => onRate('disliked')} color={capsuleColor} activeStyle={tw`bg-white/15`}>
             {(color) => <ReactionIcon reaction="disliked" size={16} color={color} />}
           </CardAction>
-          <CardAction label="Liked" disabled={busy} onPress={() => onRate('liked')} color={capsuleColor} activeStyle={tw`bg-white/15`}>
+          <CardAction label="Okay — One-time watch" disabled={busy} onPress={() => onRate('okay')} color={capsuleColor} activeStyle={tw`bg-white/15`}>
+            {(color) => <ReactionIcon reaction="okay" size={16} color={color} />}
+          </CardAction>
+          <CardAction label="Liked — Watch once more" disabled={busy} onPress={() => onRate('liked')} color={capsuleColor} activeStyle={tw`bg-white/15`}>
             {(color) => <ReactionIcon reaction="liked" size={16} color={color} />}
           </CardAction>
-          <CardAction label="Loved" disabled={busy} onPress={() => onRate('loved')} color={capsuleColor} activeStyle={tw`bg-white/15`}>
+          <CardAction label="Loved — Rewatch anytime" disabled={busy} onPress={() => onRate('loved')} color={capsuleColor} activeStyle={tw`bg-white/15`}>
             {(color) => <ReactionIcon reaction="loved" size={16} color={color} />}
           </CardAction>
         </View>
@@ -1266,10 +1269,12 @@ function UndoToast({
       toast.reaction === 'watched'
         ? 'Watched'
         : toast.reaction === 'loved'
-          ? 'Loved'
+          ? 'Rewatch anytime'
           : toast.reaction === 'liked'
-            ? 'Liked'
-            : 'Didn’t like'
+            ? 'Watch once more'
+            : toast.reaction === 'okay'
+              ? 'One-time watch'
+              : 'Didn’t like'
     return frame(
       <View
         accessibilityLiveRegion="polite"
@@ -1390,9 +1395,10 @@ function RatingPromptBanner({
 
         <View style={tw`shrink-0 flex-row items-center gap-2 self-end sm:self-center`}>
           <View style={tw`flex-row items-center gap-1.5 rounded-xl border border-white/10 bg-black/40 p-1`}>
-            {rateButton('disliked', "Didn't like", tw`bg-rose-500/20`)}
-            {rateButton('liked', 'Liked', tw`bg-sky-500/20`)}
-            {rateButton('loved', 'Loved', tw`bg-accent/20`)}
+            {rateButton('disliked', 'Didn’t like', tw`bg-rose-500/20`)}
+            {rateButton('okay', 'Okay', tw`bg-slate-400/20`)}
+            {rateButton('liked', 'Liked', tw`bg-amber-500/20`)}
+            {rateButton('loved', 'Loved', tw`bg-emerald-500/20`)}
           </View>
           <Tap
             onPress={onDismiss}

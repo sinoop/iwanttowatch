@@ -172,15 +172,21 @@ function OutlierReviewSession({
 
 function getExpectedReaction(item: OutlierTitle): Reaction {
   if (item.outlier_type === 'predicted_dislike_user_liked') {
-    return 'disliked'
+    return item.predicted_match >= 35 ? 'okay' : 'disliked'
   }
   if (item.outlier_type === 'predicted_like_user_disliked') {
     return item.predicted_match >= 80 ? 'loved' : 'liked'
   }
   if (item.outlier_type === 'loved_rewatch') {
-    return item.predicted_match < 50 ? 'disliked' : 'liked'
+    return item.predicted_match < 40 ? 'disliked' : item.predicted_match < 60 ? 'okay' : 'liked'
   }
-  return item.predicted_match >= 80 ? 'loved' : item.predicted_match >= 50 ? 'liked' : 'disliked'
+  return item.predicted_match >= 80
+    ? 'loved'
+    : item.predicted_match >= 60
+      ? 'liked'
+      : item.predicted_match >= 35
+        ? 'okay'
+        : 'disliked'
 }
 
 /** <strong> inside the banner's sentences. */
@@ -247,7 +253,6 @@ function OutlierCard({
 
   const showOriginal = item.original_title && item.original_title !== item.title
   const isPositive = activeReaction !== 'disliked'
-  const tagOptions = isPositive ? item.liked_tags : item.disliked_tags
 
   const clearRatingMutation = useMutation({
     mutationFn: async () => {
@@ -292,11 +297,7 @@ function OutlierCard({
 
   const handleSetReaction = (reaction: Reaction) => {
     setActiveReaction(reaction)
-    const nextPositive = reaction !== 'disliked'
-    const allowedTags = nextPositive ? item.liked_tags : item.disliked_tags
-    const nextTags = activeTags.filter((t) => allowedTags.some((at) => at.id === t))
-    setActiveTags(nextTags)
-    saveMutation.mutate({ reaction, tags: nextTags })
+    saveMutation.mutate({ reaction, tags: activeTags })
   }
 
   const handleConfirmOpinion = (reaction: Reaction, message = 'Opinion confirmed!') => {
@@ -516,66 +517,80 @@ function OutlierCard({
           </T>
         </View>
       ) : (
-        <View style={tw`mt-5 rounded-xl border border-white/10 bg-white/2 p-4`}>
+        <View style={tw`mt-5 gap-4 rounded-xl border border-white/10 bg-white/2 p-4`}>
           <View style={tw`flex-row items-center justify-between gap-2`}>
             <T style={tw`shrink text-xs font-semibold tracking-wider text-white/70 uppercase`}>
-              {isPositive ? 'What worked best for you?' : 'What didn’t work?'}
+              What worked &amp; what didn’t?
             </T>
             <T style={tw`text-xs text-white/40`}>
               {activeTags.length} of {MAX_TAGS} selected
             </T>
           </View>
 
-          <View style={tw`mt-3 flex-row flex-wrap gap-2`}>
-            {tagOptions.map((tag) => {
-              const selected = activeTags.includes(tag.id)
-              const disabled = !selected && activeTags.length >= MAX_TAGS
-              return (
-                <Tap
-                  key={tag.id}
-                  onPress={() => handleToggleTag(tag.id)}
-                  disabled={disabled}
-                  accessibilityState={{ selected, disabled }}
-                  style={[
-                    tw`flex-row items-center gap-1.5 rounded-full border px-2.5 py-1`,
-                    selected
-                      ? isPositive
-                        ? tw`border-emerald-500/60 bg-emerald-500/20`
-                        : tw`border-rose-500/60 bg-rose-500/20`
-                      : tw`border-white/10 bg-white/5`,
-                    disabled && tw`opacity-35`,
-                  ]}
-                  activeStyle={!selected && (isPositive ? tw`border-emerald-500/30` : tw`border-rose-500/30`)}
-                >
-                  <TagIcon
-                    tagId={tag.id}
-                    size={14}
-                    color={
-                      selected
-                        ? isPositive
-                          ? '#a7f3d0'
-                          : '#fecdd3'
-                        : isPositive
-                          ? 'rgba(52,211,153,0.8)'
-                          : 'rgba(251,113,133,0.8)'
-                    }
-                  />
-                  <T
-                    style={[
-                      tw`text-xs`,
-                      selected
-                        ? isPositive
-                          ? tw`font-medium text-emerald-200`
-                          : tw`font-medium text-rose-200`
-                        : tw`text-white/70`,
-                    ]}
-                  >
-                    {tag.label}
-                  </T>
-                </Tap>
-              )
-            })}
-          </View>
+          {(isPositive
+            ? [
+                { positive: true, title: '+ What worked', options: item.liked_tags },
+                { positive: false, title: '− What didn’t work', options: item.disliked_tags },
+              ]
+            : [
+                { positive: false, title: '− What didn’t work', options: item.disliked_tags },
+                { positive: true, title: '+ What worked', options: item.liked_tags },
+              ]
+          ).map((group) => (
+            <View key={group.title}>
+              <T style={tw`text-[11px] font-medium text-white/55`}>{group.title}</T>
+              <View style={tw`mt-2 flex-row flex-wrap gap-2`}>
+                {group.options.map((tag) => {
+                  const selected = activeTags.includes(tag.id)
+                  const disabled = !selected && activeTags.length >= MAX_TAGS
+                  return (
+                    <Tap
+                      key={tag.id}
+                      onPress={() => handleToggleTag(tag.id)}
+                      disabled={disabled}
+                      accessibilityState={{ selected, disabled }}
+                      style={[
+                        tw`flex-row items-center gap-1.5 rounded-full border px-2.5 py-1`,
+                        selected
+                          ? group.positive
+                            ? tw`border-emerald-500/60 bg-emerald-500/20`
+                            : tw`border-rose-500/60 bg-rose-500/20`
+                          : tw`border-white/10 bg-white/5`,
+                        disabled && tw`opacity-35`,
+                      ]}
+                      activeStyle={!selected && (group.positive ? tw`border-emerald-500/30` : tw`border-rose-500/30`)}
+                    >
+                      <TagIcon
+                        tagId={tag.id}
+                        size={14}
+                        color={
+                          selected
+                            ? group.positive
+                              ? '#a7f3d0'
+                              : '#fecdd3'
+                            : group.positive
+                              ? 'rgba(52,211,153,0.8)'
+                              : 'rgba(251,113,133,0.8)'
+                        }
+                      />
+                      <T
+                        style={[
+                          tw`text-xs`,
+                          selected
+                            ? group.positive
+                              ? tw`font-medium text-emerald-200`
+                              : tw`font-medium text-rose-200`
+                            : tw`text-white/70`,
+                        ]}
+                      >
+                        {tag.label}
+                      </T>
+                    </Tap>
+                  )
+                })}
+              </View>
+            </View>
+          ))}
         </View>
       )}
 

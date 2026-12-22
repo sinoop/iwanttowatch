@@ -25,7 +25,7 @@ from iwanttowatch.tmdb import TmdbClient, TmdbError, client_from_settings
 router = APIRouter(prefix="/api/v1/titles")
 SOURCE = "app"
 
-Reaction = Literal["disliked", "liked", "loved"]
+Reaction = Literal["disliked", "okay", "liked", "loved"]
 
 
 class TagOption(BaseModel):

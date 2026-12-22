@@ -9,7 +9,7 @@ Self-hosted movie recommender that learns your taste from Jellyfin, IMDb, Letter
 ### Discover
 - Shows only unseen films available on your Jellyfin server or streaming subscriptions, ranked by your personal match percentage.
 - Quick filters for **In Theatres**, **Recently added**, genres, languages, decades, age ratings, and shortlists, plus a **Search / Ask AI** bar.
-- React right on any poster (**Watched**, **Didn't like**, **Liked**, **Loved**) to update your feed in seconds.
+- React right on any poster (**Watched**, **Didn't like**, **Okay**, **Liked**, **Loved**) to update your feed in seconds.
 
 ![Discover feed](docs/images/discover.webp)
 
@@ -38,7 +38,7 @@ Self-hosted movie recommender that learns your taste from Jellyfin, IMDb, Letter
 ![Person Details dossier](docs/images/person.webp)
 
 ### My Taste & Outlier Calibration
-- Rate films on a simple 3-point scale (**Didn't like**, **Liked**, **Loved**) with craft tags and personal notes; import history from IMDb, Letterboxd, Netflix, or Jellyfin.
+- Rate films on a 4-point rewatchability scale (**Didn't like**, **Okay** — one-time watch, **Liked** — watch once more, **Loved** — rewatch anytime) with positive and negative craft tags and personal notes; import history from IMDb, Letterboxd, Netflix, or Jellyfin.
 - **Review Outliers** flags ratings that clash with your usual taste so you can fine-tune your model, and **Against the grain** explores your hot takes.
 - Built for regional cinema (Malayalam, Hindi, Tamil, Korean, Japanese, and more) with per-language norms.
 

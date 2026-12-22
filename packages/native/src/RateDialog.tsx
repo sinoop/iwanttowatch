@@ -1,7 +1,7 @@
 import type { Reaction, TitleReaction } from '@iwanttowatch/api-client'
 import { useState } from 'react'
 import { View, type StyleProp, type ViewStyle } from 'react-native'
-import Svg, { Circle, Path } from 'react-native-svg'
+import Svg, { Circle, Line, Path } from 'react-native-svg'
 import { useReaction } from './api'
 import { TagIcon } from './TagIcon'
 import { tw } from './tw'
@@ -14,7 +14,7 @@ const MAX_NOTE = 200
 
 type TagOption = TitleReaction['liked_tags'][number]
 
-/** Rating dialog: Watched, Didn't like, Liked, Loved, then tags and note. */
+/** Rating dialog: Watched, Didn't like, Okay, Liked, Loved, then tags and note. */
 export default function RateDialog({ tmdbId, onClose }: { tmdbId: number | null; onClose: () => void }) {
   return (
     <Dialog visible={tmdbId !== null} onClose={onClose} maxWidth={512} label="Rate this film">
@@ -51,7 +51,7 @@ function RateForm({ tmdbId, onDone }: { tmdbId: number; onDone: () => void }) {
       </View>
 
       <View style={tw`mt-4`}>
-        <RatingHeaderDock tmdbId={tmdbId} />
+        <RatingHeaderDock tmdbId={tmdbId} showHint />
         <SentimentTagsCard tmdbId={tmdbId} style={tw`mt-3`} />
       </View>
 
@@ -119,6 +119,8 @@ export function TagChip({
 const RATING_OPTIONS: Array<{
   value: Reaction | 'watched'
   label: string
+  ratedLabel: string
+  hint: string
   activeBox: StyleProp<ViewStyle>
   pillBox: StyleProp<ViewStyle>
   color: string
@@ -127,6 +129,8 @@ const RATING_OPTIONS: Array<{
   {
     value: 'watched',
     label: 'Watched',
+    ratedLabel: 'Watched',
+    hint: 'Mark as seen without rating',
     activeBox: tw`border-sky-500 bg-sky-500/25`,
     pillBox: tw`border-sky-500/30 bg-sky-500/15`,
     color: '#7dd3fc',
@@ -135,14 +139,28 @@ const RATING_OPTIONS: Array<{
   {
     value: 'disliked',
     label: 'Didn’t like',
+    ratedLabel: 'Didn’t like',
+    hint: 'Not for me — wouldn’t watch again',
     activeBox: tw`border-rose-500 bg-rose-500/25`,
     pillBox: tw`border-rose-500/30 bg-rose-500/15`,
     color: '#fda4af',
     textStyle: tw`text-rose-300`,
   },
   {
+    value: 'okay',
+    label: 'Okay',
+    ratedLabel: 'One-time watch',
+    hint: 'Fine once — wouldn’t watch again',
+    activeBox: tw`border-slate-400 bg-slate-400/25`,
+    pillBox: tw`border-slate-400/30 bg-slate-400/15`,
+    color: '#e2e8f0',
+    textStyle: tw`text-slate-200`,
+  },
+  {
     value: 'liked',
     label: 'Liked',
+    ratedLabel: 'Watch once more',
+    hint: 'Good — could watch once more',
     activeBox: tw`border-amber-500 bg-amber-500/25`,
     pillBox: tw`border-amber-500/30 bg-amber-500/15`,
     color: '#fcd34d',
@@ -151,6 +169,8 @@ const RATING_OPTIONS: Array<{
   {
     value: 'loved',
     label: 'Loved',
+    ratedLabel: 'Rewatch anytime',
+    hint: 'Could rewatch again and never get bored',
     activeBox: tw`border-emerald-500 bg-emerald-500/25`,
     pillBox: tw`border-emerald-500/30 bg-emerald-500/15`,
     color: '#6ee7b7',
@@ -158,8 +178,16 @@ const RATING_OPTIONS: Array<{
   },
 ]
 
-/** Compact rating dock: 4 icon buttons when unrated, collapsing to a single pill when rated. */
-export function RatingHeaderDock({ tmdbId, style }: { tmdbId: number; style?: StyleProp<ViewStyle> }) {
+/** Compact rating dock: 5 icon buttons when unrated, collapsing to a single pill when rated. */
+export function RatingHeaderDock({
+  tmdbId,
+  style,
+  showHint = false,
+}: {
+  tmdbId: number
+  style?: StyleProp<ViewStyle>
+  showHint?: boolean
+}) {
   const { film, save, remove } = useReaction(tmdbId)
   const [isExpanded, setIsExpanded] = useState(false)
 
@@ -188,51 +216,63 @@ export function RatingHeaderDock({ tmdbId, style }: { tmdbId: number; style?: St
   if (currentValue !== null && !isExpanded) {
     const activeOpt = RATING_OPTIONS.find((o) => o.value === currentValue) ?? RATING_OPTIONS[0]
     return (
-      <View style={[tw`flex-row items-center`, style]}>
+      <View style={[tw`gap-1 self-start`, style]}>
         <Tap
           onPress={() => setIsExpanded(true)}
-          accessibilityLabel={`Rated: ${activeOpt.label}. Tap to change or remove.`}
-          style={[tw`flex-row items-center gap-1.5 rounded-full border px-2.5 py-1`, activeOpt.pillBox]}
+          accessibilityLabel={`Rated: ${activeOpt.ratedLabel}. Tap to change or remove.`}
+          style={[tw`flex-row items-center gap-1.5 self-start rounded-full border px-2.5 py-1`, activeOpt.pillBox]}
         >
           <ReactionIcon reaction={activeOpt.value} size={14} color={activeOpt.color} />
-          <T style={[tw`text-xs font-semibold`, activeOpt.textStyle]}>{activeOpt.label}</T>
+          <T style={[tw`text-xs font-semibold`, activeOpt.textStyle]}>{activeOpt.ratedLabel}</T>
           <Icon d={CHEVRON_DOWN} size={12} color="rgba(255,255,255,0.5)" />
         </Tap>
+        {showHint && <T style={tw`text-xs text-white/50`}>{activeOpt.hint}</T>}
       </View>
     )
   }
 
+  const activeOpt = RATING_OPTIONS.find((o) => o.value === currentValue)
+
   return (
-    <View style={[tw`flex-row items-center gap-1 self-start rounded-full border border-white/10 bg-[#161a23] p-1`, style]}>
-      {RATING_OPTIONS.map((opt) => {
-        const selected = currentValue === opt.value
-        return (
+    <View style={[tw`gap-1.5 self-start`, style]}>
+      <View style={tw`flex-row items-center gap-1 self-start rounded-full border border-white/10 bg-[#161a23] p-1`}>
+        {RATING_OPTIONS.map((opt) => {
+          const selected = currentValue === opt.value
+          return (
+            <Tap
+              key={opt.value}
+              disabled={!film}
+              accessibilityLabel={`${opt.label}: ${opt.hint}`}
+              accessibilityState={{ selected }}
+              onPress={() => handleSelect(opt.value)}
+              style={[
+                tw`size-8 items-center justify-center rounded-full border`,
+                selected ? opt.activeBox : tw`border-transparent`,
+              ]}
+            >
+              <ReactionIcon reaction={opt.value} size={16} color={selected ? opt.color : 'rgba(255,255,255,0.6)'} />
+            </Tap>
+          )
+        })}
+        {currentValue !== null && (
           <Tap
-            key={opt.value}
-            disabled={!film}
-            accessibilityLabel={opt.label}
-            accessibilityState={{ selected }}
-            onPress={() => handleSelect(opt.value)}
-            style={[
-              tw`size-8 items-center justify-center rounded-full border`,
-              selected ? opt.activeBox : tw`border-transparent`,
-            ]}
+            accessibilityLabel="Remove rating"
+            onPress={() => {
+              remove.mutate()
+              setIsExpanded(false)
+            }}
+            style={tw`size-8 items-center justify-center rounded-full`}
           >
-            <ReactionIcon reaction={opt.value} size={16} color={selected ? opt.color : 'rgba(255,255,255,0.6)'} />
+            <Icon d="M18 6 6 18M6 6l12 12" size={14} color="rgba(255,255,255,0.4)" />
           </Tap>
-        )
-      })}
-      {currentValue !== null && (
-        <Tap
-          accessibilityLabel="Remove rating"
-          onPress={() => {
-            remove.mutate()
-            setIsExpanded(false)
-          }}
-          style={tw`size-8 items-center justify-center rounded-full`}
-        >
-          <Icon d="M18 6 6 18M6 6l12 12" size={14} color="rgba(255,255,255,0.4)" />
-        </Tap>
+        )}
+      </View>
+      {showHint && (
+        <T style={tw`text-xs text-white/55`}>
+          {activeOpt
+            ? `${activeOpt.label} — ${activeOpt.hint}`
+            : 'Didn’t like · Okay (one-time) · Liked (once more) · Loved (rewatch anytime)'}
+        </T>
       )}
     </View>
   )
@@ -491,6 +531,16 @@ export function ReactionIcon({
       </Svg>
     )
   }
+  if (reaction === 'okay') {
+    return (
+      <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+        <Circle cx="12" cy="12" r="9" />
+        <Line x1="9" y1="15" x2="15" y2="15" />
+        <Line x1="9" y1="9.5" x2="9.01" y2="9.5" />
+        <Line x1="15" y1="9.5" x2="15.01" y2="9.5" />
+      </Svg>
+    )
+  }
   if (reaction === 'loved') {
     return (
       <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
@@ -521,13 +571,19 @@ export function ReactionBadge({
       box: tw`border-emerald-500/20 bg-emerald-500/10`,
       text: tw`text-emerald-300`,
       color: '#6ee7b7',
-      defaultLabel: 'Loved',
+      defaultLabel: 'Rewatch anytime',
     },
     liked: {
       box: tw`border-amber-500/20 bg-amber-500/10`,
       text: tw`text-amber-300`,
       color: '#fcd34d',
-      defaultLabel: 'Liked',
+      defaultLabel: 'Watch once more',
+    },
+    okay: {
+      box: tw`border-slate-400/25 bg-slate-400/10`,
+      text: tw`text-slate-200`,
+      color: '#e2e8f0',
+      defaultLabel: 'One-time watch',
     },
     disliked: {
       box: tw`border-rose-500/20 bg-rose-500/10`,

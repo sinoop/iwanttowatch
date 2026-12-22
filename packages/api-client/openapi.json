@@ -8493,6 +8493,7 @@
                 "type": "string",
                 "enum": [
                   "disliked",
+                  "okay",
                   "liked",
                   "loved"
                 ]
@@ -10448,6 +10449,11 @@
             "title": "Liked Count",
             "default": 0
           },
+          "okay_count": {
+            "type": "integer",
+            "title": "Okay Count",
+            "default": 0
+          },
           "disliked_count": {
             "type": "integer",
             "title": "Disliked Count",
@@ -11727,6 +11733,11 @@
           "liked_count": {
             "type": "integer",
             "title": "Liked Count",
+            "default": 0
+          },
+          "okay_count": {
+            "type": "integer",
+            "title": "Okay Count",
             "default": 0
           },
           "disliked_count": {
@@ -13480,6 +13491,7 @@
                 "type": "string",
                 "enum": [
                   "disliked",
+                  "okay",
                   "liked",
                   "loved"
                 ]
@@ -14902,6 +14914,7 @@
                 "type": "string",
                 "enum": [
                   "disliked",
+                  "okay",
                   "liked",
                   "loved"
                 ]

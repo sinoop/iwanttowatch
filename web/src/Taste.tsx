@@ -336,6 +336,7 @@ function Ratings({
                   <button
                     type="button"
                     onClick={() => setReactionFilter(reactionFilter === 'loved' ? null : 'loved')}
+                    title="Could rewatch again and never get bored"
                     className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
                       reactionFilter === 'loved'
                         ? 'bg-accent text-black font-semibold ring-2 ring-accent/50'
@@ -343,7 +344,7 @@ function Ratings({
                     }`}
                   >
                     <ReactionIcon reaction="loved" className="h-3.5" />
-                    <span>Loved</span>
+                    <span>Rewatch anytime</span>
                     <span className={reactionFilter === 'loved' ? 'text-black/60' : 'text-white/40'}>
                       {first.reactions?.loved ?? 0}
                     </span>
@@ -351,6 +352,7 @@ function Ratings({
                   <button
                     type="button"
                     onClick={() => setReactionFilter(reactionFilter === 'liked' ? null : 'liked')}
+                    title="Good — could watch once more"
                     className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
                       reactionFilter === 'liked'
                         ? 'bg-accent text-black font-semibold ring-2 ring-accent/50'
@@ -358,14 +360,31 @@ function Ratings({
                     }`}
                   >
                     <ReactionIcon reaction="liked" className="h-3.5" />
-                    <span>Liked</span>
+                    <span>Watch once more</span>
                     <span className={reactionFilter === 'liked' ? 'text-black/60' : 'text-white/40'}>
                       {first.reactions?.liked ?? 0}
                     </span>
                   </button>
                   <button
                     type="button"
+                    onClick={() => setReactionFilter(reactionFilter === 'okay' ? null : 'okay')}
+                    title="Fine once — wouldn’t watch again"
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                      reactionFilter === 'okay'
+                        ? 'bg-slate-200 text-black font-semibold ring-2 ring-slate-200/50'
+                        : 'bg-white/5 text-white/70 hover:bg-white/10 hover:text-white'
+                    }`}
+                  >
+                    <ReactionIcon reaction="okay" className="h-3.5" />
+                    <span>One-time watch</span>
+                    <span className={reactionFilter === 'okay' ? 'text-black/60' : 'text-white/40'}>
+                      {first.reactions?.okay ?? 0}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setReactionFilter(reactionFilter === 'disliked' ? null : 'disliked')}
+                    title="Not for me — wouldn’t watch again"
                     className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
                       reactionFilter === 'disliked'
                         ? 'bg-white text-black font-semibold ring-2 ring-white/50'
@@ -734,6 +753,9 @@ function PeopleSection({ onSelectPerson }: { onSelectPerson: (id: number) => voi
                   {dir.liked_count > 0 && (
                     <ReactionBadge reaction="liked" label={`${dir.liked_count}`} size="xs" />
                   )}
+                  {(dir.okay_count ?? 0) > 0 && (
+                    <ReactionBadge reaction="okay" label={`${dir.okay_count}`} size="xs" />
+                  )}
                   {dir.disliked_count > 0 && (
                     <ReactionBadge reaction="disliked" label={`${dir.disliked_count}`} size="xs" />
                   )}
@@ -777,6 +799,9 @@ function PeopleSection({ onSelectPerson }: { onSelectPerson: (id: number) => voi
                   )}
                   {actor.liked_count > 0 && (
                     <ReactionBadge reaction="liked" label={`${actor.liked_count}`} size="xs" />
+                  )}
+                  {(actor.okay_count ?? 0) > 0 && (
+                    <ReactionBadge reaction="okay" label={`${actor.okay_count}`} size="xs" />
                   )}
                   {actor.disliked_count > 0 && (
                     <ReactionBadge reaction="disliked" label={`${actor.disliked_count}`} size="xs" />
@@ -1021,17 +1046,19 @@ function RatingCard({
             className={`absolute top-1.5 right-1.5 flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-semibold backdrop-blur-xs border ${
               reaction?.value === 'loved'
                 ? 'border-emerald-500/30 bg-emerald-950/80 text-emerald-300'
+                : reaction?.value === 'okay'
+                ? 'border-slate-400/30 bg-slate-900/80 text-slate-200'
                 : reaction?.value === 'disliked'
                 ? 'border-red-500/30 bg-red-950/80 text-red-300'
                 : 'border-white/10 bg-black/80 text-accent-strong'
             }`}
-            title={reaction?.label}
+            title={reaction ? `${reaction.ratedLabel} — ${reaction.hint}` : undefined}
           >
             {item.favorite && <span aria-label="Liked on Letterboxd">♥</span>}
             {reaction && (
               <>
                 <ReactionIcon reaction={reaction.value} className="h-3.5" />
-                <span className="sr-only">{reaction.label}</span>
+                <span className="sr-only">{reaction.ratedLabel}</span>
               </>
             )}
           </span>

@@ -31,6 +31,7 @@ from iwanttowatch.tags import CATEGORY, options_for
 from iwanttowatch.taste import (
     MIN_RATINGS_FOR_PERSONA,
     REACTION_FALLBACK,
+    REACTION_PERCENTILES,
     against_the_grain_profile,
     effective_ratings,
     find_divergent_ratings,
@@ -225,8 +226,9 @@ def list_ratings(
     if sort == "reaction":
         stmt = stmt.order_by(
             case(
-                (effective.c.reaction == "loved", 3),
-                (effective.c.reaction == "liked", 2),
+                (effective.c.reaction == "loved", 4),
+                (effective.c.reaction == "liked", 3),
+                (effective.c.reaction == "okay", 2),
                 (effective.c.reaction == "disliked", 1),
                 else_=0,
             ).desc(),
@@ -443,8 +445,8 @@ def list_outliers(
         rx = r.reaction or rating_to_reaction(user_rating)
         tags = list(r.tags or [])
 
-        # Target percentile for reaction: Loved=95, Liked=70, Disliked=15
-        expected_pct = 95 if rx == "loved" else 70 if rx == "liked" else 15
+        # Target percentile for reaction: Loved=95, Liked=75, Okay=45, Disliked=15
+        expected_pct = int(round(REACTION_PERCENTILES.get(rx, 0.45) * 100))
         diff = expected_pct - pred
 
         outlier_type: str | None = None

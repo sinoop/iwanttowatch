@@ -1174,7 +1174,7 @@ function FeedCard({
             <ReactionIcon reaction="watched" className="size-4" />
           </CardAction>
           <CardAction
-            label="Didn’t like"
+            label="Didn’t like — Not for me"
             disabled={busy}
             onClick={() => onRate('disliked')}
             className="text-white/70 hover:bg-white/15"
@@ -1182,7 +1182,15 @@ function FeedCard({
             <ReactionIcon reaction="disliked" className="size-4" />
           </CardAction>
           <CardAction
-            label="Liked"
+            label="Okay — Fine once, wouldn’t watch again"
+            disabled={busy}
+            onClick={() => onRate('okay')}
+            className="text-white/70 hover:bg-white/15"
+          >
+            <ReactionIcon reaction="okay" className="size-4" />
+          </CardAction>
+          <CardAction
+            label="Liked — Good, could watch once more"
             disabled={busy}
             onClick={() => onRate('liked')}
             className="text-white/70 hover:bg-white/15"
@@ -1190,7 +1198,7 @@ function FeedCard({
             <ReactionIcon reaction="liked" className="size-4" />
           </CardAction>
           <CardAction
-            label="Loved"
+            label="Loved — Could rewatch anytime"
             disabled={busy}
             onClick={() => onRate('loved')}
             className="text-white/70 hover:bg-white/15"
@@ -1289,10 +1297,12 @@ function UndoToast({
       toast.reaction === 'watched'
         ? 'Watched'
         : toast.reaction === 'loved'
-          ? 'Loved'
+          ? 'Rewatch anytime'
           : toast.reaction === 'liked'
-            ? 'Liked'
-            : 'Didn’t like'
+            ? 'Watch once more'
+            : toast.reaction === 'okay'
+              ? 'One-time watch'
+              : 'Didn’t like'
     return (
       <div
         role="status"
@@ -1400,17 +1410,26 @@ function RatingPromptBanner({
             <button
               type="button"
               onClick={() => onRate('disliked')}
-              title="Didn't like"
+              title="Didn’t like — Not for me, wouldn’t watch again"
               className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-white/75 hover:bg-rose-500/20 hover:text-rose-300 transition"
             >
               <ReactionIcon reaction="disliked" className="size-4" />
-              <span className="hidden sm:inline">Didn't like</span>
+              <span className="hidden sm:inline">Didn’t like</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onRate('okay')}
+              title="Okay — Fine once, wouldn’t watch again"
+              className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-white/75 hover:bg-slate-400/20 hover:text-slate-200 transition"
+            >
+              <ReactionIcon reaction="okay" className="size-4" />
+              <span className="hidden sm:inline">Okay</span>
             </button>
             <button
               type="button"
               onClick={() => onRate('liked')}
-              title="Liked"
-              className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-white/75 hover:bg-sky-500/20 hover:text-sky-300 transition"
+              title="Liked — Good, could watch once more"
+              className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-white/75 hover:bg-amber-500/20 hover:text-amber-300 transition"
             >
               <ReactionIcon reaction="liked" className="size-4" />
               <span className="hidden sm:inline">Liked</span>
@@ -1418,8 +1437,8 @@ function RatingPromptBanner({
             <button
               type="button"
               onClick={() => onRate('loved')}
-              title="Loved"
-              className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-white/75 hover:bg-accent/20 hover:text-accent-strong transition"
+              title="Loved — Could rewatch anytime"
+              className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-white/75 hover:bg-emerald-500/20 hover:text-emerald-300 transition"
             >
               <ReactionIcon reaction="loved" className="size-4" />
               <span className="hidden sm:inline">Loved</span>

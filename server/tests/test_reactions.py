@@ -388,3 +388,33 @@ def test_ratings_filtering_and_sorting(client: TestClient) -> None:
 
     by_title = client.get("/api/v1/ratings", params={"sort": "title_asc"}).json()
     assert [i["tmdb_id"] for i in by_title["items"]] == [601, 602, 604, 603]
+
+
+def test_four_way_okay_reaction_and_sorting(client: TestClient) -> None:
+    from iwanttowatch.taste import rating_to_reaction
+
+    assert rating_to_reaction(9.0) == "loved"
+    assert rating_to_reaction(7.5) == "liked"
+    assert rating_to_reaction(6.0) == "okay"
+    assert rating_to_reaction(5.5) == "okay"
+    assert rating_to_reaction(5.0) == "disliked"
+
+    for tmdb_id in (701, 702, 703, 704):
+        add_title(client, tmdb_id, ["Drama"])
+    assert react(client, 701, "loved", ["great_story"]).status_code == 200
+    assert react(client, 702, "liked", ["great_acting"]).status_code == 200
+    assert react(client, 703, "okay", ["great_story", "unconvincing_acting"]).status_code == 200
+    assert react(client, 704, "disliked", ["weak_story"]).status_code == 200
+
+    with Session(client.app.state.engine) as session:  # type: ignore[attr-defined]
+        labels = {label.tmdb_id: label.value for label in user_labels(session, 1)}
+        assert labels[704] < labels[703] < labels[702] < labels[701]
+        assert labels[703] == 0.45
+
+    okay_only = client.get("/api/v1/ratings", params={"reaction": "okay"}).json()
+    assert okay_only["total"] == 1
+    assert okay_only["items"][0]["tmdb_id"] == 703
+    assert set(okay_only["items"][0]["tags"]) == {"great_story", "unconvincing_acting"}
+
+    by_react = client.get("/api/v1/ratings", params={"sort": "reaction"}).json()
+    assert [i["tmdb_id"] for i in by_react["items"]] == [701, 702, 703, 704]

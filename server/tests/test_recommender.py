@@ -2,7 +2,15 @@ import random
 from typing import Any
 
 from iwanttowatch.models import Title
-from iwanttowatch.recommender import Label, evaluate, percentiles, score, score_rated
+from iwanttowatch.recommender import (
+    Label,
+    Vectors,
+    _tag_feature_bonus,
+    evaluate,
+    percentiles,
+    score,
+    score_rated,
+)
 
 # Three kinds of film. The user loves Malayalam family dramas by one director and
 # dislikes slashers, which are the most popular and best voted on TMDb, so ranking
@@ -162,3 +170,63 @@ def test_score_rated_predicts_ratings_without_leakage() -> None:
     few_labels = labels[:5]
     few_scores = score_rated(titles, few_labels)
     assert len(few_scores) == 5
+
+
+def test_mixed_tags_route_to_specific_features_without_canceling() -> None:
+    def make(
+        tmdb_id: int,
+        genres: list[str],
+        writers: list[dict[str, Any]] | None = None,
+        cast: list[dict[str, Any]] | None = None,
+    ) -> Title:
+        return Title(
+            tmdb_id=tmdb_id,
+            title=f"Film {tmdb_id}",
+            original_title=f"Film {tmdb_id}",
+            original_language="en",
+            genres=genres,
+            keywords=[],
+            directors=[],
+            writers=writers or [],
+            cast=cast or [],
+            year=2020,
+            vote_average=7.0,
+            vote_count=100,
+            popularity=10.0,
+        )
+
+    writer_a = [{"id": 501, "name": "Writer A"}]
+    actor_b = [{"id": 601, "name": "Actor B"}]
+    # Rated film has both Writer A and Actor B, plus Action and Comedy genres.
+    rated_film = make(1, ["Action", "Comedy"], writers=writer_a, cast=actor_b)
+    # Candidate 2 shares only Writer A; Candidate 3 shares only Actor B.
+    cand_writer = make(2, ["Drama"], writers=writer_a)
+    cand_actor = make(3, ["Drama"], cast=actor_b)
+    # Candidate 4 shares only Action; Candidate 5 shares only Comedy.
+    cand_action = make(4, ["Action"])
+    cand_comedy = make(5, ["Comedy"])
+    all_titles = [rated_film, cand_writer, cand_actor, cand_action, cand_comedy]
+    vectors = Vectors(all_titles)
+    labels = [Label(1, 0.70, explicit=True)]
+
+    # Mixed positive + negative tags on the same film:
+    # great_story (+writer_a) and unconvincing_acting (-actor_b) should NOT cancel out.
+    bonuses = _tag_feature_bonus(
+        vectors,
+        labels,
+        [2, 3],
+        rated_tags={1: ["great_story", "unconvincing_acting"]},
+    )
+    assert bonuses[0] > 0.0  # cand_writer boosted
+    assert bonuses[1] < 0.0  # cand_actor penalized
+
+    # Genre-specific feel tags on an Action-Comedy:
+    # great_action (+Action) and not_funny (-Comedy) route to their own genres.
+    genre_bonuses = _tag_feature_bonus(
+        vectors,
+        labels,
+        [4, 5],
+        rated_tags={1: ["great_action", "not_funny"]},
+    )
+    assert genre_bonuses[0] > 0.0  # cand_action boosted
+    assert genre_bonuses[1] < 0.0  # cand_comedy penalized

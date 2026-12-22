@@ -32,7 +32,12 @@ from iwanttowatch.tags import BY_ID, MAX_TAGS, TAGS
 log = logging.getLogger(__name__)
 
 MIN_RATINGS_FOR_PERSONA = 5
-REACTION_LABELS = {"disliked": "didn't like", "liked": "liked", "loved": "loved"}
+REACTION_LABELS = {
+    "disliked": "didn't like",
+    "okay": "thought was a one-time watch",
+    "liked": "liked (worth watching once more)",
+    "loved": "loved (rewatchable favorite)",
+}
 
 PERSONA_SYSTEM = """You sum up someone's taste in films for them, from a summary of their
 movie ratings. Write two or three short sentences, at most 60 words, speaking to them as
@@ -222,20 +227,22 @@ def effective_ratings(user_id: int) -> Subquery:
 
 
 def rating_to_reaction(rating: float) -> str:
-    """Map a 0–10 numeric rating (e.g. from IMDb or Letterboxd) to the 3-point reaction scale."""
+    """Map a 0–10 numeric rating (e.g. from IMDb or Letterboxd) to the 4-point reaction scale."""
     if rating >= 9.0:
         return "loved"
-    if rating >= 6.0:
+    if rating >= 7.0:
         return "liked"
+    if rating >= 5.5:
+        return "okay"
     return "disliked"
 
 
 # Target percentiles for the recommender labels:
-REACTION_PERCENTILES = {"disliked": 0.15, "liked": 0.70, "loved": 0.95}
+REACTION_PERCENTILES = {"disliked": 0.15, "okay": 0.45, "liked": 0.70, "loved": 0.95}
 # Nominal 0–10 scores for divergence and persona summaries:
-REACTION_FALLBACK = {"disliked": 3.0, "liked": 8.0, "loved": 9.5}
+REACTION_FALLBACK = {"disliked": 3.0, "okay": 6.0, "liked": 8.0, "loved": 9.5}
 MIN_RATINGS_FOR_DISTRIBUTION = 10
-_REACTIONS = ("disliked", "liked", "loved")
+_REACTIONS = ("disliked", "okay", "liked", "loved")
 
 
 def rating_label(rating: float) -> float:

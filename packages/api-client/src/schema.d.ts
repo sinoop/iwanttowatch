@@ -3182,7 +3182,7 @@ export interface components {
              */
             favorite: boolean;
             /** Reaction */
-            reaction?: ("disliked" | "liked" | "loved") | null;
+            reaction?: ("disliked" | "okay" | "liked" | "loved") | null;
             /** Tags */
             tags?: string[];
             /** Note */
@@ -3827,6 +3827,11 @@ export interface components {
              */
             liked_count: number;
             /**
+             * Okay Count
+             * @default 0
+             */
+            okay_count: number;
+            /**
              * Disliked Count
              * @default 0
              */
@@ -4246,6 +4251,11 @@ export interface components {
              * @default 0
              */
             liked_count: number;
+            /**
+             * Okay Count
+             * @default 0
+             */
+            okay_count: number;
             /**
              * Disliked Count
              * @default 0
@@ -4815,7 +4825,7 @@ export interface components {
         /** ReactionUpdate */
         ReactionUpdate: {
             /** Reaction */
-            reaction?: ("disliked" | "liked" | "loved") | null;
+            reaction?: ("disliked" | "okay" | "liked" | "loved") | null;
             /**
              * Watched
              * @default true
@@ -5264,7 +5274,7 @@ export interface components {
             /** Poster Path */
             poster_path: string | null;
             /** Reaction */
-            reaction: ("disliked" | "liked" | "loved") | null;
+            reaction: ("disliked" | "okay" | "liked" | "loved") | null;
             /**
              * Watched
              * @default false

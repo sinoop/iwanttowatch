@@ -60,7 +60,7 @@ function RateForm({ tmdbId, onDone }: { tmdbId: number; onDone: () => void }) {
       </div>
 
       <div className="mt-4">
-        <RatingHeaderDock tmdbId={tmdbId} />
+        <RatingHeaderDock tmdbId={tmdbId} showHint />
         <SentimentTagsCard tmdbId={tmdbId} className="mt-3" />
       </div>
 
@@ -125,6 +125,8 @@ export function TagChip({
 const RATING_OPTIONS: Array<{
   value: Reaction | 'watched'
   label: string
+  ratedLabel: string
+  hint: string
   activeClass: string
   hoverClass: string
   pillClass: string
@@ -132,6 +134,8 @@ const RATING_OPTIONS: Array<{
   {
     value: 'watched',
     label: 'Watched',
+    ratedLabel: 'Watched',
+    hint: 'Mark as seen without rating',
     activeClass: 'border-sky-500 bg-sky-500/25 text-sky-300 ring-1 ring-sky-500/50',
     hoverClass: 'hover:border-sky-500/50 hover:bg-sky-500/10 hover:text-sky-300',
     pillClass: 'border-sky-500/30 bg-sky-500/15 text-sky-300 hover:bg-sky-500/25',
@@ -139,13 +143,26 @@ const RATING_OPTIONS: Array<{
   {
     value: 'disliked',
     label: 'Didn’t like',
+    ratedLabel: 'Didn’t like',
+    hint: 'Not for me — wouldn’t watch again',
     activeClass: 'border-rose-500 bg-rose-500/25 text-rose-300 ring-1 ring-rose-500/50',
     hoverClass: 'hover:border-rose-500/50 hover:bg-rose-500/10 hover:text-rose-300',
     pillClass: 'border-rose-500/30 bg-rose-500/15 text-rose-300 hover:bg-rose-500/25',
   },
   {
+    value: 'okay',
+    label: 'Okay',
+    ratedLabel: 'One-time watch',
+    hint: 'Fine once — wouldn’t watch again',
+    activeClass: 'border-slate-400 bg-slate-400/25 text-slate-200 ring-1 ring-slate-400/50',
+    hoverClass: 'hover:border-slate-400/50 hover:bg-slate-400/10 hover:text-slate-200',
+    pillClass: 'border-slate-400/30 bg-slate-400/15 text-slate-200 hover:bg-slate-400/25',
+  },
+  {
     value: 'liked',
     label: 'Liked',
+    ratedLabel: 'Watch once more',
+    hint: 'Good — could watch once more',
     activeClass: 'border-amber-500 bg-amber-500/25 text-amber-300 ring-1 ring-amber-500/50',
     hoverClass: 'hover:border-amber-500/50 hover:bg-amber-500/10 hover:text-amber-300',
     pillClass: 'border-amber-500/30 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25',
@@ -153,6 +170,8 @@ const RATING_OPTIONS: Array<{
   {
     value: 'loved',
     label: 'Loved',
+    ratedLabel: 'Rewatch anytime',
+    hint: 'Could rewatch again and never get bored',
     activeClass: 'border-emerald-500 bg-emerald-500/25 text-emerald-300 ring-1 ring-emerald-500/50',
     hoverClass: 'hover:border-emerald-500/50 hover:bg-emerald-500/10 hover:text-emerald-300',
     pillClass: 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25',
@@ -161,12 +180,22 @@ const RATING_OPTIONS: Array<{
 
 /**
  * Compact rating dock for the header:
- * - Unrated: shows 4 small icon buttons: Watched, Didn't like, Liked, Loved.
- * - Rated/Watched: collapses to a single color-coded pill. Clicking it expands to all 4 choices and a clear button.
+ * - Unrated: shows 5 small icon buttons: Watched, Didn't like, Okay, Liked, Loved.
+ * - Rated/Watched: collapses to a single color-coded pill with the concise post-rating label.
+ *   Clicking it expands to all 5 choices and a clear button.
  */
-export function RatingHeaderDock({ tmdbId, className = '' }: { tmdbId: number; className?: string }) {
+export function RatingHeaderDock({
+  tmdbId,
+  className = '',
+  showHint = false,
+}: {
+  tmdbId: number
+  className?: string
+  showHint?: boolean
+}) {
   const { film, save, remove } = useReaction(tmdbId)
   const [isExpanded, setIsExpanded] = useState(false)
+  const [hovered, setHovered] = useState<Reaction | 'watched' | null>(null)
   const dockRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -207,16 +236,16 @@ export function RatingHeaderDock({ tmdbId, className = '' }: { tmdbId: number; c
   if (currentValue !== null && !isExpanded) {
     const activeOpt = RATING_OPTIONS.find((o) => o.value === currentValue) ?? RATING_OPTIONS[0]
     return (
-      <div className={`inline-flex items-center ${className}`}>
+      <div className={`inline-flex flex-col items-start gap-1 ${className}`}>
         <button
           type="button"
           onClick={() => setIsExpanded(true)}
-          title={`Rated: ${activeOpt.label}. Click to change or remove.`}
-          aria-label={`Rated: ${activeOpt.label}. Click to change or remove.`}
+          title={`${activeOpt.label} — ${activeOpt.hint}. Click to change or remove.`}
+          aria-label={`Rated: ${activeOpt.ratedLabel}. Click to change or remove.`}
           className={`group inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold shadow-sm transition-all focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent ${activeOpt.pillClass}`}
         >
           <ReactionIcon reaction={activeOpt.value} className="size-3.5" />
-          <span>{activeOpt.label}</span>
+          <span>{activeOpt.ratedLabel}</span>
           <svg
             viewBox="0 0 20 20"
             fill="currentColor"
@@ -230,55 +259,74 @@ export function RatingHeaderDock({ tmdbId, className = '' }: { tmdbId: number; c
             />
           </svg>
         </button>
+        {showHint && <p className="text-xs text-white/50">{activeOpt.hint}</p>}
       </div>
     )
   }
 
-  // Expanded dock or unrated state: 4 small icon buttons
+  const hintOpt = RATING_OPTIONS.find((o) => o.value === (hovered ?? currentValue))
+
+  // Expanded dock or unrated state: 5 small icon buttons
   return (
-    <div
-      ref={dockRef}
-      className={`inline-flex items-center gap-1 rounded-full border border-white/10 bg-[#161a23] p-1 shadow-md ${className}`}
-      role="radiogroup"
-      aria-label="Rate or mark as watched"
-    >
-      {RATING_OPTIONS.map((opt) => {
-        const selected = currentValue === opt.value
-        return (
+    <div ref={dockRef} className={`inline-flex flex-col items-start gap-1.5 ${className}`}>
+      <div
+        className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-[#161a23] p-1 shadow-md"
+        role="radiogroup"
+        aria-label="Rate or mark as watched"
+      >
+        {RATING_OPTIONS.map((opt) => {
+          const selected = currentValue === opt.value
+          return (
+            <button
+              key={opt.value}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              disabled={!film}
+              title={`${opt.label} — ${opt.hint}`}
+              aria-label={`${opt.label}: ${opt.hint}`}
+              onMouseEnter={() => setHovered(opt.value)}
+              onMouseLeave={() => setHovered(null)}
+              onFocus={() => setHovered(opt.value)}
+              onBlur={() => setHovered(null)}
+              onClick={() => handleSelect(opt.value)}
+              className={`flex size-7 items-center justify-center rounded-full border transition-all focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent sm:size-8 ${
+                selected
+                  ? `${opt.activeClass}`
+                  : `border-transparent text-white/60 ${opt.hoverClass}`
+              }`}
+            >
+              <ReactionIcon reaction={opt.value} className="size-4" />
+            </button>
+          )
+        })}
+        {currentValue !== null && (
           <button
-            key={opt.value}
             type="button"
-            role="radio"
-            aria-checked={selected}
-            disabled={!film}
-            title={opt.label}
-            aria-label={opt.label}
-            onClick={() => handleSelect(opt.value)}
-            className={`flex size-7 items-center justify-center rounded-full border transition-all focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent sm:size-8 ${
-              selected
-                ? `${opt.activeClass}`
-                : `border-transparent text-white/60 ${opt.hoverClass}`
-            }`}
+            onClick={() => {
+              remove.mutate()
+              setIsExpanded(false)
+            }}
+            title="Remove rating"
+            aria-label="Remove rating"
+            className="flex size-7 items-center justify-center rounded-full text-white/40 transition-colors hover:bg-rose-500/15 hover:text-rose-400 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-rose-500 sm:size-8"
           >
-            <ReactionIcon reaction={opt.value} className="size-4" />
+            <svg viewBox="0 0 20 20" fill="currentColor" className="size-3.5" aria-hidden="true">
+              <path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z" />
+            </svg>
           </button>
-        )
-      })}
-      {currentValue !== null && (
-        <button
-          type="button"
-          onClick={() => {
-            remove.mutate()
-            setIsExpanded(false)
-          }}
-          title="Remove rating"
-          aria-label="Remove rating"
-          className="flex size-7 items-center justify-center rounded-full text-white/40 transition-colors hover:bg-rose-500/15 hover:text-rose-400 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-rose-500 sm:size-8"
-        >
-          <svg viewBox="0 0 20 20" fill="currentColor" className="size-3.5" aria-hidden="true">
-            <path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z" />
-          </svg>
-        </button>
+        )}
+      </div>
+      {showHint && (
+        <p className="text-xs text-white/55">
+          {hintOpt ? (
+            <>
+              <span className="font-medium text-white/80">{hintOpt.label}</span> — {hintOpt.hint}
+            </>
+          ) : (
+            'Pick a reaction: Didn’t like, Okay (one-time), Liked (once more), or Loved (rewatch anytime).'
+          )}
+        </p>
       )}
     </div>
   )
@@ -561,7 +609,7 @@ const THUMB_UP =
 const HEART =
   'M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z'
 
-/** Eye (watched), Thumb down (disliked), Thumb up (liked), or Heart (loved). */
+/** Eye (watched), Thumb down (disliked), Neutral face (okay), Thumb up (liked), or Heart (loved). */
 export function ReactionIcon({ reaction, className = '' }: { reaction: Reaction | 'watched'; className?: string }) {
   const stroke = { fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' } as const
   if (reaction === 'watched') {
@@ -569,6 +617,16 @@ export function ReactionIcon({ reaction, className = '' }: { reaction: Reaction 
       <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
         <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" {...stroke} />
         <circle cx="12" cy="12" r="3" {...stroke} />
+      </svg>
+    )
+  }
+  if (reaction === 'okay') {
+    return (
+      <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+        <circle cx="12" cy="12" r="9" {...stroke} />
+        <line x1="9" y1="15" x2="15" y2="15" {...stroke} />
+        <line x1="9" y1="9.5" x2="9.01" y2="9.5" {...stroke} />
+        <line x1="15" y1="9.5" x2="15.01" y2="9.5" {...stroke} />
       </svg>
     )
   }
@@ -586,7 +644,7 @@ export function ReactionIcon({ reaction, className = '' }: { reaction: Reaction 
   )
 }
 
-/** Standard pill badge for a 4-scale personal rating reaction. */
+/** Standard pill badge for a 4-way personal rating reaction (plus watched). */
 export function ReactionBadge({
   reaction,
   label,
@@ -598,22 +656,31 @@ export function ReactionBadge({
   className?: string
   size?: 'xs' | 'sm'
 }) {
-  const styles: Record<Reaction | 'watched', { badge: string; defaultLabel: string }> = {
+  const styles: Record<Reaction | 'watched', { badge: string; defaultLabel: string; hint: string }> = {
     loved: {
       badge: 'border-emerald-500/20 bg-emerald-500/10 text-emerald-300',
-      defaultLabel: 'Loved',
+      defaultLabel: 'Rewatch anytime',
+      hint: 'Could rewatch again and never get bored',
     },
     liked: {
       badge: 'border-amber-500/20 bg-amber-500/10 text-amber-300',
-      defaultLabel: 'Liked',
+      defaultLabel: 'Watch once more',
+      hint: 'Good — could watch once more',
+    },
+    okay: {
+      badge: 'border-slate-400/25 bg-slate-400/10 text-slate-200',
+      defaultLabel: 'One-time watch',
+      hint: 'Fine once — wouldn’t watch again',
     },
     disliked: {
       badge: 'border-rose-500/20 bg-rose-500/10 text-rose-300',
       defaultLabel: 'Didn’t like',
+      hint: 'Not for me — wouldn’t watch again',
     },
     watched: {
       badge: 'border-sky-500/20 bg-sky-500/10 text-sky-300',
       defaultLabel: 'Watched',
+      hint: 'Marked as watched',
     },
   }
   const config = styles[reaction]
@@ -623,6 +690,7 @@ export function ReactionBadge({
 
   return (
     <span
+      title={config.hint}
       className={`inline-flex items-center gap-1.5 rounded-md border font-medium ${config.badge} ${padding} ${className}`}
     >
       <ReactionIcon reaction={reaction} className={iconSize} />

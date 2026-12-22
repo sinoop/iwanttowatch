@@ -139,6 +139,7 @@ class PersonAffinity(BaseModel):
     average_rating: float | None = None
     loved_count: int = 0
     liked_count: int = 0
+    okay_count: int = 0
     disliked_count: int = 0
     rated_films: list[PersonCredit] = Field(default_factory=list)
 
@@ -194,6 +195,7 @@ class LearnedPerson(BaseModel):
     average_rating: float
     loved_count: int = 0
     liked_count: int = 0
+    okay_count: int = 0
     disliked_count: int = 0
     is_favorite: bool = False
     profile_path: str | None = None
@@ -257,7 +259,7 @@ def get_people_taste(session: DbSession, user: CurrentUser) -> PeopleTasteOvervi
 
     for row in rated_titles:
         r_val = float(row.rating)
-        reaction = row.reaction
+        reaction = row.reaction or rating_to_reaction(r_val)
         t: Title = row.Title
 
         for p in t.directors:
@@ -271,15 +273,12 @@ def get_people_taste(session: DbSession, user: CurrentUser) -> PeopleTasteOvervi
                     "ratings": [],
                     "loved": 0,
                     "liked": 0,
+                    "okay": 0,
                     "disliked": 0,
                 }
             directors_stats[pid]["ratings"].append(r_val)
-            if reaction == "loved" or (reaction is None and r_val >= 8.5):
-                directors_stats[pid]["loved"] += 1
-            elif reaction == "liked" or (reaction is None and 6.0 <= r_val < 8.5):
-                directors_stats[pid]["liked"] += 1
-            elif reaction == "disliked" or (reaction is None and r_val < 6.0):
-                directors_stats[pid]["disliked"] += 1
+            if reaction in ("loved", "liked", "okay", "disliked"):
+                directors_stats[pid][reaction] += 1
 
         for p in t.cast[:5]:
             if not isinstance(p, dict) or not p.get("id") or not p.get("name"):
@@ -292,15 +291,12 @@ def get_people_taste(session: DbSession, user: CurrentUser) -> PeopleTasteOvervi
                     "ratings": [],
                     "loved": 0,
                     "liked": 0,
+                    "okay": 0,
                     "disliked": 0,
                 }
             actors_stats[pid]["ratings"].append(r_val)
-            if reaction == "loved" or (reaction is None and r_val >= 8.5):
-                actors_stats[pid]["loved"] += 1
-            elif reaction == "liked" or (reaction is None and 6.0 <= r_val < 8.5):
-                actors_stats[pid]["liked"] += 1
-            elif reaction == "disliked" or (reaction is None and r_val < 6.0):
-                actors_stats[pid]["disliked"] += 1
+            if reaction in ("loved", "liked", "okay", "disliked"):
+                actors_stats[pid][reaction] += 1
 
     def build_learned(
         stats_dict: dict[int, dict[str, Any]], min_count: int, role: str
@@ -327,6 +323,7 @@ def get_people_taste(session: DbSession, user: CurrentUser) -> PeopleTasteOvervi
                     average_rating=avg,
                     loved_count=s["loved"],
                     liked_count=s["liked"],
+                    okay_count=s["okay"],
                     disliked_count=s["disliked"],
                     is_favorite=fav is not None,
                     profile_path=fav.profile_path if fav else None,
@@ -594,30 +591,22 @@ def get_person(
     numeric_vals = [c.user_rating for c in rated_films if c.user_rating is not None]
     avg_rating = round(sum(numeric_vals) / len(numeric_vals), 1) if numeric_vals else None
 
-    loved_count = sum(
-        1
+    resolved_reactions = [
+        c.user_reaction
+        or (rating_to_reaction(c.user_rating) if c.user_rating is not None else None)
         for c in rated_films
-        if c.user_reaction == "loved"
-        or (c.user_reaction is None and c.user_rating is not None and c.user_rating >= 8.5)
-    )
-    liked_count = sum(
-        1
-        for c in rated_films
-        if c.user_reaction == "liked"
-        or (c.user_reaction is None and c.user_rating is not None and 6.0 <= c.user_rating < 8.5)
-    )
-    disliked_count = sum(
-        1
-        for c in rated_films
-        if c.user_reaction == "disliked"
-        or (c.user_reaction is None and c.user_rating is not None and c.user_rating < 6.0)
-    )
+    ]
+    loved_count = sum(1 for rx in resolved_reactions if rx == "loved")
+    liked_count = sum(1 for rx in resolved_reactions if rx == "liked")
+    okay_count = sum(1 for rx in resolved_reactions if rx == "okay")
+    disliked_count = sum(1 for rx in resolved_reactions if rx == "disliked")
 
     affinity = PersonAffinity(
         rated_count=len(rated_films),
         average_rating=avg_rating,
         loved_count=loved_count,
         liked_count=liked_count,
+        okay_count=okay_count,
         disliked_count=disliked_count,
         rated_films=rated_films,
     )

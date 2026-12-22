@@ -403,7 +403,7 @@ function Ratings({ onSelectFilm }: { onSelectFilm: (tmdbId: number) => void }) {
                     icon={
                       <ReactionIcon reaction="loved" size={14} color={reactionFilter === 'loved' ? '#000' : 'rgba(255,255,255,0.7)'} />
                     }
-                    label="Loved"
+                    label="Rewatch anytime"
                     count={first.reactions?.loved ?? 0}
                   />
                   <FilterPill
@@ -415,8 +415,20 @@ function Ratings({ onSelectFilm }: { onSelectFilm: (tmdbId: number) => void }) {
                     icon={
                       <ReactionIcon reaction="liked" size={14} color={reactionFilter === 'liked' ? '#000' : 'rgba(255,255,255,0.7)'} />
                     }
-                    label="Liked"
+                    label="Watch once more"
                     count={first.reactions?.liked ?? 0}
+                  />
+                  <FilterPill
+                    active={reactionFilter === 'okay'}
+                    activeStyle={tw`border-2 border-slate-200/50 bg-slate-200`}
+                    activeText={tw`font-semibold text-black`}
+                    activeCount={tw`text-black/60`}
+                    onPress={() => setReactionFilter(reactionFilter === 'okay' ? null : 'okay')}
+                    icon={
+                      <ReactionIcon reaction="okay" size={14} color={reactionFilter === 'okay' ? '#000' : 'rgba(255,255,255,0.7)'} />
+                    }
+                    label="One-time watch"
+                    count={first.reactions?.okay ?? 0}
                   />
                   <FilterPill
                     active={reactionFilter === 'disliked'}
@@ -673,6 +685,7 @@ type PersonStat = {
   rated_count: number
   loved_count: number
   liked_count: number
+  okay_count?: number
   disliked_count: number
 }
 
@@ -702,6 +715,7 @@ function PersonStatCard({ person, onPress }: { person: PersonStat; onPress: () =
           <View style={tw`shrink-0 flex-row flex-wrap items-center gap-1.5`}>
             {person.loved_count > 0 && <ReactionBadge reaction="loved" label={`${person.loved_count}`} size="xs" />}
             {person.liked_count > 0 && <ReactionBadge reaction="liked" label={`${person.liked_count}`} size="xs" />}
+            {(person.okay_count ?? 0) > 0 && <ReactionBadge reaction="okay" label={`${person.okay_count}`} size="xs" />}
             {person.disliked_count > 0 && (
               <ReactionBadge reaction="disliked" label={`${person.disliked_count}`} size="xs" />
             )}
@@ -1070,12 +1084,18 @@ function RatingCard({
     (item.reaction as Reaction | undefined) || (item.rating != null ? ratingToReaction(item.rating) : undefined)
   const reaction = reactionVal ? REACTIONS.find((r) => r.value === reactionVal) : null
   const reactionColor =
-    reaction?.value === 'loved' ? '#6ee7b7' : reaction?.value === 'disliked' ? '#fca5a5' : '#ffb84d'
+    reaction?.value === 'loved'
+      ? '#6ee7b7'
+      : reaction?.value === 'okay'
+        ? '#e2e8f0'
+        : reaction?.value === 'disliked'
+          ? '#fca5a5'
+          : '#ffb84d'
   return (
     <View style={tw`relative min-w-0`}>
       <Tap
         onPress={() => onSelectFilm(item.tmdb_id)}
-        accessibilityLabel={`${item.title}${item.year ? `, ${item.year}` : ''}${item.match != null ? `, ${item.match}% match` : ''}${item.favorite ? ', Liked on Letterboxd' : ''}${reaction ? `, ${reaction.label}` : ''}`}
+        accessibilityLabel={`${item.title}${item.year ? `, ${item.year}` : ''}${item.match != null ? `, ${item.match}% match` : ''}${item.favorite ? ', Liked on Letterboxd' : ''}${reaction ? `, ${reaction.ratedLabel}` : ''}`}
         style={tw`w-full rounded-lg`}
       >
         <View style={tw`relative`}>
@@ -1094,9 +1114,11 @@ function RatingCard({
                 tw`absolute top-1.5 right-1.5 flex-row items-center gap-1 rounded-md border px-1.5 py-0.5`,
                 reaction?.value === 'loved'
                   ? tw`border-emerald-500/30 bg-emerald-950/80`
-                  : reaction?.value === 'disliked'
-                    ? tw`border-red-500/30 bg-red-950/80`
-                    : tw`border-white/10 bg-black/80`,
+                  : reaction?.value === 'okay'
+                    ? tw`border-slate-400/30 bg-slate-900/80`
+                    : reaction?.value === 'disliked'
+                      ? tw`border-red-500/30 bg-red-950/80`
+                      : tw`border-white/10 bg-black/80`,
               ]}
             >
               {item.favorite && <T style={[tw`text-xs font-semibold`, { color: reactionColor }]}>♥</T>}

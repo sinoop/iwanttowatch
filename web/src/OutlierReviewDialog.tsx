@@ -183,15 +183,21 @@ function OutlierReviewSession({
 
 function getExpectedReaction(item: OutlierTitle): Reaction {
   if (item.outlier_type === 'predicted_dislike_user_liked') {
-    return 'disliked'
+    return item.predicted_match >= 35 ? 'okay' : 'disliked'
   }
   if (item.outlier_type === 'predicted_like_user_disliked') {
     return item.predicted_match >= 80 ? 'loved' : 'liked'
   }
   if (item.outlier_type === 'loved_rewatch') {
-    return item.predicted_match < 50 ? 'disliked' : 'liked'
+    return item.predicted_match < 40 ? 'disliked' : item.predicted_match < 60 ? 'okay' : 'liked'
   }
-  return item.predicted_match >= 80 ? 'loved' : item.predicted_match >= 50 ? 'liked' : 'disliked'
+  return item.predicted_match >= 80
+    ? 'loved'
+    : item.predicted_match >= 60
+      ? 'liked'
+      : item.predicted_match >= 35
+        ? 'okay'
+        : 'disliked'
 }
 
 function OutlierCard({
@@ -223,7 +229,6 @@ function OutlierCard({
 
   const showOriginal = item.original_title && item.original_title !== item.title
   const isPositive = activeReaction !== 'disliked'
-  const tagOptions = isPositive ? item.liked_tags : item.disliked_tags
 
   const clearRatingMutation = useMutation({
     mutationFn: async () => {
@@ -274,11 +279,7 @@ function OutlierCard({
 
   const handleSetReaction = (reaction: Reaction) => {
     setActiveReaction(reaction)
-    const nextPositive = reaction !== 'disliked'
-    const allowedTags = nextPositive ? item.liked_tags : item.disliked_tags
-    const nextTags = activeTags.filter((t) => allowedTags.some((at) => at.id === t))
-    setActiveTags(nextTags)
-    saveMutation.mutate({ reaction, tags: nextTags })
+    saveMutation.mutate({ reaction, tags: activeTags })
   }
 
   const handleConfirmOpinion = (reaction: Reaction, message = 'Opinion confirmed!') => {
@@ -557,52 +558,66 @@ function OutlierCard({
           </p>
         </div>
       ) : (
-        <div className="mt-5 rounded-xl border border-white/10 bg-white/[0.02] p-4">
+        <div className="mt-5 space-y-4 rounded-xl border border-white/10 bg-white/[0.02] p-4">
           <div className="flex items-center justify-between">
             <p className="text-xs font-semibold uppercase tracking-wider text-white/70">
-              {isPositive ? 'What worked best for you?' : 'What didn’t work?'}
+              What worked &amp; what didn’t?
             </p>
             <span className="text-xs text-white/40">
               {activeTags.length} of {MAX_TAGS} selected
             </span>
           </div>
 
-          <div className="mt-3 flex flex-wrap gap-2">
-            {tagOptions.map((tag) => {
-              const selected = activeTags.includes(tag.id)
-              return (
-                <button
-                  key={tag.id}
-                  type="button"
-                  onClick={() => handleToggleTag(tag.id)}
-                  disabled={!selected && activeTags.length >= MAX_TAGS}
-                  className={`cursor-pointer inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-1 disabled:cursor-not-allowed disabled:opacity-35 ${
-                    selected
-                      ? isPositive
-                        ? 'border-emerald-500/60 bg-emerald-500/20 font-medium text-emerald-200 focus-visible:ring-emerald-500/60'
-                        : 'border-rose-500/60 bg-rose-500/20 font-medium text-rose-200 focus-visible:ring-rose-500/60'
-                      : isPositive
-                      ? 'border-white/10 bg-white/5 text-white/70 hover:border-emerald-500/30 hover:text-white'
-                      : 'border-white/10 bg-white/5 text-white/70 hover:border-rose-500/30 hover:text-white'
-                  }`}
-                >
-                  <TagIcon
-                    tagId={tag.id}
-                    className={`size-3.5 shrink-0 ${
-                      selected
-                        ? isPositive
-                          ? 'text-emerald-200'
-                          : 'text-rose-200'
-                        : isPositive
-                        ? 'text-emerald-400/80'
-                        : 'text-rose-400/80'
-                    }`}
-                  />
-                  <span>{tag.label}</span>
-                </button>
-              )
-            })}
-          </div>
+          {(isPositive
+            ? [
+                { positive: true, title: '+ What worked', options: item.liked_tags },
+                { positive: false, title: '− What didn’t work', options: item.disliked_tags },
+              ]
+            : [
+                { positive: false, title: '− What didn’t work', options: item.disliked_tags },
+                { positive: true, title: '+ What worked', options: item.liked_tags },
+              ]
+          ).map((group) => (
+            <div key={group.title}>
+              <p className="text-[11px] font-medium text-white/55">{group.title}</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {group.options.map((tag) => {
+                  const selected = activeTags.includes(tag.id)
+                  return (
+                    <button
+                      key={tag.id}
+                      type="button"
+                      onClick={() => handleToggleTag(tag.id)}
+                      disabled={!selected && activeTags.length >= MAX_TAGS}
+                      className={`cursor-pointer inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-1 disabled:cursor-not-allowed disabled:opacity-35 ${
+                        selected
+                          ? group.positive
+                            ? 'border-emerald-500/60 bg-emerald-500/20 font-medium text-emerald-200 focus-visible:ring-emerald-500/60'
+                            : 'border-rose-500/60 bg-rose-500/20 font-medium text-rose-200 focus-visible:ring-rose-500/60'
+                          : group.positive
+                          ? 'border-white/10 bg-white/5 text-white/70 hover:border-emerald-500/30 hover:text-white'
+                          : 'border-white/10 bg-white/5 text-white/70 hover:border-rose-500/30 hover:text-white'
+                      }`}
+                    >
+                      <TagIcon
+                        tagId={tag.id}
+                        className={`size-3.5 shrink-0 ${
+                          selected
+                            ? group.positive
+                              ? 'text-emerald-200'
+                              : 'text-rose-200'
+                            : group.positive
+                            ? 'text-emerald-400/80'
+                            : 'text-rose-400/80'
+                        }`}
+                      />
+                      <span>{tag.label}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          ))}
         </div>
       )}
 
