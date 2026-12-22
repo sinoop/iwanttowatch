@@ -132,6 +132,10 @@ class JellyfinClient:
                 "userId": user_id,
                 "includeItemTypes": "Movie",
                 "recursive": "true",
+                # Prevent Jellyfin's "Group movies into collections" setting from hiding
+                # franchise/collection movies behind BoxSet containers (which includeItemTypes=Movie
+                # excludes).
+                "collapseBoxSetItems": "false",
                 "fields": "ProviderIds,OriginalTitle",
                 "enableUserData": "true",
                 "enableImages": "false",

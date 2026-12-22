@@ -31,10 +31,11 @@ class FakeJellyfin:
 
     def __init__(self) -> None:
         self.items: dict[str, dict[str, Any]] = {}
+        self.boxset_items: set[str] = set()
         self.user_data: dict[tuple[uuid.UUID, str], dict[str, Any]] = {}
         self.playlists: dict[str, dict[str, Any]] = {}
 
-    def add(self, name: str, year: int, **provider_ids: str) -> str:
+    def add(self, name: str, year: int, *, in_boxset: bool = False, **provider_ids: str) -> str:
         item_id = uuid.uuid4().hex
         self.items[item_id] = {
             "Id": item_id,
@@ -42,6 +43,8 @@ class FakeJellyfin:
             "ProductionYear": year,
             "ProviderIds": provider_ids,
         }
+        if in_boxset:
+            self.boxset_items.add(item_id)
         return item_id
 
     def play(self, user: uuid.UUID, item_id: str, played: bool = True, **extra: Any) -> None:
@@ -68,10 +71,11 @@ class FakeJellyfin:
         if path == "/Items":
             viewer = uuid.UUID(params["userId"])
             wanted = params.get("ids", "").split(",") if params.get("ids") else None
+            collapse = params.get("collapseBoxSetItems", "true").lower() != "false"
             items = [
                 {**item, "UserData": {"Played": False, **self.user_data.get((viewer, i), {})}}
                 for i, item in self.items.items()
-                if wanted is None or i in wanted
+                if (wanted is None or i in wanted) and not (collapse and i in self.boxset_items)
             ]
             start, limit = int(params["startIndex"]), int(params["limit"])
             page = items[start : start + limit]
@@ -491,3 +495,13 @@ def test_sync_refreshes_stale_titles_without_holding_the_write_lock(tmp_path: Pa
         session.commit()
         assert session.get(Title, 1).fetched_at.date() == utcnow().date()  # type: ignore[union-attr]
     assert blocked == []
+
+
+def test_movies_disables_boxset_collapsing(jellyfin: FakeJellyfin) -> None:
+    """Movies inside Jellyfin collections must still be returned when box-set grouping is on."""
+    standalone = jellyfin.add("The Shining", 1980, Tmdb="694")
+    in_collection = jellyfin.add("The Matrix", 1999, in_boxset=True, Tmdb="603")
+
+    jf_client = JellyfinClient(JELLYFIN, API_KEY)
+    returned_ids = {item["Id"] for item in jf_client.movies(RIYA.hex)}
+    assert returned_ids == {standalone, in_collection}
