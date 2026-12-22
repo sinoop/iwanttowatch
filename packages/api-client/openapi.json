@@ -399,12 +399,6 @@
             "in": "path",
             "required": true,
             "schema": {
-              "enum": [
-                "ollama",
-                "gemini",
-                "openai",
-                "claude"
-              ],
               "type": "string",
               "title": "Provider"
             }
@@ -455,12 +449,6 @@
             "in": "path",
             "required": true,
             "schema": {
-              "enum": [
-                "ollama",
-                "gemini",
-                "openai",
-                "claude"
-              ],
               "type": "string",
               "title": "Provider"
             }
@@ -501,6 +489,46 @@
         }
       }
     },
+    "/api/v1/settings/llm/openai-endpoints/{endpoint_id}": {
+      "delete": {
+        "summary": "Delete Openai Endpoint",
+        "description": "Permanently delete a saved OpenAI-compatible endpoint and clear any references to it.",
+        "operationId": "delete_openai_endpoint_api_v1_settings_llm_openai_endpoints__endpoint_id__delete",
+        "parameters": [
+          {
+            "name": "endpoint_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Endpoint Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerSettings"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/settings/llm/{provider}": {
       "delete": {
         "summary": "Remove Llm",
@@ -512,12 +540,6 @@
             "in": "path",
             "required": true,
             "schema": {
-              "enum": [
-                "ollama",
-                "gemini",
-                "openai",
-                "claude"
-              ],
               "type": "string",
               "title": "Provider"
             }
@@ -10546,13 +10568,7 @@
         "properties": {
           "order": {
             "items": {
-              "type": "string",
-              "enum": [
-                "ollama",
-                "gemini",
-                "openai",
-                "claude"
-              ]
+              "type": "string"
             },
             "type": "array",
             "title": "Order"
@@ -10635,13 +10651,7 @@
         "properties": {
           "order": {
             "items": {
-              "type": "string",
-              "enum": [
-                "ollama",
-                "gemini",
-                "openai",
-                "claude"
-              ]
+              "type": "string"
             },
             "type": "array",
             "title": "Order"
@@ -10752,6 +10762,13 @@
             "type": "array",
             "title": "Openai Models"
           },
+          "openai_endpoints": {
+            "items": {
+              "$ref": "#/components/schemas/OpenAIEndpointOut"
+            },
+            "type": "array",
+            "title": "Openai Endpoints"
+          },
           "default_openai_url": {
             "type": "string",
             "title": "Default Openai Url",
@@ -10845,12 +10862,8 @@
         "properties": {
           "provider": {
             "type": "string",
-            "enum": [
-              "ollama",
-              "gemini",
-              "openai",
-              "claude"
-            ],
+            "maxLength": 60,
+            "minLength": 1,
             "title": "Provider"
           },
           "model": {
@@ -10923,6 +10936,18 @@
             ],
             "title": "Gemini Api Key"
           },
+          "openai_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Openai Name"
+          },
           "openai_base_url": {
             "anyOf": [
               {
@@ -10946,6 +10971,11 @@
               }
             ],
             "title": "Openai Api Key"
+          },
+          "create_new_openai": {
+            "type": "boolean",
+            "title": "Create New Openai",
+            "default": false
           },
           "claude_api_key": {
             "anyOf": [
@@ -11261,6 +11291,52 @@
           "kind"
         ],
         "title": "Offer"
+      },
+      "OpenAIEndpointOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "base_url": {
+            "type": "string",
+            "title": "Base Url"
+          },
+          "configured": {
+            "type": "boolean",
+            "title": "Configured"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "models": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Models"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "base_url",
+          "configured"
+        ],
+        "title": "OpenAIEndpointOut"
       },
       "OutlierTitle": {
         "properties": {
@@ -12165,12 +12241,8 @@
         "properties": {
           "provider": {
             "type": "string",
-            "enum": [
-              "ollama",
-              "gemini",
-              "openai",
-              "claude"
-            ],
+            "maxLength": 60,
+            "minLength": 1,
             "title": "Provider"
           },
           "model": {

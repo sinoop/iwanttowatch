@@ -630,3 +630,113 @@ def test_multiple_models_per_provider_and_purpose_model_routing(
         "/api/v1/settings/llm/gemini/models", params={"model": "gemini-2.5-flash-lite"}
     )
     assert rem_last.status_code == 400
+
+
+def test_multiple_openai_compatible_endpoints_and_routing(
+    client: TestClient, mock: respx.MockRouter
+) -> None:
+    openrouter_route = mock.post("https://openrouter.ai/api/v1/chat/completions").mock(
+        return_value=httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": "from-openrouter"}}]},
+        )
+    )
+    groq_route = mock.post("https://api.groq.com/openai/v1/chat/completions").mock(
+        return_value=httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": "from-groq"}}]},
+        )
+    )
+
+    # Create first OpenAI-compatible endpoint (OpenRouter) -> id 'openai'.
+    res1 = client.put(
+        "/api/v1/settings/llm",
+        json={
+            "provider": "openai",
+            "openai_base_url": "https://openrouter.ai/api/v1",
+            "openai_api_key": "sk-or-v1-first",
+            "model": "google/gemma-3-27b-it:free",
+            "create_new_openai": True,
+        },
+    )
+    assert res1.status_code == 200, res1.text
+    llm1 = res1.json()["llm"]
+    assert len(llm1["openai_endpoints"]) == 1
+    ep1 = llm1["openai_endpoints"][0]
+    assert ep1["id"] == "openai"
+    assert ep1["name"] == "OpenRouter"
+    assert ep1["base_url"] == "https://openrouter.ai/api/v1"
+    assert ep1["models"] == ["google/gemma-3-27b-it:free"]
+
+    # Create second OpenAI-compatible endpoint (Groq) -> id 'openai:groq'.
+    res2 = client.put(
+        "/api/v1/settings/llm",
+        json={
+            "provider": "openai",
+            "openai_name": "Groq",
+            "openai_base_url": "https://api.groq.com/openai/v1",
+            "openai_api_key": "gsk-second",
+            "model": "llama-3.3-70b-versatile",
+            "create_new_openai": True,
+        },
+    )
+    assert res2.status_code == 200, res2.text
+    llm2 = res2.json()["llm"]
+    assert [ep["id"] for ep in llm2["openai_endpoints"]] == ["openai", "openai:groq"]
+    assert llm2["order"] == ["openai", "openai:groq"]
+    # Secrets are never returned.
+    assert "sk-or-v1-first" not in res2.text
+    assert "gsk-second" not in res2.text
+
+    # Add a second model to Groq without losing its key or changing its default.
+    res3 = client.put(
+        "/api/v1/settings/llm",
+        json={
+            "provider": "openai:groq",
+            "openai_base_url": "https://api.groq.com/openai/v1",
+            "model": "llama-3.1-8b-instant",
+            "set_as_default": False,
+        },
+    )
+    assert res3.status_code == 200, res3.text
+    groq_ep = next(ep for ep in res3.json()["llm"]["openai_endpoints"] if ep["id"] == "openai:groq")
+    assert groq_ep["model"] == "llama-3.3-70b-versatile"
+    assert groq_ep["models"] == ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"]
+
+    # Pin 'why' to Groq's fast 8b model and 'suggestions' to OpenRouter.
+    res_p = client.put(
+        "/api/v1/settings/llm/purposes",
+        json={
+            "purpose_models": {
+                "why": {"provider": "openai:groq", "model": "llama-3.1-8b-instant"},
+                "suggestions": {"provider": "openai", "model": "google/gemma-3-27b-it:free"},
+            }
+        },
+    )
+    assert res_p.status_code == 200, res_p.text
+
+    with Session(client.app.state.engine) as session:  # type: ignore[attr-defined]
+        why_llm = provider_from_settings(session, "why")
+        assert why_llm is not None
+        assert why_llm.generate("sys", "hi") == "from-groq"
+        assert groq_route.calls.last.request.headers["authorization"] == "Bearer gsk-second"
+        assert json.loads(groq_route.calls.last.request.content)["model"] == "llama-3.1-8b-instant"
+
+        sugg_llm = provider_from_settings(session, "suggestions")
+        assert sugg_llm is not None
+        assert sugg_llm.generate("sys", "hi") == "from-openrouter"
+        assert (
+            openrouter_route.calls.last.request.headers["authorization"] == "Bearer sk-or-v1-first"
+        )
+
+    # Deleting the Groq endpoint removes it from endpoints, order, and purpose_models.
+    deleted = client.delete("/api/v1/settings/llm/openai-endpoints/openai:groq")
+    assert deleted.status_code == 200, deleted.text
+    after = deleted.json()["llm"]
+    assert [ep["id"] for ep in after["openai_endpoints"]] == ["openai"]
+    assert after["order"] == ["openai"]
+    assert "why" not in after["purpose_models"]
+    assert after["purpose_models"]["suggestions"] == {
+        "provider": "openai",
+        "model": "google/gemma-3-27b-it:free",
+    }

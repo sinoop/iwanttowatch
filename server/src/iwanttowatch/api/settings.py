@@ -41,21 +41,27 @@ from iwanttowatch.llm import (
     OLLAMA_SEARXNG_URL_SETTING,
     OLLAMA_URL_SETTING,
     OLLAMA_WEB_SEARCH_KEY_SETTING,
-    OPENAI_KEY_SETTING,
-    OPENAI_URL_SETTING,
     ORDER_SETTING,
     TOGGLEABLE_PURPOSES,
     LlmError,
+    OpenAIEndpoint,
     ProviderName,
     ToggleablePurpose,
     clean_api_key,
     clean_openai_base_url,
     default_openai_model_for,
     disabled_purposes,
+    find_openai_endpoint,
+    infer_openai_name,
+    is_openai_provider,
+    is_valid_provider_id,
     llm_order,
+    make_openai_endpoint_id,
     make_provider,
     models_for,
+    openai_endpoints,
     purpose_models,
+    save_openai_endpoints,
     set_models_for,
     set_purpose_models,
 )
@@ -79,13 +85,22 @@ router = APIRouter(prefix="/api/v1/settings")
 
 
 class PurposeModel(BaseModel):
-    provider: ProviderName
+    provider: str = Field(min_length=1, max_length=60)
     model: str = Field(min_length=1, max_length=200)
+
+
+class OpenAIEndpointOut(BaseModel):
+    id: str
+    name: str
+    base_url: str
+    configured: bool
+    model: str | None = None
+    models: list[str] = Field(default_factory=list)
 
 
 class LlmSettings(BaseModel):
     # The providers in use, asked in this order until one answers; empty means off.
-    order: list[ProviderName]
+    order: list[str]
     ollama_url: str | None
     ollama_model: str | None
     ollama_models: list[str] = Field(default_factory=list)
@@ -99,6 +114,7 @@ class LlmSettings(BaseModel):
     openai_configured: bool = False
     openai_model: str | None = None
     openai_models: list[str] = Field(default_factory=list)
+    openai_endpoints: list[OpenAIEndpointOut] = Field(default_factory=list)
     default_openai_url: str = DEFAULT_OPENAI_URL
     default_openai_model: str = DEFAULT_OPENAI_MODEL
     claude_configured: bool = False
@@ -243,11 +259,11 @@ class JellyfinUpdate(BaseModel):
 
 
 class LlmOrder(BaseModel):
-    order: list[ProviderName]
+    order: list[str]
 
 
 class LlmUpdate(BaseModel):
-    provider: ProviderName
+    provider: str = Field(min_length=1, max_length=60)
     model: str | None = Field(default=None, max_length=200)
     # Whether this model should become the provider's default model (used in the fallback order).
     set_as_default: bool = True
@@ -257,8 +273,11 @@ class LlmUpdate(BaseModel):
     ollama_searxng_url: str | None = Field(default=None, max_length=500)
     # Omit to keep the stored key.
     gemini_api_key: str | None = Field(default=None, max_length=500)
+    openai_name: str | None = Field(default=None, max_length=80)
     openai_base_url: str | None = Field(default=None, max_length=500)
     openai_api_key: str | None = Field(default=None, max_length=500)
+    # Set true to add an extra OpenAI-compatible endpoint instead of updating an existing one.
+    create_new_openai: bool = False
     claude_api_key: str | None = Field(default=None, max_length=500)
 
 
@@ -388,6 +407,10 @@ def _settings_out(
         latest_release_url = None
         update_available = False
         update_checked_at = None
+    saved_openai_endpoints = openai_endpoints(session)
+    primary_openai = next((ep for ep in saved_openai_endpoints if ep.id == "openai"), None) or (
+        saved_openai_endpoints[0] if saved_openai_endpoints else None
+    )
     return ServerSettings(
         version=__version__,
         update_check_enabled=update_enabled,
@@ -418,10 +441,21 @@ def _settings_out(
             gemini_configured=get_setting(session, GEMINI_KEY_SETTING) is not None,
             gemini_model=get_setting(session, MODEL_SETTING_FOR["gemini"]),
             gemini_models=models_for(session, "gemini"),
-            openai_base_url=get_setting(session, OPENAI_URL_SETTING),
-            openai_configured=get_setting(session, OPENAI_KEY_SETTING) is not None,
-            openai_model=get_setting(session, MODEL_SETTING_FOR["openai"]),
-            openai_models=models_for(session, "openai"),
+            openai_base_url=primary_openai.base_url if primary_openai else None,
+            openai_configured=bool(primary_openai and primary_openai.api_key),
+            openai_model=primary_openai.model if primary_openai else None,
+            openai_models=list(primary_openai.models) if primary_openai else [],
+            openai_endpoints=[
+                OpenAIEndpointOut(
+                    id=ep.id,
+                    name=ep.name,
+                    base_url=ep.base_url,
+                    configured=bool(ep.api_key),
+                    model=ep.model or None,
+                    models=list(ep.models),
+                )
+                for ep in saved_openai_endpoints
+            ],
             claude_configured=get_setting(session, CLAUDE_KEY_SETTING) is not None,
             claude_model=get_setting(session, MODEL_SETTING_FOR["claude"]),
             claude_models=models_for(session, "claude"),
@@ -551,8 +585,13 @@ def disconnect_radarr(_admin: AdminUser, request: Request, session: DbSession) -
     return _settings_out(session, True, request.app.state.update_checker)
 
 
-def _set_order(session: Session, order: list[ProviderName]) -> None:
+def _set_order(session: Session, order: list[str]) -> None:
     set_setting(session, ORDER_SETTING, ",".join(order) or None)
+
+
+def _require_valid_provider(provider: str) -> None:
+    if not is_valid_provider_id(provider):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Unknown provider '{provider}'")
 
 
 @router.put("/llm/order")
@@ -569,33 +608,44 @@ def order_llms(
 
 @router.put("/llm/{provider}/default-model")
 def set_llm_default_model(
-    provider: ProviderName,
+    provider: str,
     body: LlmDefaultModel,
     _admin: AdminUser,
     request: Request,
     session: DbSession,
 ) -> ServerSettings:
     """Choose which saved model is this provider's default in the fallback order."""
+    _require_valid_provider(provider)
     model = body.model.strip()
     saved = models_for(session, provider)
     if model not in saved:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST, f"Model '{model}' is not saved for {provider}"
         )
-    set_setting(session, MODEL_SETTING_FOR[provider], model)
+    if is_openai_provider(provider):
+        eps = openai_endpoints(session)
+        for ep in eps:
+            if ep.id == provider:
+                ep.model = model
+                break
+        save_openai_endpoints(session, eps)
+    else:
+        built_in: ProviderName = provider  # type: ignore[assignment]
+        set_setting(session, MODEL_SETTING_FOR[built_in], model)
     session.commit()
     return _settings_out(session, True, request.app.state.update_checker)
 
 
 @router.delete("/llm/{provider}/models")
 def remove_llm_model(
-    provider: ProviderName,
+    provider: str,
     _admin: AdminUser,
     request: Request,
     session: DbSession,
     model: str = Query(min_length=1, max_length=200),
 ) -> ServerSettings:
     """Remove a saved model from a provider and clear any per-feature overrides using it."""
+    _require_valid_provider(provider)
     target = model.strip()
     saved = models_for(session, provider)
     if target not in saved:
@@ -609,9 +659,20 @@ def remove_llm_model(
             "turn the provider off instead",
         )
     remaining = [m for m in saved if m != target]
-    set_models_for(session, provider, remaining)
-    if get_setting(session, MODEL_SETTING_FOR[provider]) == target:
-        set_setting(session, MODEL_SETTING_FOR[provider], remaining[0] if remaining else None)
+    if is_openai_provider(provider):
+        eps = openai_endpoints(session)
+        for ep in eps:
+            if ep.id == provider:
+                ep.models = remaining
+                if ep.model == target:
+                    ep.model = remaining[0] if remaining else ""
+                break
+        save_openai_endpoints(session, eps)
+    else:
+        built_in: ProviderName = provider  # type: ignore[assignment]
+        set_models_for(session, provider, remaining)
+        if get_setting(session, MODEL_SETTING_FOR[built_in]) == target:
+            set_setting(session, MODEL_SETTING_FOR[built_in], remaining[0] if remaining else None)
     current_overrides = purpose_models(session)
     cleaned_overrides = {
         purpose: entry
@@ -624,11 +685,35 @@ def remove_llm_model(
     return _settings_out(session, True, request.app.state.update_checker)
 
 
+@router.delete("/llm/openai-endpoints/{endpoint_id}")
+def delete_openai_endpoint(
+    endpoint_id: str, _admin: AdminUser, request: Request, session: DbSession
+) -> ServerSettings:
+    """Permanently delete a saved OpenAI-compatible endpoint and clear any references to it."""
+    if not is_openai_provider(endpoint_id):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Invalid endpoint '{endpoint_id}'")
+    eps = openai_endpoints(session)
+    remaining = [ep for ep in eps if ep.id != endpoint_id]
+    if len(remaining) == len(eps):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"Endpoint '{endpoint_id}' not found")
+    save_openai_endpoints(session, remaining)
+    _set_order(session, [name for name in llm_order(session) if name != endpoint_id])
+    current_overrides = purpose_models(session)
+    cleaned_overrides = {
+        purpose: entry for purpose, entry in current_overrides.items() if entry[0] != endpoint_id
+    }
+    if len(cleaned_overrides) != len(current_overrides):
+        set_purpose_models(session, cleaned_overrides)
+    session.commit()
+    return _settings_out(session, True, request.app.state.update_checker)
+
+
 @router.delete("/llm/{provider}")
 def remove_llm(
-    provider: ProviderName, _admin: AdminUser, request: Request, session: DbSession
+    provider: str, _admin: AdminUser, request: Request, session: DbSession
 ) -> ServerSettings:
     """Stop using a provider; its settings stay for turning it back on."""
+    _require_valid_provider(provider)
     _set_order(session, [name for name in llm_order(session) if name != provider])
     session.commit()
     return _settings_out(session, True, request.app.state.update_checker)
@@ -640,35 +725,45 @@ def set_llm(
 ) -> ServerSettings:
     """Set up an LLM provider after a short test prompt. A new provider is asked after
     the ones already in use."""
+    _require_valid_provider(body.provider)
+    is_openai = is_openai_provider(body.provider)
+    eps = openai_endpoints(session) if is_openai else []
+    existing_ep = (
+        None
+        if (is_openai and body.create_new_openai)
+        else (find_openai_endpoint(session, body.provider) if is_openai else None)
+    )
     gemini_key = clean_api_key(body.gemini_api_key) or clean_api_key(
         get_setting(session, GEMINI_KEY_SETTING)
     )
     stored_openai_url = (
-        clean_openai_base_url(get_setting(session, OPENAI_URL_SETTING)) or DEFAULT_OPENAI_URL
+        clean_openai_base_url(existing_ep.base_url) if existing_ep else DEFAULT_OPENAI_URL
     )
     openai_url = clean_openai_base_url(body.openai_base_url) or stored_openai_url
     provided_openai_key = clean_api_key(body.openai_api_key)
     openai_key = provided_openai_key or (
-        clean_api_key(get_setting(session, OPENAI_KEY_SETTING))
-        if openai_url == stored_openai_url
+        clean_api_key(existing_ep.api_key)
+        if existing_ep is not None and openai_url == stored_openai_url
         else ""
     )
     claude_key = clean_api_key(body.claude_api_key) or clean_api_key(
         get_setting(session, CLAUDE_KEY_SETTING)
     )
     ollama_url = (body.ollama_url or "").strip() or None
-    default_model = {
-        "gemini": DEFAULT_GEMINI_MODEL,
-        "openai": default_openai_model_for(openai_url),
-        "claude": DEFAULT_CLAUDE_MODEL,
-        "ollama": "",
-    }[body.provider]
+    if is_openai:
+        default_model = default_openai_model_for(openai_url)
+    else:
+        default_model = {
+            "gemini": DEFAULT_GEMINI_MODEL,
+            "claude": DEFAULT_CLAUDE_MODEL,
+            "ollama": "",
+        }[body.provider]
     model = (body.model or "").strip() or default_model
     if body.provider == "ollama" and not (ollama_url and model):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Enter the Ollama URL and a model name")
     if body.provider == "gemini" and not gemini_key:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Enter a Gemini API key")
-    if body.provider == "openai":
+    if is_openai:
         lower_url = openai_url.lower()
         if "openrouter.ai" in lower_url:
             if not openai_key:
@@ -689,11 +784,20 @@ def set_llm(
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Enter an API key or custom base URL")
     if body.provider == "claude" and not claude_key:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Enter an Anthropic API key")
+
+    target_provider = body.provider
+    if is_openai and (body.create_new_openai or existing_ep is None):
+        existing_ids = {ep.id for ep in eps}
+        if body.create_new_openai or target_provider in existing_ids:
+            target_provider = make_openai_endpoint_id(
+                body.openai_name or "", openai_url, existing_ids
+            )
+
     try:
         llm = make_provider(
             session,
             "test",
-            body.provider,
+            target_provider,
             model,
             ollama_url,
             gemini_key,
@@ -706,53 +810,85 @@ def set_llm(
     except LlmError as error:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Test failed: {error}") from error
 
-    openai_url_changed = body.provider == "openai" and openai_url != stored_openai_url
-    if body.provider == "ollama":
-        set_setting(session, OLLAMA_URL_SETTING, ollama_url)
-        if body.clear_ollama_web_search_api_key:
-            set_setting(session, OLLAMA_WEB_SEARCH_KEY_SETTING, None)
-        elif body.ollama_web_search_api_key and body.ollama_web_search_api_key.strip():
-            set_setting(
-                session, OLLAMA_WEB_SEARCH_KEY_SETTING, body.ollama_web_search_api_key.strip()
+    if is_openai:
+        openai_url_changed = existing_ep is not None and openai_url != stored_openai_url
+        ep_name = (body.openai_name or "").strip() or (
+            existing_ep.name
+            if existing_ep is not None and not openai_url_changed
+            else infer_openai_name(openai_url)
+        )
+        if existing_ep is None:
+            eps.append(
+                OpenAIEndpoint(
+                    id=target_provider,
+                    name=ep_name,
+                    base_url=openai_url,
+                    api_key=openai_key,
+                    model=model,
+                    models=[model],
+                )
             )
-        if body.ollama_searxng_url is not None:
-            set_setting(
-                session,
-                OLLAMA_SEARXNG_URL_SETTING,
-                body.ollama_searxng_url.strip().rstrip("/") or None,
+        else:
+            existing_models = [] if openai_url_changed else list(existing_ep.models)
+            if model not in existing_models:
+                existing_models.append(model)
+            new_default = (
+                model
+                if (body.set_as_default or openai_url_changed or not existing_ep.model)
+                else existing_ep.model
             )
-    elif body.provider == "gemini":
-        set_setting(session, GEMINI_KEY_SETTING, gemini_key)
-    elif body.provider == "openai":
-        set_setting(session, OPENAI_URL_SETTING, openai_url)
-        if openai_key:
-            set_setting(session, OPENAI_KEY_SETTING, openai_key)
+            for ep in eps:
+                if ep.id == existing_ep.id:
+                    ep.name = ep_name
+                    ep.base_url = openai_url
+                    if openai_key:
+                        ep.api_key = openai_key
+                    elif openai_url_changed:
+                        ep.api_key = ""
+                    ep.model = new_default
+                    ep.models = existing_models
+                    break
+            if openai_url_changed:
+                current_overrides = purpose_models(session)
+                cleaned_overrides = {
+                    purpose: entry
+                    for purpose, entry in current_overrides.items()
+                    if entry[0] != existing_ep.id or entry[1] in existing_models
+                }
+                if len(cleaned_overrides) != len(current_overrides):
+                    set_purpose_models(session, cleaned_overrides)
+        save_openai_endpoints(session, eps)
     else:
-        set_setting(session, CLAUDE_KEY_SETTING, claude_key)
+        if body.provider == "ollama":
+            set_setting(session, OLLAMA_URL_SETTING, ollama_url)
+            if body.clear_ollama_web_search_api_key:
+                set_setting(session, OLLAMA_WEB_SEARCH_KEY_SETTING, None)
+            elif body.ollama_web_search_api_key and body.ollama_web_search_api_key.strip():
+                set_setting(
+                    session, OLLAMA_WEB_SEARCH_KEY_SETTING, body.ollama_web_search_api_key.strip()
+                )
+            if body.ollama_searxng_url is not None:
+                set_setting(
+                    session,
+                    OLLAMA_SEARXNG_URL_SETTING,
+                    body.ollama_searxng_url.strip().rstrip("/") or None,
+                )
+        elif body.provider == "gemini":
+            set_setting(session, GEMINI_KEY_SETTING, gemini_key)
+        else:
+            set_setting(session, CLAUDE_KEY_SETTING, claude_key)
 
-    existing_models = [] if openai_url_changed else models_for(session, body.provider)
-    if model not in existing_models:
-        existing_models.append(model)
-    set_models_for(session, body.provider, existing_models)
-    if (
-        body.set_as_default
-        or openai_url_changed
-        or not get_setting(session, MODEL_SETTING_FOR[body.provider])
-    ):
-        set_setting(session, MODEL_SETTING_FOR[body.provider], model)
-    if openai_url_changed:
-        current_overrides = purpose_models(session)
-        cleaned_overrides = {
-            purpose: entry
-            for purpose, entry in current_overrides.items()
-            if entry[0] != "openai" or entry[1] in existing_models
-        }
-        if len(cleaned_overrides) != len(current_overrides):
-            set_purpose_models(session, cleaned_overrides)
+        built_in: ProviderName = body.provider  # type: ignore[assignment]
+        existing_models = models_for(session, body.provider)
+        if model not in existing_models:
+            existing_models.append(model)
+        set_models_for(session, body.provider, existing_models)
+        if body.set_as_default or not get_setting(session, MODEL_SETTING_FOR[built_in]):
+            set_setting(session, MODEL_SETTING_FOR[built_in], model)
 
     order = llm_order(session)
-    if body.provider not in order:
-        _set_order(session, [*order, body.provider])
+    if target_provider not in order:
+        _set_order(session, [*order, target_provider])
     session.commit()
     return _settings_out(session, True, request.app.state.update_checker)
 
@@ -853,10 +989,11 @@ def set_llm_purposes(
         ordered = [purpose for purpose in TOGGLEABLE_PURPOSES if purpose in disabled_set]
         set_setting(session, DISABLED_PURPOSES_SETTING, ",".join(ordered) if ordered else None)
     if body.purpose_models is not None:
-        cleaned: dict[ToggleablePurpose, tuple[ProviderName, str]] = {}
+        cleaned: dict[ToggleablePurpose, tuple[str, str]] = {}
         for purpose, choice in body.purpose_models.items():
             if choice is None:
                 continue
+            _require_valid_provider(choice.provider)
             model = choice.model.strip()
             if not model:
                 continue

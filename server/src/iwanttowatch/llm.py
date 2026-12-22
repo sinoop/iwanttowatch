@@ -9,9 +9,12 @@ see in Settings how often it's called and what it was sent.
 
 import json
 import logging
+import re
 import time
+from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any, Literal, Protocol
+from urllib.parse import urlparse
 
 import httpx
 from sqlalchemy import delete, select
@@ -41,6 +44,8 @@ OPENAI_URL_SETTING = "openai_base_url"
 OPENAI_KEY_SETTING = "openai_api_key"
 OPENAI_MODEL_SETTING = "openai_model"
 OPENAI_MODELS_SETTING = "openai_models"
+# JSON array of OpenAI-compatible endpoints (id, name, base_url, api_key, model, models).
+OPENAI_ENDPOINTS_SETTING = "openai_endpoints"
 CLAUDE_KEY_SETTING = "claude_api_key"
 CLAUDE_MODEL_SETTING = "claude_model"
 CLAUDE_MODELS_SETTING = "claude_models"
@@ -128,6 +133,72 @@ TOGGLEABLE_PURPOSES: tuple[ToggleablePurpose, ...] = (
 )
 ProviderName = Literal["ollama", "gemini", "openai", "claude"]
 PROVIDERS: tuple[ProviderName, ...] = ("ollama", "gemini", "openai", "claude")
+
+_OPENAI_SUB_ID_RE = re.compile(r"^openai:[a-z0-9_-]{1,40}$")
+
+
+@dataclass
+class OpenAIEndpoint:
+    id: str
+    name: str
+    base_url: str
+    api_key: str
+    model: str
+    models: list[str]
+
+
+def is_openai_provider(provider: str) -> bool:
+    """Whether a provider ID refers to the primary or a named OpenAI-compatible endpoint."""
+    return provider == "openai" or bool(_OPENAI_SUB_ID_RE.match(provider))
+
+
+def is_valid_provider_id(provider: str) -> bool:
+    """Whether a provider ID is a built-in provider or a valid OpenAI-compatible endpoint ID."""
+    return provider in PROVIDERS or is_openai_provider(provider)
+
+
+def infer_openai_name(base_url: str | None) -> str:
+    """Pick a short, readable default display name from an OpenAI-compatible base URL."""
+    url = clean_openai_base_url(base_url) or DEFAULT_OPENAI_URL
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    if "openrouter.ai" in host:
+        return "OpenRouter"
+    if "groq.com" in host:
+        return "Groq"
+    if "mistral.ai" in host:
+        return "Mistral"
+    if host == "api.openai.com":
+        return "OpenAI"
+    if "together.xyz" in host:
+        return "Together"
+    if "deepseek.com" in host:
+        return "DeepSeek"
+    if "fireworks.ai" in host:
+        return "Fireworks"
+    if "perplexity.ai" in host:
+        return "Perplexity"
+    if host in ("localhost", "127.0.0.1", "::1"):
+        return f"Local ({parsed.port})" if parsed.port else "Local OpenAI"
+    if host:
+        return host
+    return "OpenAI-compatible"
+
+
+def make_openai_endpoint_id(name: str, base_url: str, existing_ids: set[str]) -> str:
+    """Create a unique provider ID for a new OpenAI-compatible endpoint."""
+    if "openai" not in existing_ids:
+        return "openai"
+    raw = (name or "").strip() or infer_openai_name(base_url)
+    slug = re.sub(r"[^a-z0-9]+", "-", raw.lower()).strip("-")[:32] or "endpoint"
+    candidate = f"openai:{slug}"
+    if candidate not in existing_ids:
+        return candidate
+    suffix = 2
+    while f"openai:{slug[:28]}-{suffix}" in existing_ids:
+        suffix += 1
+    return f"openai:{slug[:28]}-{suffix}"
+
 
 MODEL_SETTING_FOR: dict[ProviderName, str] = {
     "ollama": OLLAMA_MODEL_SETTING,
@@ -683,7 +754,7 @@ def make_provider(
         )
     elif provider == "gemini" and gemini_api_key:
         inner = GeminiProvider(gemini_api_key, model)
-    elif provider == "openai" and (openai_api_key or openai_url):
+    elif is_openai_provider(provider) and (openai_api_key or openai_url):
         inner = OpenAICompatibleProvider(
             openai_api_key or "", model, openai_url or DEFAULT_OPENAI_URL
         )
@@ -725,10 +796,139 @@ class FallbackProvider:
         raise failure
 
 
-def llm_order(session: Session) -> list[ProviderName]:
+def _clean_model_list(items: Any, primary: str = "") -> list[str]:
+    cleaned: list[str] = []
+    if isinstance(items, list):
+        for item in items:
+            if isinstance(item, str):
+                m = item.strip()
+                if m and m not in cleaned:
+                    cleaned.append(m)
+    p = primary.strip()
+    if p and p not in cleaned:
+        cleaned.insert(0, p)
+    return cleaned
+
+
+def openai_endpoints(session: Session) -> list[OpenAIEndpoint]:
+    """All configured OpenAI-compatible endpoints, with legacy single-endpoint fallback."""
+    raw = get_setting(session, OPENAI_ENDPOINTS_SETTING)
+    endpoints: list[OpenAIEndpoint] = []
+    seen: set[str] = set()
+    if raw:
+        try:
+            parsed = json.loads(raw)
+        except ValueError:
+            parsed = []
+        if isinstance(parsed, list):
+            for item in parsed:
+                if not isinstance(item, dict):
+                    continue
+                ep_id = str(item.get("id") or "").strip()
+                if not is_openai_provider(ep_id) or ep_id in seen:
+                    continue
+                base_url = clean_openai_base_url(str(item.get("base_url") or ""))
+                if not base_url:
+                    base_url = DEFAULT_OPENAI_URL
+                api_key = clean_api_key(str(item.get("api_key") or ""))
+                model = str(item.get("model") or "").strip() or default_openai_model_for(base_url)
+                models = _clean_model_list(item.get("models"), primary=model)
+                name = str(item.get("name") or "").strip() or infer_openai_name(base_url)
+                seen.add(ep_id)
+                endpoints.append(
+                    OpenAIEndpoint(
+                        id=ep_id,
+                        name=name,
+                        base_url=base_url,
+                        api_key=api_key,
+                        model=model,
+                        models=models,
+                    )
+                )
+        return endpoints
+
+    # Legacy single-endpoint fallback when OPENAI_ENDPOINTS_SETTING hasn't been written yet.
+    legacy_url = clean_openai_base_url(get_setting(session, OPENAI_URL_SETTING))
+    legacy_key = clean_api_key(get_setting(session, OPENAI_KEY_SETTING))
+    legacy_model = (get_setting(session, OPENAI_MODEL_SETTING) or "").strip()
+    raw_order = [n.strip() for n in (get_setting(session, ORDER_SETTING) or "").split(",")]
+    if legacy_url or legacy_key or legacy_model or "openai" in raw_order:
+        url = legacy_url or DEFAULT_OPENAI_URL
+        model = legacy_model or default_openai_model_for(url)
+        legacy_models_raw = get_setting(session, OPENAI_MODELS_SETTING)
+        try:
+            parsed_models = json.loads(legacy_models_raw) if legacy_models_raw else []
+        except ValueError:
+            parsed_models = []
+        models = _clean_model_list(parsed_models, primary=model)
+        endpoints.append(
+            OpenAIEndpoint(
+                id="openai",
+                name=infer_openai_name(url),
+                base_url=url,
+                api_key=legacy_key,
+                model=model,
+                models=models,
+            )
+        )
+    return endpoints
+
+
+def find_openai_endpoint(session: Session, provider_id: str) -> OpenAIEndpoint | None:
+    """Look up an OpenAI-compatible endpoint by its provider ID."""
+    for ep in openai_endpoints(session):
+        if ep.id == provider_id:
+            return ep
+    return None
+
+
+def save_openai_endpoints(session: Session, endpoints: list[OpenAIEndpoint]) -> None:
+    """Persist all OpenAI-compatible endpoints and keep legacy single-endpoint settings in sync."""
+    payload = [
+        {
+            "id": ep.id,
+            "name": ep.name.strip() or infer_openai_name(ep.base_url),
+            "base_url": clean_openai_base_url(ep.base_url) or DEFAULT_OPENAI_URL,
+            "api_key": clean_api_key(ep.api_key),
+            "model": ep.model.strip(),
+            "models": _clean_model_list(ep.models, primary=ep.model),
+        }
+        for ep in endpoints
+        if is_openai_provider(ep.id)
+    ]
+    set_setting(session, OPENAI_ENDPOINTS_SETTING, json.dumps(payload) if payload else None)
+    primary = next((ep for ep in endpoints if ep.id == "openai"), None) or (
+        endpoints[0] if endpoints else None
+    )
+    if primary is None:
+        set_setting(session, OPENAI_URL_SETTING, None)
+        set_setting(session, OPENAI_KEY_SETTING, None)
+        set_setting(session, OPENAI_MODEL_SETTING, None)
+        set_setting(session, OPENAI_MODELS_SETTING, None)
+    else:
+        set_setting(session, OPENAI_URL_SETTING, primary.base_url)
+        set_setting(session, OPENAI_KEY_SETTING, primary.api_key or None)
+        set_setting(session, OPENAI_MODEL_SETTING, primary.model or None)
+        set_setting(
+            session,
+            OPENAI_MODELS_SETTING,
+            json.dumps(primary.models) if primary.models else None,
+        )
+
+
+def llm_order(session: Session) -> list[str]:
     """The providers in use, first choice first."""
-    names = (get_setting(session, ORDER_SETTING) or "").split(",")
-    return sorted((name for name in PROVIDERS if name in names), key=names.index)
+    raw = [name.strip() for name in (get_setting(session, ORDER_SETTING) or "").split(",")]
+    known_openai = {ep.id for ep in openai_endpoints(session)}
+    result: list[str] = []
+    for name in raw:
+        if not name or name in result:
+            continue
+        if name in ("ollama", "gemini", "claude") or (
+            is_openai_provider(name) and (name in known_openai or name == "openai")
+        ):
+            result.append(name)
+    return result
 
 
 def disabled_purposes(session: Session) -> list[ToggleablePurpose]:
@@ -748,10 +948,13 @@ def is_purpose_enabled(session: Session, purpose: Purpose) -> bool:
     return purpose not in disabled_purposes(session)
 
 
-def model_for(session: Session, name: ProviderName) -> str:
+def model_for(session: Session, name: str) -> str:
     if name == "ollama":
         return get_setting(session, OLLAMA_MODEL_SETTING) or ""
-    if name == "openai":
+    if is_openai_provider(name):
+        ep = find_openai_endpoint(session, name)
+        if ep is not None:
+            return ep.model or default_openai_model_for(ep.base_url)
         return get_setting(session, OPENAI_MODEL_SETTING) or default_openai_model_for(
             get_setting(session, OPENAI_URL_SETTING)
         )
@@ -760,9 +963,17 @@ def model_for(session: Session, name: ProviderName) -> str:
     return get_setting(session, GEMINI_MODEL_SETTING) or DEFAULT_GEMINI_MODEL
 
 
-def models_for(session: Session, name: ProviderName) -> list[str]:
+def models_for(session: Session, name: str) -> list[str]:
     """All saved models for a provider, always including its primary model if set."""
-    raw = get_setting(session, MODELS_SETTING_FOR[name])
+    if is_openai_provider(name):
+        ep = find_openai_endpoint(session, name)
+        if ep is not None:
+            return _clean_model_list(ep.models, primary=ep.model)
+        return []
+    if name not in MODELS_SETTING_FOR:
+        return []
+    provider_name: ProviderName = name
+    raw = get_setting(session, MODELS_SETTING_FOR[provider_name])
     models: list[str] = []
     if raw:
         try:
@@ -775,7 +986,7 @@ def models_for(session: Session, name: ProviderName) -> list[str]:
                     clean = item.strip()
                     if clean and clean not in models:
                         models.append(clean)
-    primary = (get_setting(session, MODEL_SETTING_FOR[name]) or "").strip()
+    primary = (get_setting(session, MODEL_SETTING_FOR[provider_name]) or "").strip()
     if primary and primary not in models:
         models.insert(0, primary)
     if not models and name in llm_order(session):
@@ -785,18 +996,27 @@ def models_for(session: Session, name: ProviderName) -> list[str]:
     return models
 
 
-def set_models_for(session: Session, name: ProviderName, models: list[str]) -> list[str]:
+def set_models_for(session: Session, name: str, models: list[str]) -> list[str]:
     """Persist a provider's deduplicated list of saved models."""
-    cleaned: list[str] = []
-    for item in models:
-        m = item.strip()
-        if m and m not in cleaned:
-            cleaned.append(m)
-    set_setting(session, MODELS_SETTING_FOR[name], json.dumps(cleaned) if cleaned else None)
+    cleaned = _clean_model_list(models)
+    if is_openai_provider(name):
+        eps = openai_endpoints(session)
+        for ep in eps:
+            if ep.id == name:
+                ep.models = cleaned
+                break
+        save_openai_endpoints(session, eps)
+        return cleaned
+    if name not in MODELS_SETTING_FOR:
+        return cleaned
+    provider_name: ProviderName = name
+    set_setting(
+        session, MODELS_SETTING_FOR[provider_name], json.dumps(cleaned) if cleaned else None
+    )
     return cleaned
 
 
-def purpose_models(session: Session) -> dict[ToggleablePurpose, tuple[ProviderName, str]]:
+def purpose_models(session: Session) -> dict[ToggleablePurpose, tuple[str, str]]:
     """Per-purpose (provider, model) overrides configured by an admin."""
     raw = get_setting(session, PURPOSE_MODELS_SETTING)
     if not raw:
@@ -807,21 +1027,24 @@ def purpose_models(session: Session) -> dict[ToggleablePurpose, tuple[ProviderNa
         return {}
     if not isinstance(parsed, dict):
         return {}
-    result: dict[ToggleablePurpose, tuple[ProviderName, str]] = {}
+    result: dict[ToggleablePurpose, tuple[str, str]] = {}
     for purpose in TOGGLEABLE_PURPOSES:
         entry = parsed.get(purpose)
         if not isinstance(entry, dict):
             continue
         provider = entry.get("provider")
         model = entry.get("model")
-        if provider in PROVIDERS and isinstance(model, str) and model.strip():
+        if (
+            isinstance(provider, str)
+            and is_valid_provider_id(provider)
+            and isinstance(model, str)
+            and model.strip()
+        ):
             result[purpose] = (provider, model.strip())
     return result
 
 
-def set_purpose_models(
-    session: Session, mapping: dict[ToggleablePurpose, tuple[ProviderName, str]]
-) -> None:
+def set_purpose_models(session: Session, mapping: dict[ToggleablePurpose, tuple[str, str]]) -> None:
     """Persist per-purpose (provider, model) overrides."""
     payload: dict[str, dict[str, str]] = {}
     for purpose in TOGGLEABLE_PURPOSES:
@@ -830,7 +1053,7 @@ def set_purpose_models(
             continue
         provider, model = entry
         clean = model.strip()
-        if provider in PROVIDERS and clean:
+        if is_valid_provider_id(provider) and clean:
             payload[purpose] = {"provider": provider, "model": clean}
     set_setting(session, PURPOSE_MODELS_SETTING, json.dumps(payload) if payload else None)
 
@@ -844,7 +1067,7 @@ def provider_from_settings(
     active_order = llm_order(session)
     if not active_order:
         return None
-    targets: list[tuple[ProviderName, str]] = []
+    targets: list[tuple[str, str]] = []
     if purpose in TOGGLEABLE_PURPOSES:
         override = purpose_models(session).get(purpose)
         if override is not None and override[0] in active_order:
@@ -853,23 +1076,30 @@ def provider_from_settings(
         pair = (name, model_for(session, name))
         if pair not in targets:
             targets.append(pair)
-    providers = [
-        make_provider(
-            session,
-            purpose,
-            name,
-            model,
-            get_setting(session, OLLAMA_URL_SETTING),
-            get_setting(session, GEMINI_KEY_SETTING),
-            user_id,
-            openai_url=get_setting(session, OPENAI_URL_SETTING),
-            openai_api_key=get_setting(session, OPENAI_KEY_SETTING),
-            claude_api_key=get_setting(session, CLAUDE_KEY_SETTING),
-            ollama_web_search_api_key=get_setting(session, OLLAMA_WEB_SEARCH_KEY_SETTING),
-            ollama_searxng_url=get_setting(session, OLLAMA_SEARXNG_URL_SETTING),
+    ep_map = {ep.id: ep for ep in openai_endpoints(session)}
+    providers: list[LlmProvider] = []
+    for name, model in targets:
+        ep = ep_map.get(name) if is_openai_provider(name) else None
+        providers.append(
+            make_provider(
+                session,
+                purpose,
+                name,
+                model,
+                get_setting(session, OLLAMA_URL_SETTING),
+                get_setting(session, GEMINI_KEY_SETTING),
+                user_id,
+                openai_url=(
+                    ep.base_url if ep is not None else get_setting(session, OPENAI_URL_SETTING)
+                ),
+                openai_api_key=(
+                    ep.api_key if ep is not None else get_setting(session, OPENAI_KEY_SETTING)
+                ),
+                claude_api_key=get_setting(session, CLAUDE_KEY_SETTING),
+                ollama_web_search_api_key=get_setting(session, OLLAMA_WEB_SEARCH_KEY_SETTING),
+                ollama_searxng_url=get_setting(session, OLLAMA_SEARXNG_URL_SETTING),
+            )
         )
-        for name, model in targets
-    ]
     if not providers:
         return None
     return providers[0] if len(providers) == 1 else FallbackProvider(providers)

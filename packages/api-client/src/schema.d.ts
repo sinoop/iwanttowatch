@@ -252,6 +252,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/llm/openai-endpoints/{endpoint_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Openai Endpoint
+         * @description Permanently delete a saved OpenAI-compatible endpoint and clear any references to it.
+         */
+        delete: operations["delete_openai_endpoint_api_v1_settings_llm_openai_endpoints__endpoint_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/llm/{provider}": {
         parameters: {
             query?: never;
@@ -3842,7 +3862,7 @@ export interface components {
         /** LlmOrder */
         LlmOrder: {
             /** Order */
-            order: ("ollama" | "gemini" | "openai" | "claude")[];
+            order: string[];
         };
         /** LlmPurposesUpdate */
         LlmPurposesUpdate: {
@@ -3856,7 +3876,7 @@ export interface components {
         /** LlmSettings */
         LlmSettings: {
             /** Order */
-            order: ("ollama" | "gemini" | "openai" | "claude")[];
+            order: string[];
             /** Ollama Url */
             ollama_url: string | null;
             /** Ollama Model */
@@ -3892,6 +3912,8 @@ export interface components {
             openai_model?: string | null;
             /** Openai Models */
             openai_models?: string[];
+            /** Openai Endpoints */
+            openai_endpoints?: components["schemas"]["OpenAIEndpointOut"][];
             /**
              * Default Openai Url
              * @default https://api.openai.com/v1
@@ -3925,11 +3947,8 @@ export interface components {
         };
         /** LlmUpdate */
         LlmUpdate: {
-            /**
-             * Provider
-             * @enum {string}
-             */
-            provider: "ollama" | "gemini" | "openai" | "claude";
+            /** Provider */
+            provider: string;
             /** Model */
             model?: string | null;
             /**
@@ -3950,10 +3969,17 @@ export interface components {
             ollama_searxng_url?: string | null;
             /** Gemini Api Key */
             gemini_api_key?: string | null;
+            /** Openai Name */
+            openai_name?: string | null;
             /** Openai Base Url */
             openai_base_url?: string | null;
             /** Openai Api Key */
             openai_api_key?: string | null;
+            /**
+             * Create New Openai
+             * @default false
+             */
+            create_new_openai: boolean;
             /** Claude Api Key */
             claude_api_key?: string | null;
         };
@@ -4068,6 +4094,21 @@ export interface components {
             logo_path: string | null;
             /** Kind */
             kind: string;
+        };
+        /** OpenAIEndpointOut */
+        OpenAIEndpointOut: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Base Url */
+            base_url: string;
+            /** Configured */
+            configured: boolean;
+            /** Model */
+            model?: string | null;
+            /** Models */
+            models?: string[];
         };
         /** OutlierTitle */
         OutlierTitle: {
@@ -4345,11 +4386,8 @@ export interface components {
         };
         /** PurposeModel */
         PurposeModel: {
-            /**
-             * Provider
-             * @enum {string}
-             */
-            provider: "ollama" | "gemini" | "openai" | "claude";
+            /** Provider */
+            provider: string;
             /** Model */
             model: string;
         };
@@ -5643,7 +5681,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                provider: "ollama" | "gemini" | "openai" | "claude";
+                provider: string;
             };
             cookie?: never;
         };
@@ -5680,7 +5718,38 @@ export interface operations {
             };
             header?: never;
             path: {
-                provider: "ollama" | "gemini" | "openai" | "claude";
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerSettings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_openai_endpoint_api_v1_settings_llm_openai_endpoints__endpoint_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                endpoint_id: string;
             };
             cookie?: never;
         };
@@ -5711,7 +5780,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                provider: "ollama" | "gemini" | "openai" | "claude";
+                provider: string;
             };
             cookie?: never;
         };

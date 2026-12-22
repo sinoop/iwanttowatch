@@ -89,6 +89,7 @@ def test_gemini_persona_from_ratings(
         "openai_configured": False,
         "openai_model": None,
         "openai_models": [],
+        "openai_endpoints": [],
         "default_openai_url": "https://api.openai.com/v1",
         "default_openai_model": "gpt-4o-mini",
         "claude_configured": False,

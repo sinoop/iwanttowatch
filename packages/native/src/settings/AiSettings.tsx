@@ -8,95 +8,157 @@ import { tw } from '../tw'
 import { Button, Checkbox, ErrorText, Field, Select, T, Tap } from '../ui'
 import { OnBadge, ToggleSwitch, mono } from './SettingsLayout'
 
-type Provider = ServerSettings['llm']['order'][number]
+type BuiltInProvider = 'ollama' | 'gemini' | 'openai' | 'claude'
+type Provider = string
 type ToggleablePurpose = NonNullable<ServerSettings['llm']['disabled_purposes']>[number]
 type PurposeModelMap = NonNullable<ServerSettings['llm']['purpose_models']>
+type OpenAiEndpoint = NonNullable<ServerSettings['llm']['openai_endpoints']>[number]
+type FeatureWeight = 'Light' | 'Medium' | 'Heavy'
+
+function isOpenAiProvider(p: string): boolean {
+  return p === 'openai' || p.startsWith('openai:')
+}
+
+function endpointOf(llm: ServerSettings['llm'], p: string): OpenAiEndpoint | undefined {
+  return (llm.openai_endpoints ?? []).find((ep) => ep.id === p)
+}
 
 function modelsOfProvider(llm: ServerSettings['llm'], p: Provider): string[] {
+  if (isOpenAiProvider(p)) {
+    return endpointOf(llm, p)?.models ?? llm.openai_models ?? []
+  }
   return (
     (p === 'ollama'
       ? llm.ollama_models
       : p === 'gemini'
         ? llm.gemini_models
-        : p === 'openai'
-          ? llm.openai_models
-          : llm.claude_models) ?? []
+        : llm.claude_models) ?? []
   )
 }
 
 function defaultModelOfProvider(llm: ServerSettings['llm'], p: Provider): string {
+  if (isOpenAiProvider(p)) {
+    const ep = endpointOf(llm, p)
+    return ep?.model ?? llm.openai_model ?? llm.default_openai_model
+  }
   return (
     (p === 'ollama'
       ? llm.ollama_model
       : p === 'gemini'
         ? llm.gemini_model || llm.default_gemini_model
-        : p === 'openai'
-          ? llm.openai_model || llm.default_openai_model
-          : llm.claude_model || llm.default_claude_model) ?? ''
+        : llm.claude_model || llm.default_claude_model) ?? ''
   )
 }
 
-const AI_FEATURES: { id: ToggleablePurpose; label: string; description: string }[] = [
-  {
-    id: 'why',
-    label: 'Why this?',
-    description: 'Personalized fit note explaining why a film matches your taste.',
-  },
-  {
-    id: 'watchability',
-    label: 'Family watchability',
-    description: 'Content advisories and family viewing score in movie popups.',
-  },
-  {
-    id: 'reception',
-    label: 'What people say',
-    description:
-      'Spoiler-free AI audience reception summary in movie popups (falls back to TMDb reviews when off).',
-  },
-  {
-    id: 'themes',
-    label: 'Themes note',
-    description: 'Themes and values notes for child profiles.',
-  },
-  {
-    id: 'remakes',
-    label: 'Remakes',
-    description: 'AI fallback for finding remakes and originals when Wikidata has none.',
-  },
-  {
-    id: 'clash',
-    label: 'Opinion clash',
-    description: 'Hypotheses when your rating differs sharply from IMDb.',
-  },
-  {
-    id: 'ask',
-    label: 'Ask',
-    description: 'Natural-language film search and feed questions.',
-  },
-  {
-    id: 'suggestions',
-    label: 'Feed ideas',
-    description: 'AI review and extra film suggestions during feed builds.',
-  },
-  {
-    id: 'persona',
-    label: 'Taste summary',
-    description: 'Written taste profile generated from your ratings.',
-  },
-  {
-    id: 'moods',
-    label: 'Mood tags',
-    description: 'Mood classification for films in your feed.',
-  },
-]
-
-const PROVIDER_LABELS: Record<Provider, string> = {
+const PROVIDER_LABELS: Record<BuiltInProvider, string> = {
   ollama: 'Ollama (local)',
   gemini: 'Gemini (Google)',
   openai: 'OpenAI-compatible',
   claude: 'Claude (Anthropic)',
 }
-const ORDINALS = ['1st', '2nd', '3rd', '4th']
+
+function providerLabel(llm: ServerSettings['llm'], p: Provider): string {
+  if (isOpenAiProvider(p)) {
+    return endpointOf(llm, p)?.name ?? PROVIDER_LABELS.openai
+  }
+  return PROVIDER_LABELS[p as BuiltInProvider] ?? p
+}
+
+function shortProviderLabel(llm: ServerSettings['llm'], p: Provider): string {
+  if (isOpenAiProvider(p)) {
+    return endpointOf(llm, p)?.name ?? 'OpenAI'
+  }
+  return (PROVIDER_LABELS[p as BuiltInProvider] ?? p).split(' ')[0]
+}
+
+function ordinal(index: number): string {
+  const n = index + 1
+  if (n % 100 >= 11 && n % 100 <= 13) return `${n}th`
+  if (n % 10 === 1) return `${n}st`
+  if (n % 10 === 2) return `${n}nd`
+  if (n % 10 === 3) return `${n}rd`
+  return `${n}th`
+}
+
+const AI_FEATURES: {
+  id: ToggleablePurpose
+  label: string
+  weight: FeatureWeight
+  description: string
+  modelTip: string
+}[] = [
+  {
+    id: 'why',
+    label: 'Why this?',
+    weight: 'Light',
+    description: 'Personalized fit note explaining why a film matches your taste.',
+    modelTip: 'Fast / small model — runs on movie open, so low latency matters most.',
+  },
+  {
+    id: 'watchability',
+    label: 'Family watchability',
+    weight: 'Medium',
+    description: 'Content advisories and family viewing score in movie popups.',
+    modelTip: 'Fast model with reliable JSON — runs on movie open and benefits from good film knowledge.',
+  },
+  {
+    id: 'reception',
+    label: 'What people say',
+    weight: 'Heavy',
+    description:
+      'Spoiler-free AI audience reception summary in movie popups (falls back to TMDb reviews when off).',
+    modelTip: 'Web-grounded or mid-size model (e.g. Gemini or Ollama with web search) — uses web search and JSON.',
+  },
+  {
+    id: 'themes',
+    label: 'Themes note',
+    weight: 'Light',
+    description: 'Themes and values notes for child profiles.',
+    modelTip: 'Fast / small model — short, cached summary; low cost and quick response.',
+  },
+  {
+    id: 'remakes',
+    label: 'Remakes',
+    weight: 'Light',
+    description: 'AI fallback for finding remakes and originals when Wikidata has none.',
+    modelTip: 'Fast / mid-size model with broad film trivia — rarely called, needs accurate film facts.',
+  },
+  {
+    id: 'clash',
+    label: 'Opinion clash',
+    weight: 'Light',
+    description: 'Hypotheses when your rating differs sharply from IMDb.',
+    modelTip: 'Fast or balanced model — occasional, short creative prompt.',
+  },
+  {
+    id: 'ask',
+    label: 'Ask',
+    weight: 'Medium',
+    description: 'Natural-language film search and feed questions.',
+    modelTip: 'Balanced / fast-reasoning model — interactive, so balance smart film matching with speed.',
+  },
+  {
+    id: 'suggestions',
+    label: 'Feed ideas',
+    weight: 'Heavy',
+    description: 'AI review and extra film suggestions during feed builds.',
+    modelTip: 'Strongest model — runs in the background on a large prompt, so quality beats speed.',
+  },
+  {
+    id: 'persona',
+    label: 'Taste summary',
+    weight: 'Heavy',
+    description: 'Written taste profile generated from your ratings.',
+    modelTip: 'Strongest model — runs infrequently on your full taste profile; ideal for a Pro/Sonnet-class model.',
+  },
+  {
+    id: 'moods',
+    label: 'Mood tags',
+    weight: 'Medium',
+    description: 'Mood classification for films in your feed.',
+    modelTip: 'Fast / cheap model with reliable JSON — high-volume background tagging.',
+  },
+]
 
 const PURPOSES: Record<string, string> = {
   suggestions: 'Feed ideas',
@@ -138,25 +200,49 @@ function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
   const queryClient = useQueryClient()
   const { openUrl } = usePlatform()
   const llm = settings.llm
-  const modelOf = (p: Provider) =>
-    (p === 'ollama' ? llm.ollama_model : p === 'gemini' ? llm.gemini_model : p === 'openai' ? llm.openai_model : llm.claude_model) ?? ''
+  const openAiEndpoints = llm.openai_endpoints ?? []
+  const modelOf = (p: Provider) => {
+    if (isOpenAiProvider(p)) return endpointOf(llm, p)?.model ?? ''
+    return (p === 'ollama' ? llm.ollama_model : p === 'gemini' ? llm.gemini_model : llm.claude_model) ?? ''
+  }
   const defaultModelOf = (p: Provider) =>
     p === 'gemini'
       ? llm.default_gemini_model
-      : p === 'openai'
+      : isOpenAiProvider(p)
         ? llm.default_openai_model
         : p === 'claude'
           ? llm.default_claude_model
           : ''
-  const [provider, setProvider] = useState<Provider>(
-    (['gemini', 'ollama', 'openai', 'claude'] as const).find((p) => !llm.order.includes(p)) ?? llm.order[0],
+  const [provider, setProvider] = useState<BuiltInProvider>(() => {
+    const unused = (['gemini', 'ollama', 'openai', 'claude'] as const).find((p) =>
+      p === 'openai' ? !llm.order.some(isOpenAiProvider) : !llm.order.includes(p),
+    )
+    if (unused) return unused
+    const first = llm.order[0]
+    return first && isOpenAiProvider(first) ? 'openai' : ((first as BuiltInProvider) ?? 'gemini')
+  })
+  const [selectedOpenAiId, setSelectedOpenAiId] = useState<string>(
+    () => openAiEndpoints[0]?.id ?? '__new__',
   )
+  const activeOpenAi =
+    provider === 'openai' && selectedOpenAiId !== '__new__'
+      ? openAiEndpoints.find((ep) => ep.id === selectedOpenAiId)
+      : undefined
+  const activeProviderId: Provider =
+    provider === 'openai' ? (activeOpenAi?.id ?? 'openai') : provider
+  const isCreatingNewOpenAi = provider === 'openai' && !activeOpenAi
+
   const [ollamaUrl, setOllamaUrl] = useState(llm.ollama_url ?? '')
   const [ollamaSearchKey, setOllamaSearchKey] = useState('')
   const [clearOllamaSearchKey, setClearOllamaSearchKey] = useState(false)
   const [ollamaSearxngUrl, setOllamaSearxngUrl] = useState(llm.ollama_searxng_url ?? '')
-  const [openaiUrl, setOpenaiUrl] = useState(llm.openai_base_url ?? llm.default_openai_url)
-  const [model, setModel] = useState(modelsOfProvider(llm, provider).length > 0 ? '' : modelOf(provider))
+  const [openaiName, setOpenaiName] = useState(activeOpenAi?.name ?? '')
+  const [openaiUrl, setOpenaiUrl] = useState(activeOpenAi?.base_url ?? llm.default_openai_url)
+  const [model, setModel] = useState(
+    !isCreatingNewOpenAi && modelsOfProvider(llm, activeProviderId).length > 0
+      ? ''
+      : modelOf(activeProviderId),
+  )
   const [geminiKey, setGeminiKey] = useState('')
   const [openaiKey, setOpenaiKey] = useState('')
   const [claudeKey, setClaudeKey] = useState('')
@@ -164,16 +250,17 @@ function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
     queryClient.setQueryData(['settings'], data)
     queryClient.invalidateQueries({ queryKey: ['persona'] })
   }
-  const savedModels = modelsOfProvider(llm, provider)
+  const savedModels = isCreatingNewOpenAi ? [] : modelsOfProvider(llm, activeProviderId)
   const trimmedModel = model.trim()
-  const isAddingNewModel = savedModels.length > 0 && trimmedModel.length > 0 && !savedModels.includes(trimmedModel)
+  const isAddingNewModel =
+    savedModels.length > 0 && trimmedModel.length > 0 && !savedModels.includes(trimmedModel)
   const save = useMutation({
     mutationFn: async () => {
       const isOllama = provider === 'ollama'
-      const effectiveModel = trimmedModel || (savedModels.length > 0 ? modelOf(provider) : '')
+      const effectiveModel = trimmedModel || (savedModels.length > 0 ? modelOf(activeProviderId) : '')
       const { data, error } = await api.PUT('/api/v1/settings/llm', {
         body: {
-          provider,
+          provider: activeProviderId,
           model: effectiveModel || null,
           set_as_default: !isAddingNewModel,
           ollama_url: isOllama ? ollamaUrl : null,
@@ -181,8 +268,10 @@ function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
           clear_ollama_web_search_api_key: isOllama ? clearOllamaSearchKey : false,
           ollama_searxng_url: isOllama ? ollamaSearxngUrl : null,
           gemini_api_key: provider === 'gemini' ? geminiKey || null : null,
+          openai_name: provider === 'openai' ? openaiName.trim() || null : null,
           openai_base_url: provider === 'openai' ? openaiUrl || null : null,
           openai_api_key: provider === 'openai' ? openaiKey || null : null,
+          create_new_openai: isCreatingNewOpenAi,
           claude_api_key: provider === 'claude' ? claudeKey || null : null,
         },
       })
@@ -191,6 +280,14 @@ function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
     },
     onSuccess: (data) => {
       saved(data)
+      if (provider === 'openai' && isCreatingNewOpenAi) {
+        const created = (data.llm.openai_endpoints ?? []).at(-1)
+        if (created) {
+          setSelectedOpenAiId(created.id)
+          setOpenaiName(created.name)
+          setOpenaiUrl(created.base_url)
+        }
+      }
       setModel('')
       setOllamaSearchKey('')
       setClearOllamaSearchKey(false)
@@ -211,32 +308,82 @@ function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
     onSuccess: saved,
   })
   const manageModel = useMutation({
-    mutationFn: async (action: { setDefault: string } | { remove: string }) => {
+    mutationFn: async (
+      action: { setDefault: string } | { remove: string } | { deleteEndpoint: string },
+    ) => {
       const { data, error } =
         'setDefault' in action
           ? await api.PUT('/api/v1/settings/llm/{provider}/default-model', {
-              params: { path: { provider } },
+              params: { path: { provider: activeProviderId } },
               body: { model: action.setDefault },
             })
-          : await api.DELETE('/api/v1/settings/llm/{provider}/models', {
-              params: { path: { provider }, query: { model: action.remove } },
-            })
+          : 'remove' in action
+            ? await api.DELETE('/api/v1/settings/llm/{provider}/models', {
+                params: { path: { provider: activeProviderId }, query: { model: action.remove } },
+              })
+            : await api.DELETE('/api/v1/settings/llm/openai-endpoints/{endpoint_id}', {
+                params: { path: { endpoint_id: action.deleteEndpoint } },
+              })
       if (error) throw new Error(errorMessage(error))
       return data
     },
-    onSuccess: saved,
+    onSuccess: (data, action) => {
+      saved(data)
+      if ('deleteEndpoint' in action) {
+        const nextEp = (data.llm.openai_endpoints ?? [])[0]
+        setSelectedOpenAiId(nextEp?.id ?? '__new__')
+        setOpenaiName(nextEp?.name ?? '')
+        setOpenaiUrl(nextEp?.base_url ?? data.llm.default_openai_url)
+        setOpenaiKey('')
+        setModel('')
+      }
+    },
   })
-  const choose = (value: Provider) => {
-    setProvider(value)
-    setModel(modelsOfProvider(llm, value).length > 0 ? '' : modelOf(value))
+  const selectOpenAiEndpoint = (id: string) => {
+    setSelectedOpenAiId(id)
+    const ep = openAiEndpoints.find((item) => item.id === id)
+    if (ep) {
+      setOpenaiName(ep.name)
+      setOpenaiUrl(ep.base_url)
+      setModel(ep.models && ep.models.length > 0 ? '' : (ep.model ?? ''))
+    } else {
+      setOpenaiName('')
+      setOpenaiUrl(llm.default_openai_url)
+      setModel('')
+    }
+    setOpenaiKey('')
     save.reset()
     manageModel.reset()
   }
-  const inUse = llm.order.includes(provider)
-  const savedOpenaiUrl = (llm.openai_base_url ?? llm.default_openai_url).trim().replace(/\/+$/, '')
+  const choose = (value: BuiltInProvider) => {
+    setProvider(value)
+    if (value === 'openai') {
+      const target =
+        openAiEndpoints.find((ep) => ep.id === selectedOpenAiId) ?? openAiEndpoints[0]
+      if (target) {
+        setSelectedOpenAiId(target.id)
+        setOpenaiName(target.name)
+        setOpenaiUrl(target.base_url)
+        setModel(target.models && target.models.length > 0 ? '' : (target.model ?? ''))
+      } else {
+        setSelectedOpenAiId('__new__')
+        setOpenaiName('')
+        setOpenaiUrl(llm.default_openai_url)
+        setModel('')
+      }
+      setOpenaiKey('')
+    } else {
+      setModel(modelsOfProvider(llm, value).length > 0 ? '' : modelOf(value))
+    }
+    save.reset()
+    manageModel.reset()
+  }
+  const inUse = !isCreatingNewOpenAi && llm.order.includes(activeProviderId)
+  const savedOpenaiUrl = (activeOpenAi?.base_url ?? '').trim().replace(/\/+$/, '')
   const currentOpenaiUrl = openaiUrl.trim().replace(/\/+$/, '')
   const isOpenRouter = currentOpenaiUrl.toLowerCase().includes('openrouter.ai')
-  const openaiKeySavedForUrl = llm.openai_configured && currentOpenaiUrl === savedOpenaiUrl
+  const openaiKeySavedForUrl =
+    Boolean(activeOpenAi?.configured) && currentOpenaiUrl === savedOpenaiUrl
   const openaiDefaultModel = isOpenRouter ? 'openrouter/free' : llm.default_openai_model
 
   // What the web form's `required` fields block.
@@ -261,7 +408,7 @@ function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
           AI writing
         </T>
         <OnBadge on={llm.order.length > 0}>
-          {llm.order.length === 0 ? 'Off' : llm.order.map((p) => PROVIDER_LABELS[p].split(' ')[0]).join(' → ')}
+          {llm.order.length === 0 ? 'Off' : llm.order.map((p) => shortProviderLabel(llm, p)).join(' → ')}
         </OnBadge>
       </View>
       <T style={tw`mt-2 text-sm text-white/60`}>
@@ -277,10 +424,10 @@ function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
               <View style={tw`mt-2 gap-2`}>
                 {llm.order.map((p, n) => (
                   <View key={p} style={tw`flex-row items-center gap-3 rounded-lg border border-white/10 px-3 py-2`}>
-                    <T style={tw`w-8 text-xs text-white/45`}>{ORDINALS[n]}</T>
+                    <T style={tw`w-8 text-xs text-white/45`}>{ordinal(n)}</T>
                     <View style={tw`flex-1 flex-row flex-wrap items-center`}>
                       <T style={tw`text-sm text-white`}>
-                        {PROVIDER_LABELS[p]} <T style={tw`text-sm text-white/45`}>· {modelOf(p) || defaultModelOf(p)}</T>
+                        {providerLabel(llm, p)} <T style={tw`text-sm text-white/45`}>· {modelOf(p) || defaultModelOf(p)}</T>
                       </T>
                       {modelsOfProvider(llm, p).length > 1 && (
                         <View style={tw`ml-2 rounded bg-white/10 px-1.5 py-0.5`}>
@@ -295,7 +442,7 @@ function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
                     </View>
                     {llm.order.length > 1 && n > 0 && (
                       <Tap
-                        accessibilityLabel={`Move ${PROVIDER_LABELS[p]} up`}
+                        accessibilityLabel={`Move ${providerLabel(llm, p)} up`}
                         disabled={change.isPending}
                         onPress={() => {
                           const next = [...llm.order]
@@ -310,7 +457,7 @@ function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
                     )}
                     {llm.order.length > 1 && n < llm.order.length - 1 && (
                       <Tap
-                        accessibilityLabel={`Move ${PROVIDER_LABELS[p]} down`}
+                        accessibilityLabel={`Move ${providerLabel(llm, p)} down`}
                         disabled={change.isPending}
                         onPress={() => {
                           const next = [...llm.order]
@@ -353,7 +500,14 @@ function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
                   >
                     <T style={[tw`text-sm`, selected ? tw`text-accent-strong` : tw`text-white/65`]}>
                       {PROVIDER_LABELS[p]}
-                      {llm.order.includes(p) && <T style={[tw`text-xs opacity-60`, selected ? tw`text-accent-strong` : tw`text-white/65`]}>{'  '}in use</T>}
+                      {(p === 'openai' ? llm.order.some(isOpenAiProvider) : llm.order.includes(p)) && (
+                        <T style={[tw`text-xs opacity-60`, selected ? tw`text-accent-strong` : tw`text-white/65`]}>
+                          {'  '}
+                          {p === 'openai' && llm.order.filter(isOpenAiProvider).length > 1
+                            ? `${llm.order.filter(isOpenAiProvider).length} in use`
+                            : 'in use'}
+                        </T>
+                      )}
                     </T>
                   </Tap>
                 )
@@ -445,7 +599,57 @@ function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
               <>
                 <T style={tw`text-sm text-white/55`}>
                   Works with OpenAI, Groq (free tier), OpenRouter (free models), Mistral, or a local LM Studio server.
+                  You can save multiple endpoints with different URLs and API keys.
                 </T>
+                {openAiEndpoints.length > 0 && (
+                  <View style={tw`gap-1.5`}>
+                    <T style={tw`text-xs font-medium text-white/65`}>Saved endpoints</T>
+                    <View style={tw`flex-row flex-wrap gap-2`}>
+                      {openAiEndpoints.map((ep) => {
+                        const selected = !isCreatingNewOpenAi && activeOpenAi?.id === ep.id
+                        return (
+                          <Tap
+                            key={ep.id}
+                            onPress={() => selectOpenAiEndpoint(ep.id)}
+                            style={[
+                              tw`flex-row items-center rounded-lg border px-2.5 py-1`,
+                              selected ? tw`border-accent bg-accent/15` : tw`border-white/10`,
+                            ]}
+                            activeStyle={!selected && tw`border-white/25`}
+                          >
+                            <T style={[tw`text-xs`, selected ? tw`text-accent-strong` : tw`text-white/70`]}>
+                              {ep.name}
+                              {llm.order.includes(ep.id) && (
+                                <T style={[tw`text-xs opacity-60`, selected ? tw`text-accent-strong` : tw`text-white/70`]}>
+                                  {'  '}in use
+                                </T>
+                              )}
+                            </T>
+                          </Tap>
+                        )
+                      })}
+                      <Tap
+                        onPress={() => selectOpenAiEndpoint('__new__')}
+                        style={[
+                          tw`rounded-lg border px-2.5 py-1`,
+                          isCreatingNewOpenAi ? tw`border-accent bg-accent/15` : tw`border-white/20`,
+                        ]}
+                        activeStyle={!isCreatingNewOpenAi && tw`border-white/35`}
+                      >
+                        <T style={[tw`text-xs`, isCreatingNewOpenAi ? tw`text-accent-strong` : tw`text-white/65`]}>
+                          + Add endpoint
+                        </T>
+                      </Tap>
+                    </View>
+                  </View>
+                )}
+                <Field
+                  label="Name (optional)"
+                  placeholder={isOpenRouter ? 'OpenRouter' : 'Groq, OpenAI, LM Studio…'}
+                  hint="Friendly label shown in the order list and AI features. Leave blank to derive from the URL."
+                  value={openaiName}
+                  onChangeText={setOpenaiName}
+                />
                 <Field
                   label="Base URL"
                   placeholder={llm.default_openai_url}
@@ -468,7 +672,7 @@ function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
                   placeholder={openaiDefaultModel}
                   hint={
                     savedModels.length > 0
-                      ? 'Enter another model ID to add it for this provider, or leave blank to update connection settings.'
+                      ? 'Enter another model ID to add it for this endpoint, or leave blank to update connection settings.'
                       : isOpenRouter
                         ? 'Leave blank to use openrouter/free, or enter an OpenRouter model ID such as google/gemma-3-27b-it:free or openai/gpt-4o-mini.'
                         : `Leave blank to use ${llm.default_openai_model}.`
@@ -508,7 +712,7 @@ function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
                 <T style={tw`text-xs font-medium text-white/65`}>Saved models</T>
                 <View style={tw`flex-row flex-wrap gap-2`}>
                   {savedModels.map((m) => {
-                    const isDefault = m === (modelOf(provider) || defaultModelOf(provider))
+                    const isDefault = m === (modelOf(activeProviderId) || defaultModelOf(activeProviderId))
                     const canRemove = savedModels.length > 1 || !inUse
                     return (
                       <View
@@ -553,15 +757,28 @@ function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
             )}
             {save.error && <ErrorText>{save.error.message}</ErrorText>}
             {save.isSuccess && <T style={tw`text-sm text-emerald-300`}>Test prompt answered; settings saved.</T>}
-            <Button style={tw`self-start`} onPress={submit} disabled={save.isPending || missingRequired}>
-              {save.isPending
-                ? 'Testing…'
-                : isAddingNewModel
-                  ? 'Test and add model'
-                  : inUse
-                    ? 'Test and save'
-                    : 'Test and add'}
-            </Button>
+            <View style={tw`flex-row flex-wrap items-center gap-3`}>
+              <Button style={tw`self-start`} onPress={submit} disabled={save.isPending || missingRequired}>
+                {save.isPending
+                  ? 'Testing…'
+                  : isAddingNewModel
+                    ? 'Test and add model'
+                    : inUse
+                      ? 'Test and save'
+                      : 'Test and add'}
+              </Button>
+              {activeOpenAi && (
+                <Button
+                  variant="ghost"
+                  style={tw`border border-white/10 px-3 py-2`}
+                  textStyle={tw`text-xs text-white/60`}
+                  disabled={manageModel.isPending}
+                  onPress={() => manageModel.mutate({ deleteEndpoint: activeOpenAi.id })}
+                >
+                  Delete endpoint
+                </Button>
+              )}
+            </View>
           </View>
         </>
       ) : (
@@ -649,7 +866,7 @@ function AiFeaturesSection({ me, settings }: { me: Me; settings: ServerSettings 
     const effective = list.length > 0 ? list : [defaultModelOfProvider(llm, p)].filter(Boolean)
     return effective.map((m) => ({
       value: `${p}::${m}`,
-      label: `${PROVIDER_LABELS[p].split(' ')[0]} · ${m}`,
+      label: `${shortProviderLabel(llm, p)} · ${m}`,
     }))
   })
 
@@ -695,12 +912,24 @@ function AiFeaturesSection({ me, settings }: { me: Me; settings: ServerSettings 
               ? [
                   {
                     value: overrideKey,
-                    label: `${PROVIDER_LABELS[override.provider].split(' ')[0]} · ${override.model} (inactive)`,
+                    label: `${shortProviderLabel(llm, override.provider)} · ${override.model} (inactive)`,
                   },
                 ]
               : []),
             ...modelOptions,
           ]
+          const weightBg =
+            feature.weight === 'Light'
+              ? tw`bg-emerald-500/15`
+              : feature.weight === 'Medium'
+                ? tw`bg-amber-500/15`
+                : tw`bg-violet-500/15`
+          const weightText =
+            feature.weight === 'Light'
+              ? tw`text-emerald-300`
+              : feature.weight === 'Medium'
+                ? tw`text-amber-300`
+                : tw`text-violet-300`
           return (
             <View
               key={feature.id}
@@ -713,8 +942,17 @@ function AiFeaturesSection({ me, settings }: { me: Me; settings: ServerSettings 
             >
               <View style={tw`flex-row items-center justify-between gap-4`}>
                 <View style={tw`min-w-0 shrink`}>
-                  <T style={tw`text-sm font-medium text-white`}>{feature.label}</T>
+                  <View style={tw`flex-row flex-wrap items-center gap-2`}>
+                    <T style={tw`text-sm font-medium text-white`}>{feature.label}</T>
+                    <View style={[tw`rounded-full px-2 py-0.5`, weightBg]}>
+                      <T style={[tw`text-xs font-medium`, weightText]}>{feature.weight}</T>
+                    </View>
+                  </View>
                   <T style={tw`mt-0.5 text-xs text-white/55`}>{feature.description}</T>
+                  <T style={tw`mt-1 text-xs text-white/40`}>
+                    <T style={tw`text-xs text-white/55`}>Suggested model: </T>
+                    {feature.modelTip}
+                  </T>
                 </View>
                 {me.is_admin ? (
                   <ToggleSwitch
@@ -728,7 +966,7 @@ function AiFeaturesSection({ me, settings }: { me: Me; settings: ServerSettings 
                     {enabled && override && (
                       <View style={tw`rounded-full bg-white/10 px-2.5 py-0.5`}>
                         <T style={tw`text-xs text-white/70`}>
-                          {PROVIDER_LABELS[override.provider].split(' ')[0]} · {override.model}
+                          {shortProviderLabel(llm, override.provider)} · {override.model}
                         </T>
                       </View>
                     )}
