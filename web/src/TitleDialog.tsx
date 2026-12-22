@@ -471,6 +471,7 @@ function Details({
   const llmConfigured = (settings.data?.llm.order.length ?? 0) > 0
   const shortlist = useShortlist()
   const [activeTab, setActiveTab] = useState<TitleTab>('details')
+  const [realStoryOpen, setRealStoryOpen] = useState(false)
   const reaction = useReaction(tmdbId)
   const bodyRef = useRef<HTMLDivElement>(null)
   const title = useQuery({
@@ -674,6 +675,7 @@ function Details({
   const originals = related.data?.originals ?? []
   const remakes = related.data?.remakes ?? []
   const hasRelated = originals.length > 0 || remakes.length > 0
+  const realStory = parseThemesNote(film.themes_note).realStory
   const hasExplanation = Boolean(film.explanation)
   const hasWatchability = Boolean(film.family_watchability)
   const hasReception = Boolean(film.audience_reception)
@@ -863,31 +865,55 @@ function Details({
                 </div>
               )}
 
-              {/* Desktop mood & genre chips + related badge */}
+              {/* Desktop mood & genre chips + related / real story badges */}
               <div className="hidden sm:block">
                 <Chips genres={film.genres} moods={film.moods} className="mt-2" />
-                {hasRelated && (
-                  <button
-                    type="button"
-                    onClick={() => selectTab('remakes')}
-                    title={
-                      related.data?.suggested_by_ai
-                        ? 'Suggested by AI. Show remakes and original'
-                        : 'Show remakes and original'
-                    }
-                    className="mt-2 inline-flex max-w-full items-center gap-1 rounded-full border border-amber-500/35 bg-amber-500/15 px-2.5 py-0.5 text-xs font-medium text-amber-200 transition-colors hover:bg-amber-500/25 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
-                  >
-                    <TagIcon tagId="remake" />
-                    <span className="truncate">
-                      {[
-                        originals.length > 0 && `Remake of ${originals[0].title}`,
-                        remakes.length > 0 && `Remade ${remakes.length}×`,
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </span>
-                    {related.data?.suggested_by_ai && <SparkleIcon className="size-3 shrink-0" />}
-                  </button>
+                {(hasRelated || Boolean(realStory)) && (
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    {hasRelated && (
+                      <button
+                        type="button"
+                        onClick={() => selectTab('remakes')}
+                        title={
+                          related.data?.suggested_by_ai
+                            ? 'Suggested by AI. Show remakes and original'
+                            : 'Show remakes and original'
+                        }
+                        className="inline-flex max-w-full items-center gap-1 rounded-full border border-amber-500/35 bg-amber-500/15 px-2.5 py-0.5 text-xs font-medium text-amber-200 transition-colors hover:bg-amber-500/25 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+                      >
+                        <TagIcon tagId="remake" />
+                        <span className="truncate">
+                          {[
+                            originals.length > 0 && `Remake of ${originals[0].title}`,
+                            remakes.length > 0 && `Remade ${remakes.length}×`,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </span>
+                        {related.data?.suggested_by_ai && <SparkleIcon className="size-3 shrink-0" />}
+                      </button>
+                    )}
+                    {realStory && (
+                      <button
+                        type="button"
+                        aria-expanded={realStoryOpen}
+                        onClick={() => setRealStoryOpen((open) => !open)}
+                        title={realStory}
+                        className="inline-flex max-w-full items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-0.5 text-xs font-medium text-emerald-200 transition-colors hover:bg-emerald-500/25 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+                      >
+                        <TagIcon tagId="real_story" />
+                        <span>Real story</span>
+                        <span className="text-[10px] opacity-70" aria-hidden="true">
+                          {realStoryOpen ? '▲' : '▼'}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                )}
+                {realStory && realStoryOpen && (
+                  <p className="mt-1.5 max-w-xl rounded-lg border border-emerald-500/25 bg-black/50 px-2.5 py-1.5 text-xs text-white/85 backdrop-blur-sm">
+                    {realStory}
+                  </p>
                 )}
               </div>
             </div>
@@ -955,32 +981,54 @@ function Details({
           </div>
         </div>
 
-        {/* Mobile Band 2: Full-width Mood & Genre Chips + Related badge */}
-        {(film.moods.length > 0 || film.genres.length > 0 || hasRelated) && (
-          <div className="mt-2.5 flex flex-wrap items-center gap-1.5 sm:hidden">
-            <Chips genres={film.genres} moods={film.moods} />
-            {hasRelated && (
-              <button
-                type="button"
-                onClick={() => selectTab('remakes')}
-                title={
-                  related.data?.suggested_by_ai
-                    ? 'Suggested by AI. Show remakes and original'
-                    : 'Show remakes and original'
-                }
-                className="inline-flex max-w-full items-center gap-1 rounded-full border border-amber-500/35 bg-amber-500/15 px-2.5 py-0.5 text-xs font-medium text-amber-200 transition-colors hover:bg-amber-500/25 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
-              >
-                <TagIcon tagId="remake" />
-                <span className="truncate">
-                  {[
-                    originals.length > 0 && `Remake of ${originals[0].title}`,
-                    remakes.length > 0 && `Remade ${remakes.length}×`,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </span>
-                {related.data?.suggested_by_ai && <SparkleIcon className="size-3 shrink-0" />}
-              </button>
+        {/* Mobile Band 2: Full-width Mood & Genre Chips + Related / Real story badges */}
+        {(film.moods.length > 0 || film.genres.length > 0 || hasRelated || Boolean(realStory)) && (
+          <div className="mt-2.5 sm:hidden">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Chips genres={film.genres} moods={film.moods} />
+              {hasRelated && (
+                <button
+                  type="button"
+                  onClick={() => selectTab('remakes')}
+                  title={
+                    related.data?.suggested_by_ai
+                      ? 'Suggested by AI. Show remakes and original'
+                      : 'Show remakes and original'
+                  }
+                  className="inline-flex max-w-full items-center gap-1 rounded-full border border-amber-500/35 bg-amber-500/15 px-2.5 py-0.5 text-xs font-medium text-amber-200 transition-colors hover:bg-amber-500/25 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+                >
+                  <TagIcon tagId="remake" />
+                  <span className="truncate">
+                    {[
+                      originals.length > 0 && `Remake of ${originals[0].title}`,
+                      remakes.length > 0 && `Remade ${remakes.length}×`,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
+                  {related.data?.suggested_by_ai && <SparkleIcon className="size-3 shrink-0" />}
+                </button>
+              )}
+              {realStory && (
+                <button
+                  type="button"
+                  aria-expanded={realStoryOpen}
+                  onClick={() => setRealStoryOpen((open) => !open)}
+                  title={realStory}
+                  className="inline-flex max-w-full items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-0.5 text-xs font-medium text-emerald-200 transition-colors hover:bg-emerald-500/25 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+                >
+                  <TagIcon tagId="real_story" />
+                  <span>Real story</span>
+                  <span className="text-[10px] opacity-70" aria-hidden="true">
+                    {realStoryOpen ? '▲' : '▼'}
+                  </span>
+                </button>
+              )}
+            </div>
+            {realStory && realStoryOpen && (
+              <p className="mt-1.5 rounded-lg border border-emerald-500/25 bg-black/50 px-2.5 py-1.5 text-xs text-white/85">
+                {realStory}
+              </p>
             )}
           </div>
         )}
@@ -1518,6 +1566,7 @@ function parseFitExplanation(explanation: string | null | undefined): ParsedFitE
 }
 
 type ParsedThemesNote = {
+  realStory: string | null
   chips: Array<{ kind: 'real_story' | 'remake'; label: string; detail: string }>
   values: string[]
   otherFilms: string[]
@@ -1535,16 +1584,17 @@ function parseValueList(text: string): string[] {
 }
 
 function parseThemesNote(note: string | null | undefined): ParsedThemesNote {
-  if (!note) return { chips: [], values: [], otherFilms: [], extraItems: [], rawNote: null }
+  if (!note) return { realStory: null, chips: [], values: [], otherFilms: [], extraItems: [], rawNote: null }
   const lines = note
     .split('\n')
     .map((l) => l.trim())
     .filter(Boolean)
   const isBulletList = lines.some((l) => /^[•\-*]\s+/.test(l))
   if (!isBulletList) {
-    return { chips: [], values: [], otherFilms: [], extraItems: [], rawNote: note.trim() || null }
+    return { realStory: null, chips: [], values: [], otherFilms: [], extraItems: [], rawNote: note.trim() || null }
   }
 
+  let realStory: string | null = null
   const chips: ParsedThemesNote['chips'] = []
   const values: string[] = []
   const otherFilms: string[] = []
@@ -1562,8 +1612,8 @@ function parseThemesNote(note: string | null | undefined): ParsedThemesNote {
     const value = match[2].trim()
     const lower = rawLabel.toLowerCase().replace(/:$/, '')
     if (lower.includes('real story') || lower.includes('true story')) {
-      if (!isRealStoryNegative(value)) {
-        chips.push({ kind: 'real_story', label: 'Real story', detail: value })
+      if (!isRealStoryNegative(value) && !realStory) {
+        realStory = value
       }
       return
     }
@@ -1586,7 +1636,7 @@ function parseThemesNote(note: string | null | undefined): ParsedThemesNote {
     extraItems.push({ key: idx, label, value })
   })
 
-  return { chips, values, otherFilms, extraItems, rawNote: null }
+  return { realStory, chips, values, otherFilms, extraItems, rawNote: null }
 }
 
 /** The reasons this film fits the user: overview hero, emerald/amber fit cards, and values/related cards. */

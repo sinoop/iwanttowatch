@@ -548,6 +548,7 @@ function Details({
   const llmConfigured = (settings.data?.llm.order.length ?? 0) > 0
   const shortlist = useShortlist()
   const [activeTab, setActiveTab] = useState<TitleTab>('details')
+  const [realStoryOpen, setRealStoryOpen] = useState(false)
   const reaction = useReaction(tmdbId)
   const bodyRef = useRef<ScrollViewInstance>(null)
   const title = useQuery({
@@ -751,6 +752,7 @@ function Details({
   const originals = related.data?.originals ?? []
   const remakes = related.data?.remakes ?? []
   const hasRelated = originals.length > 0 || remakes.length > 0
+  const realStory = parseThemesNote(film.themes_note).realStory
   const hasExplanation = Boolean(film.explanation)
   const hasWatchability = Boolean(film.family_watchability)
   const hasReception = Boolean(film.audience_reception)
@@ -956,28 +958,52 @@ function Details({
               {wide && (
                 <>
                   <Chips genres={film.genres} moods={film.moods} style={tw`mt-2`} />
-                  {hasRelated && (
-                    <Tap
-                      onPress={() => selectTab('remakes')}
-                      accessibilityLabel={
-                        related.data?.suggested_by_ai
-                          ? 'Suggested by AI. Show remakes and original'
-                          : 'Show remakes and original'
-                      }
-                      style={tw`mt-2 max-w-full flex-row items-center gap-1 self-start rounded-full border border-amber-500/35 bg-amber-500/15 px-2.5 py-0.5`}
-                      activeStyle={tw`bg-amber-500/25`}
-                    >
-                      <TagIcon tagId="remake" size={14} color={AMBER_200} />
-                      <T numberOfLines={1} style={tw`shrink text-xs font-medium text-amber-200`}>
-                        {[
-                          originals.length > 0 && `Remake of ${originals[0].title}`,
-                          remakes.length > 0 && `Remade ${remakes.length}×`,
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </T>
-                      {related.data?.suggested_by_ai && <SparkleIcon size={12} color={AMBER_200} />}
-                    </Tap>
+                  {(hasRelated || Boolean(realStory)) && (
+                    <View style={tw`mt-2 flex-row flex-wrap items-center gap-1.5`}>
+                      {hasRelated && (
+                        <Tap
+                          onPress={() => selectTab('remakes')}
+                          accessibilityLabel={
+                            related.data?.suggested_by_ai
+                              ? 'Suggested by AI. Show remakes and original'
+                              : 'Show remakes and original'
+                          }
+                          style={tw`max-w-full flex-row items-center gap-1 self-start rounded-full border border-amber-500/35 bg-amber-500/15 px-2.5 py-0.5`}
+                          activeStyle={tw`bg-amber-500/25`}
+                        >
+                          <TagIcon tagId="remake" size={14} color={AMBER_200} />
+                          <T numberOfLines={1} style={tw`shrink text-xs font-medium text-amber-200`}>
+                            {[
+                              originals.length > 0 && `Remake of ${originals[0].title}`,
+                              remakes.length > 0 && `Remade ${remakes.length}×`,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </T>
+                          {related.data?.suggested_by_ai && <SparkleIcon size={12} color={AMBER_200} />}
+                        </Tap>
+                      )}
+                      {realStory && (
+                        <Tap
+                          onPress={() => setRealStoryOpen((open) => !open)}
+                          accessibilityLabel="Real story"
+                          accessibilityState={{ expanded: realStoryOpen }}
+                          style={tw`max-w-full flex-row items-center gap-1 self-start rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-0.5`}
+                          activeStyle={tw`bg-emerald-500/25`}
+                        >
+                          <TagIcon tagId="real_story" size={14} color={EMERALD_200} />
+                          <T style={tw`text-xs font-medium text-emerald-200`}>Real story</T>
+                          <T style={tw`text-[10px] leading-4 text-emerald-200/70`}>
+                            {realStoryOpen ? '▲' : '▼'}
+                          </T>
+                        </Tap>
+                      )}
+                    </View>
+                  )}
+                  {realStory && realStoryOpen && (
+                    <View style={tw`mt-1.5 max-w-xl self-start rounded-lg border border-emerald-500/25 bg-black/50 px-2.5 py-1.5`}>
+                      <T style={tw`text-xs text-white/85`}>{realStory}</T>
+                    </View>
                   )}
                 </>
               )}
@@ -1024,32 +1050,54 @@ function Details({
           )}
         </View>
 
-        {/* Mobile Band 2: Full-width Mood & Genre Chips + Related badge */}
-        {!wide && (film.moods.length > 0 || film.genres.length > 0 || hasRelated) && (
-          <View style={tw`mt-2.5 flex-row flex-wrap items-center gap-1.5`}>
-            <Chips genres={film.genres} moods={film.moods} />
-            {hasRelated && (
-              <Tap
-                onPress={() => selectTab('remakes')}
-                accessibilityLabel={
-                  related.data?.suggested_by_ai
-                    ? 'Suggested by AI. Show remakes and original'
-                    : 'Show remakes and original'
-                }
-                style={tw`max-w-full flex-row items-center gap-1 self-start rounded-full border border-amber-500/35 bg-amber-500/15 px-2.5 py-0.5`}
-                activeStyle={tw`bg-amber-500/25`}
-              >
-                <TagIcon tagId="remake" size={14} color={AMBER_200} />
-                <T numberOfLines={1} style={tw`shrink text-xs font-medium text-amber-200`}>
-                  {[
-                    originals.length > 0 && `Remake of ${originals[0].title}`,
-                    remakes.length > 0 && `Remade ${remakes.length}×`,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </T>
-                {related.data?.suggested_by_ai && <SparkleIcon size={12} color={AMBER_200} />}
-              </Tap>
+        {/* Mobile Band 2: Full-width Mood & Genre Chips + Related / Real story badges */}
+        {!wide && (film.moods.length > 0 || film.genres.length > 0 || hasRelated || Boolean(realStory)) && (
+          <View style={tw`mt-2.5`}>
+            <View style={tw`flex-row flex-wrap items-center gap-1.5`}>
+              <Chips genres={film.genres} moods={film.moods} />
+              {hasRelated && (
+                <Tap
+                  onPress={() => selectTab('remakes')}
+                  accessibilityLabel={
+                    related.data?.suggested_by_ai
+                      ? 'Suggested by AI. Show remakes and original'
+                      : 'Show remakes and original'
+                  }
+                  style={tw`max-w-full flex-row items-center gap-1 self-start rounded-full border border-amber-500/35 bg-amber-500/15 px-2.5 py-0.5`}
+                  activeStyle={tw`bg-amber-500/25`}
+                >
+                  <TagIcon tagId="remake" size={14} color={AMBER_200} />
+                  <T numberOfLines={1} style={tw`shrink text-xs font-medium text-amber-200`}>
+                    {[
+                      originals.length > 0 && `Remake of ${originals[0].title}`,
+                      remakes.length > 0 && `Remade ${remakes.length}×`,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </T>
+                  {related.data?.suggested_by_ai && <SparkleIcon size={12} color={AMBER_200} />}
+                </Tap>
+              )}
+              {realStory && (
+                <Tap
+                  onPress={() => setRealStoryOpen((open) => !open)}
+                  accessibilityLabel="Real story"
+                  accessibilityState={{ expanded: realStoryOpen }}
+                  style={tw`max-w-full flex-row items-center gap-1 self-start rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-0.5`}
+                  activeStyle={tw`bg-emerald-500/25`}
+                >
+                  <TagIcon tagId="real_story" size={14} color={EMERALD_200} />
+                  <T style={tw`text-xs font-medium text-emerald-200`}>Real story</T>
+                  <T style={tw`text-[10px] leading-4 text-emerald-200/70`}>
+                    {realStoryOpen ? '▲' : '▼'}
+                  </T>
+                </Tap>
+              )}
+            </View>
+            {realStory && realStoryOpen && (
+              <View style={tw`mt-1.5 rounded-lg border border-emerald-500/25 bg-black/50 px-2.5 py-1.5`}>
+                <T style={tw`text-xs text-white/85`}>{realStory}</T>
+              </View>
             )}
           </View>
         )}
@@ -1551,6 +1599,7 @@ function parseFitExplanation(explanation: string | null | undefined): ParsedFitE
 }
 
 type ParsedThemesNote = {
+  realStory: string | null
   chips: Array<{ kind: 'real_story' | 'remake'; label: string; detail: string }>
   values: string[]
   otherFilms: string[]
@@ -1568,16 +1617,17 @@ function parseValueList(text: string): string[] {
 }
 
 function parseThemesNote(note: string | null | undefined): ParsedThemesNote {
-  if (!note) return { chips: [], values: [], otherFilms: [], extraItems: [], rawNote: null }
+  if (!note) return { realStory: null, chips: [], values: [], otherFilms: [], extraItems: [], rawNote: null }
   const lines = note
     .split('\n')
     .map((l) => l.trim())
     .filter(Boolean)
   const isBulletList = lines.some((l) => /^[•\-*]\s+/.test(l))
   if (!isBulletList) {
-    return { chips: [], values: [], otherFilms: [], extraItems: [], rawNote: note.trim() || null }
+    return { realStory: null, chips: [], values: [], otherFilms: [], extraItems: [], rawNote: note.trim() || null }
   }
 
+  let realStory: string | null = null
   const chips: ParsedThemesNote['chips'] = []
   const values: string[] = []
   const otherFilms: string[] = []
@@ -1595,8 +1645,8 @@ function parseThemesNote(note: string | null | undefined): ParsedThemesNote {
     const value = match[2].trim()
     const lower = rawLabel.toLowerCase().replace(/:$/, '')
     if (lower.includes('real story') || lower.includes('true story')) {
-      if (!isRealStoryNegative(value)) {
-        chips.push({ kind: 'real_story', label: 'Real story', detail: value })
+      if (!isRealStoryNegative(value) && !realStory) {
+        realStory = value
       }
       return
     }
@@ -1619,7 +1669,7 @@ function parseThemesNote(note: string | null | undefined): ParsedThemesNote {
     extraItems.push({ key: idx, label, value })
   })
 
-  return { chips, values, otherFilms, extraItems, rawNote: null }
+  return { realStory, chips, values, otherFilms, extraItems, rawNote: null }
 }
 
 /** The reasons this film fits the user: overview hero, emerald/amber fit cards, and values/related cards. */
