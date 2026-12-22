@@ -71,6 +71,7 @@ DEFAULT_GEMINI_MODEL = "gemini-flash-latest"
 DEFAULT_OPENAI_URL = "https://api.openai.com/v1"
 DEFAULT_OPENAI_MODEL = "gpt-4o-mini"
 DEFAULT_OPENROUTER_MODEL = "openrouter/free"
+DEFAULT_OPENAI_MAX_TOKENS = 4096
 CLAUDE_BASE_URL = "https://api.anthropic.com/v1"
 DEFAULT_CLAUDE_MODEL = "claude-3-5-haiku-latest"
 # Small CPU models on a home server can take a while.
@@ -475,6 +476,7 @@ class OpenAICompatibleProvider:
     ) -> str:
         body: dict[str, Any] = {
             "model": self._model,
+            "max_tokens": DEFAULT_OPENAI_MAX_TOKENS,
             "messages": [
                 {"role": "system", "content": system},
                 {"role": "user", "content": prompt},
@@ -485,22 +487,30 @@ class OpenAICompatibleProvider:
         try:
             data = _post(self._http, "/chat/completions", body, "OpenAI-compatible")
         except LlmError as err:
-            if json_reply and "response_format" in str(err).lower():
-                body.pop("response_format", None)
-                data = _post(self._http, "/chat/completions", body, "OpenAI-compatible")
-            else:
+            lowered = str(err).lower()
+            retry_body = dict(body)
+            changed = False
+            if json_reply and "response_format" in lowered:
+                retry_body.pop("response_format", None)
+                changed = True
+            if "max_tokens" in lowered:
+                retry_body.pop("max_tokens", None)
+                if "max_completion_tokens" in lowered:
+                    retry_body["max_completion_tokens"] = DEFAULT_OPENAI_MAX_TOKENS
+                changed = True
+            if not changed:
                 raise
+            data = _post(self._http, "/chat/completions", retry_body, "OpenAI-compatible")
         choices = data.get("choices") or []
         if not choices:
-            return ""
+            raise LlmError("OpenAI-compatible returned no choices")
         message = choices[0].get("message") or {}
-        content = (
-            message.get("content")
-            or message.get("reasoning_content")
-            or message.get("reasoning")
-            or ""
-        )
-        return str(content).strip()
+        content = str(message.get("content") or "").strip()
+        if not content:
+            if message.get("reasoning_content") or message.get("reasoning"):
+                raise LlmError("OpenAI-compatible returned reasoning without a final answer")
+            raise LlmError("OpenAI-compatible returned an empty answer")
+        return content
 
 
 class ClaudeProvider:

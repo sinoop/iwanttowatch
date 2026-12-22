@@ -1,18 +1,22 @@
 import json
 
 import httpx
+import pytest
 import respx
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from iwanttowatch.llm import (
     CLAUDE_KEY_SETTING,
+    DEFAULT_OPENAI_MAX_TOKENS,
     GEMINI_BASE_URL,
     OLLAMA_WEB_SEARCH_URL,
     OPENAI_KEY_SETTING,
     OPENAI_URL_SETTING,
     ClaudeProvider,
+    FallbackProvider,
     GeminiProvider,
+    LlmError,
     OllamaProvider,
     OpenAICompatibleProvider,
     llm_order,
@@ -301,7 +305,7 @@ def test_openrouter_auth_and_url_normalization(client: TestClient, mock: respx.M
     openrouter_route = mock.post("https://openrouter.ai/api/v1/chat/completions").mock(
         return_value=httpx.Response(
             200,
-            json={"choices": [{"message": {"content": None, "reasoning": "OK"}}]},
+            json={"choices": [{"message": {"content": "OK"}}]},
         )
     )
 
@@ -396,3 +400,72 @@ def test_gemini_web_search_grounding_and_json_mime_fallback(mock: respx.MockRout
     assert first_body["generationConfig"] == {"responseMimeType": "application/json"}
     assert second_body["tools"] == [{"google_search": {}}]
     assert "generationConfig" not in second_body
+
+
+def test_openai_compatible_rejects_reasoning_only_and_falls_back(mock: respx.MockRouter) -> None:
+    openrouter_route = mock.post("https://openrouter.ai/api/v1/chat/completions").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "content": "",
+                            "reasoning": "**Analyzing user profile preferences** I am examining...",
+                        }
+                    }
+                ]
+            },
+        )
+    )
+    mock.post(f"{GEMINI_BASE_URL}/models/gemini-2.0-flash:generateContent").mock(
+        return_value=httpx.Response(
+            200,
+            json={"candidates": [{"content": {"parts": [{"text": "+ Sharp satire."}]}}]},
+        )
+    )
+
+    primary = OpenAICompatibleProvider(
+        api_key="sk-or-v1-test",
+        model="google/gemini-4-hydrogen",
+        base_url="https://openrouter.ai/api/v1",
+    )
+    with pytest.raises(LlmError, match="reasoning without a final answer"):
+        primary.generate("system", "prompt")
+
+    sent_body = json.loads(openrouter_route.calls.last.request.content)
+    assert sent_body["max_tokens"] == DEFAULT_OPENAI_MAX_TOKENS
+
+    fallback = FallbackProvider([primary, GeminiProvider("k" * 30, "gemini-2.0-flash")])
+    assert fallback.generate("system", "prompt") == "+ Sharp satire."
+
+
+def test_openai_compatible_retries_max_completion_tokens(mock: respx.MockRouter) -> None:
+    route = mock.post("https://api.openai.com/v1/chat/completions")
+    route.side_effect = [
+        httpx.Response(
+            400,
+            json={
+                "error": {
+                    "message": "Unsupported parameter: 'max_tokens' is not supported with this model. Use 'max_completion_tokens' instead."
+                }
+            },
+        ),
+        httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": "OK"}}]},
+        ),
+    ]
+
+    provider = OpenAICompatibleProvider(
+        api_key="sk-test",
+        model="o3-mini",
+        base_url="https://api.openai.com/v1",
+    )
+    assert provider.generate("system", "hello") == "OK"
+    assert route.call_count == 2
+    first_body = json.loads(route.calls[0].request.content)
+    second_body = json.loads(route.calls[1].request.content)
+    assert first_body["max_tokens"] == DEFAULT_OPENAI_MAX_TOKENS
+    assert "max_tokens" not in second_body
+    assert second_body["max_completion_tokens"] == DEFAULT_OPENAI_MAX_TOKENS
