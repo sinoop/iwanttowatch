@@ -483,36 +483,58 @@ class GeminiProvider:
         web_search: bool = False,
     ) -> str:
         self.last_call_web_grounded = False
-        body: dict[str, Any] = {
-            "systemInstruction": {"parts": [{"text": system}]},
-            "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-        }
-        if json_reply:
-            # Constrains the reply to well-formed JSON.
-            body["generationConfig"] = {"responseMimeType": "application/json"}
-        if web_search:
-            body["tools"] = [{"google_search": {}}]
+        use_system_instruction = True
+        use_json_mime = json_reply
+        use_web_search = web_search
+        dropped_json_for_search = False
         path = f"/models/{self._model}:generateContent"
-        try:
-            data = _post(self._http, path, body, "Gemini")
-        except LlmError as err:
-            if not web_search or "HTTP 400" not in str(err):
-                raise
-            # Older Gemini models reject combining responseMimeType with google_search,
-            # or may not support the google_search tool at all. Fall back gracefully.
-            lowered = str(err).lower()
-            if json_reply and (
-                "mime" in lowered or "response_mime_type" in lowered or "json" in lowered
-            ):
-                retry_body = {k: v for k, v in body.items() if k != "generationConfig"}
-                try:
-                    data = _post(self._http, path, retry_body, "Gemini")
-                except LlmError:
-                    plain_body = {k: v for k, v in body.items() if k != "tools"}
-                    data = _post(self._http, path, plain_body, "Gemini")
+
+        while True:
+            if use_system_instruction:
+                body: dict[str, Any] = {
+                    "systemInstruction": {"parts": [{"text": system}]},
+                    "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+                }
             else:
-                plain_body = {k: v for k, v in body.items() if k != "tools"}
-                data = _post(self._http, path, plain_body, "Gemini")
+                merged = f"{system}\n\n{prompt}" if system.strip() else prompt
+                body = {"contents": [{"role": "user", "parts": [{"text": merged}]}]}
+            if use_json_mime:
+                # Constrains the reply to well-formed JSON.
+                body["generationConfig"] = {"responseMimeType": "application/json"}
+            if use_web_search:
+                body["tools"] = [{"google_search": {}}]
+
+            try:
+                data = _post(self._http, path, body, "Gemini")
+                break
+            except LlmError as err:
+                if "HTTP 400" not in str(err):
+                    raise
+                lowered = str(err).lower()
+                if use_system_instruction and (
+                    "developer instruction" in lowered
+                    or "system instruction" in lowered
+                    or "systeminstruction" in lowered
+                ):
+                    # Some models on the Gemini API (e.g. Gemma, preview models) reject
+                    # systemInstruction; fold it into the user prompt instead.
+                    use_system_instruction = False
+                    continue
+                if use_json_mime and (
+                    "mime" in lowered or "response_mime_type" in lowered or "json" in lowered
+                ):
+                    # Some models reject responseMimeType (alone or combined with google_search).
+                    use_json_mime = False
+                    dropped_json_for_search = use_web_search
+                    continue
+                if use_web_search:
+                    # Model may not support the google_search tool at all.
+                    use_web_search = False
+                    if dropped_json_for_search:
+                        use_json_mime = True
+                        dropped_json_for_search = False
+                    continue
+                raise
         candidates = data.get("candidates") or []
         first = candidates[0] if candidates else {}
         grounding = first.get("groundingMetadata") if isinstance(first, dict) else None
@@ -587,6 +609,10 @@ class OpenAICompatibleProvider:
                 retry_body.pop("max_tokens", None)
                 if "max_completion_tokens" in lowered:
                     retry_body["max_completion_tokens"] = DEFAULT_OPENAI_MAX_TOKENS
+                changed = True
+            if "developer instruction" in lowered or "system instruction" in lowered:
+                merged = f"{system}\n\n{prompt}" if system.strip() else prompt
+                retry_body["messages"] = [{"role": "user", "content": merged}]
                 changed = True
             if not changed:
                 raise

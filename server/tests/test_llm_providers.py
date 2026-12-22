@@ -402,6 +402,77 @@ def test_gemini_web_search_grounding_and_json_mime_fallback(mock: respx.MockRout
     assert "generationConfig" not in second_body
 
 
+def test_gemini_retries_without_system_instruction_and_json_mime(mock: respx.MockRouter) -> None:
+    url = f"{GEMINI_BASE_URL}/models/antigravity-preview-latest:generateContent"
+    route = mock.post(url)
+    route.side_effect = [
+        httpx.Response(
+            400,
+            json={
+                "error": {
+                    "message": "Developer instruction is not enabled for models/antigravity-preview-latest"
+                }
+            },
+        ),
+        httpx.Response(
+            400,
+            json={
+                "error": {
+                    "message": "JSON mode is not enabled for models/antigravity-preview-latest"
+                }
+            },
+        ),
+        httpx.Response(
+            200,
+            json={"candidates": [{"content": {"parts": [{"text": '{"ok": true}'}]}}]},
+        ),
+    ]
+
+    provider = GeminiProvider("k" * 30, "antigravity-preview-latest")
+    reply = provider.generate("Return JSON only.", "Ping", json_reply=True)
+    assert reply == '{"ok": true}'
+    assert route.call_count == 3
+
+    first_body = json.loads(route.calls[0].request.content)
+    second_body = json.loads(route.calls[1].request.content)
+    third_body = json.loads(route.calls[2].request.content)
+
+    assert "systemInstruction" in first_body
+    assert first_body["generationConfig"] == {"responseMimeType": "application/json"}
+
+    assert "systemInstruction" not in second_body
+    assert second_body["contents"][0]["parts"][0]["text"] == "Return JSON only.\n\nPing"
+    assert second_body["generationConfig"] == {"responseMimeType": "application/json"}
+
+    assert "systemInstruction" not in third_body
+    assert "generationConfig" not in third_body
+    assert third_body["contents"][0]["parts"][0]["text"] == "Return JSON only.\n\nPing"
+
+
+def test_openai_compatible_retries_without_system_message(mock: respx.MockRouter) -> None:
+    route = mock.post("https://openrouter.ai/api/v1/chat/completions")
+    route.side_effect = [
+        httpx.Response(
+            400,
+            json={"error": {"message": "Developer instruction is not enabled for models/gemma-3"}},
+        ),
+        httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": "OK"}}]},
+        ),
+    ]
+
+    provider = OpenAICompatibleProvider(
+        api_key="sk-or-v1-test",
+        model="google/gemma-3-27b-it:free",
+        base_url="https://openrouter.ai/api/v1",
+    )
+    assert provider.generate("Be brief.", "Say OK") == "OK"
+    assert route.call_count == 2
+    second_body = json.loads(route.calls[1].request.content)
+    assert second_body["messages"] == [{"role": "user", "content": "Be brief.\n\nSay OK"}]
+
+
 def test_openai_compatible_rejects_reasoning_only_and_falls_back(mock: respx.MockRouter) -> None:
     openrouter_route = mock.post("https://openrouter.ai/api/v1/chat/completions").mock(
         return_value=httpx.Response(
