@@ -2116,6 +2116,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/library/declutter/upgrade": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upgrade Candidates
+         * @description Trigger Radarr upgrade searches for low-quality movies instead of deleting them.
+         */
+        post: operations["upgrade_candidates_api_v1_library_declutter_upgrade_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/library/declutter/ignore": {
         parameters: {
             query?: never;
@@ -3265,6 +3285,29 @@ export interface components {
         DeclutterMarked: {
             /** Tmdb Ids */
             tmdb_ids: number[];
+        };
+        /** DeclutterUpgradeRequest */
+        DeclutterUpgradeRequest: {
+            /** Tmdb Ids */
+            tmdb_ids: number[];
+            /**
+             * Use Configured Profile
+             * @default true
+             */
+            use_configured_profile: boolean;
+        };
+        /** DeclutterUpgradeResponse */
+        DeclutterUpgradeResponse: {
+            /** Success */
+            success: boolean;
+            /** Upgraded Count */
+            upgraded_count: number;
+            /** Updated Profile Count */
+            updated_profile_count: number;
+            /** Failed Count */
+            failed_count: number;
+            /** Errors */
+            errors: string[];
         };
         /** DivergentTitle */
         DivergentTitle: {
@@ -9316,6 +9359,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DeclutterDeleteResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upgrade_candidates_api_v1_library_declutter_upgrade_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeclutterUpgradeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeclutterUpgradeResponse"];
                 };
             };
             /** @description Validation Error */

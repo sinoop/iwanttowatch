@@ -140,6 +140,11 @@ class RadarrClient:
         )
         return res if isinstance(res, dict) else {}
 
+    def update_movie(self, movie_id: int, movie: dict[str, Any]) -> dict[str, Any]:
+        """Update a tracked movie in Radarr (e.g. monitored flag or quality profile)."""
+        res = self._request("PUT", f"/api/v3/movie/{movie_id}", json=movie)
+        return res if isinstance(res, dict) else {}
+
     def add_movie(
         self,
         tmdb_id: int,

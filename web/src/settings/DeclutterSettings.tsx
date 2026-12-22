@@ -8,6 +8,7 @@ import {
   useIgnoreDeclutterCandidate,
   useMarkForDeclutter,
   useServerSettings,
+  useUpgradeDeclutterCandidates,
   type DeclutterCategoriesMode,
   type DeclutterWhitelistFilter,
 } from '../api'
@@ -35,6 +36,8 @@ export function DeclutterSettings() {
   const [deleteFiles, setDeleteFiles] = useState(true)
   const [addImportExclusion, setAddImportExclusion] = useState(false)
   const [actionSuccess, setActionSuccess] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
+  const [upgradedIds, setUpgradedIds] = useState<number[]>([])
   const [openedTitleId, setOpenedTitleId] = useState<number | null>(null)
 
   const candidates = useDeclutterCandidates(
@@ -43,6 +46,7 @@ export function DeclutterSettings() {
     categoriesMode,
   )
   const deleteMutation = useDeleteDeclutterCandidates()
+  const upgradeMutation = useUpgradeDeclutterCandidates()
   const ignoreMutation = useIgnoreDeclutterCandidate()
   const markMutation = useMarkForDeclutter()
 
@@ -54,8 +58,11 @@ export function DeclutterSettings() {
   const jellyfinConfigured =
     Boolean(settings.data?.jellyfin?.url) || (data?.jellyfin_configured ?? false)
 
+  const isLowQualityItem = (item: DeclutterCandidateItem) =>
+    item.category === 'low_quality' || (item.categories?.includes('low_quality') ?? false)
   const nonProtected = items.filter((i) => !i.is_protected).map((i) => i.tmdb_id)
   const markedIds = items.filter((i) => i.is_marked).map((i) => i.tmdb_id)
+  const lowQualityIds = items.filter(isLowQualityItem).map((i) => i.tmdb_id)
   const allSafeSelected =
     nonProtected.length > 0 && nonProtected.every((id) => selectedIds.includes(id))
 
@@ -87,8 +94,31 @@ export function DeclutterSettings() {
   }
 
   const selectedItems = items.filter((i) => selectedIds.includes(i.tmdb_id))
+  const selectedLowQualityIds = selectedItems.filter(isLowQualityItem).map((i) => i.tmdb_id)
   const selectedBytes = selectedItems.reduce((acc, curr) => acc + curr.size_bytes, 0)
   const selectedFormatted = data ? formatBytes(selectedBytes) : '0 B'
+
+  const handleUpgrade = async (tmdbIds: number[]) => {
+    if (tmdbIds.length === 0) return
+    setActionError(null)
+    try {
+      const res = await upgradeMutation.mutateAsync({ tmdbIds })
+      const profileNote =
+        res.updated_profile_count > 0
+          ? ` (updated quality profile on ${res.updated_profile_count})`
+          : ''
+      setActionSuccess(
+        `Triggered Radarr upgrade search for ${res.upgraded_count} movie(s)${profileNote}.`,
+      )
+      setUpgradedIds((prev) => Array.from(new Set([...prev, ...tmdbIds])))
+      setSelectedIds((prev) => prev.filter((id) => !tmdbIds.includes(id)))
+      if (res.errors.length > 0) {
+        setActionError(res.errors.join(' · '))
+      }
+    } catch (err) {
+      setActionError(errorMessage(err))
+    }
+  }
 
   const handleBatchDelete = async () => {
     if (selectedIds.length === 0) return
@@ -190,7 +220,7 @@ export function DeclutterSettings() {
         )}
       </section>
 
-      {/* Success Banner */}
+      {/* Success / Error Banners */}
       {actionSuccess && (
         <div className="flex items-center justify-between rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-emerald-200">
           <span>✓ {actionSuccess}</span>
@@ -198,6 +228,18 @@ export function DeclutterSettings() {
             type="button"
             onClick={() => setActionSuccess(null)}
             className="text-xs text-emerald-300 hover:text-white"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+      {actionError && (
+        <div className="flex items-center justify-between rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-200">
+          <span>⚠️ {actionError}</span>
+          <button
+            type="button"
+            onClick={() => setActionError(null)}
+            className="text-xs text-rose-300 hover:text-white"
           >
             Dismiss
           </button>
@@ -406,7 +448,17 @@ export function DeclutterSettings() {
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {lowQualityIds.length > 0 && (
+              <Button
+                variant="ghost"
+                onClick={() => setSelectedIds(lowQualityIds)}
+                className="px-3 py-1.5 text-xs text-orange-300 hover:bg-orange-500/15 hover:text-orange-100"
+                title="Select all low-quality movies (including household-protected ones) to upgrade in Radarr"
+              >
+                Select low quality ({lowQualityIds.length})
+              </Button>
+            )}
             {markedIds.length > 0 && (
               <Button
                 variant="ghost"
@@ -424,6 +476,18 @@ export function DeclutterSettings() {
                 className="px-3 py-1.5 text-xs text-white/60 hover:text-white"
               >
                 Clear selection
+              </Button>
+            )}
+            {selectedLowQualityIds.length > 0 && (
+              <Button
+                disabled={!radarrConfigured || upgradeMutation.isPending}
+                onClick={() => void handleUpgrade(selectedLowQualityIds)}
+                className="bg-sky-600 hover:bg-sky-700 text-white text-xs px-3.5 py-1.5 font-semibold"
+                title="Monitor selected low-quality movies and trigger a Radarr search for higher-quality releases"
+              >
+                {upgradeMutation.isPending
+                  ? 'Searching Radarr…'
+                  : `Upgrade selected (${selectedLowQualityIds.length})`}
               </Button>
             )}
             <Button
@@ -615,6 +679,19 @@ export function DeclutterSettings() {
                     </div>
 
                     <div className="flex items-center gap-2">
+                      {isLowQualityItem(item) && (
+                        <Button
+                          variant="ghost"
+                          disabled={!radarrConfigured || upgradeMutation.isPending}
+                          onClick={() => void handleUpgrade([item.tmdb_id])}
+                          className="px-2.5 py-1 text-xs text-sky-300 hover:bg-sky-500/15 hover:text-sky-100"
+                          title="Ensure monitored in Radarr and search for a higher-quality release"
+                        >
+                          {upgradedIds.includes(item.tmdb_id)
+                            ? '✓ Upgrade queued'
+                            : 'Upgrade in Radarr'}
+                        </Button>
+                      )}
                       <Button
                         variant="ghost"
                         disabled={!radarrConfigured || deleteMutation.isPending}

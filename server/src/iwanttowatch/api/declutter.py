@@ -12,6 +12,7 @@ from iwanttowatch.declutter import (
     set_ignored_tmdb_id,
     set_marked_tmdb_id,
     set_marked_tmdb_ids,
+    upgrade_declutter_candidates,
 )
 from iwanttowatch.radarr import RadarrError
 
@@ -70,6 +71,19 @@ class DeclutterDeleteResponse(BaseModel):
     deleted_count: int
     freed_bytes: int
     freed_formatted: str
+    failed_count: int
+    errors: list[str]
+
+
+class DeclutterUpgradeRequest(BaseModel):
+    tmdb_ids: list[int] = Field(min_length=1, max_length=200)
+    use_configured_profile: bool = True
+
+
+class DeclutterUpgradeResponse(BaseModel):
+    success: bool
+    upgraded_count: int
+    updated_profile_count: int
     failed_count: int
     errors: list[str]
 
@@ -137,6 +151,24 @@ def delete_candidates(
             add_import_exclusion=body.add_import_exclusion,
         )
         return DeclutterDeleteResponse(**res)
+    except RadarrError as err:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(err)) from err
+
+
+@router.post("/upgrade", response_model=DeclutterUpgradeResponse)
+def upgrade_candidates(
+    body: DeclutterUpgradeRequest,
+    _admin: AdminUser,
+    session: DbSession,
+) -> DeclutterUpgradeResponse:
+    """Trigger Radarr upgrade searches for low-quality movies instead of deleting them."""
+    try:
+        res = upgrade_declutter_candidates(
+            session=session,
+            tmdb_ids=body.tmdb_ids,
+            use_configured_profile=body.use_configured_profile,
+        )
+        return DeclutterUpgradeResponse(**res)
     except RadarrError as err:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(err)) from err
 

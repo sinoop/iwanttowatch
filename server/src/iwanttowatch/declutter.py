@@ -53,7 +53,11 @@ from iwanttowatch.models import (
     get_setting,
     set_setting,
 )
-from iwanttowatch.radarr import RadarrError, client_from_settings
+from iwanttowatch.radarr import (
+    QUALITY_PROFILE_SETTING,
+    RadarrError,
+    client_from_settings,
+)
 
 log = logging.getLogger(__name__)
 
@@ -862,6 +866,84 @@ def delete_declutter_candidates(
         "deleted_count": deleted_count,
         "freed_bytes": freed_bytes,
         "freed_formatted": format_bytes(freed_bytes),
+        "failed_count": failed_count,
+        "errors": errors,
+    }
+
+
+def upgrade_declutter_candidates(
+    session: Session,
+    tmdb_ids: list[int],
+    use_configured_profile: bool = True,
+) -> dict[str, Any]:
+    """Ensure selected movies are monitored (and optionally on the configured quality profile)
+    in Radarr, then trigger a MoviesSearch command to grab higher-quality upgrades."""
+    client = client_from_settings(session)
+    if client is None:
+        raise RadarrError("Radarr is not configured in Settings")
+
+    configured_profile_id: int | None = None
+    if use_configured_profile:
+        raw_profile = get_setting(session, QUALITY_PROFILE_SETTING)
+        if raw_profile and raw_profile.isdigit():
+            configured_profile_id = int(raw_profile)
+
+    all_movies = client.get_all_movies()
+    radarr_by_tmdb = {m["tmdbId"]: m for m in all_movies if isinstance(m, dict) and "tmdbId" in m}
+
+    movie_ids_to_search: list[int] = []
+    updated_profile_count = 0
+    failed_count = 0
+    errors: list[str] = []
+
+    for tmdb_id in dict.fromkeys(tmdb_ids):
+        rm = radarr_by_tmdb.get(tmdb_id)
+        if not rm or not rm.get("id"):
+            failed_count += 1
+            errors.append(f"Movie TMDb {tmdb_id} not found in Radarr")
+            continue
+
+        movie_id = int(rm["id"])
+        updated = False
+        profile_changed = False
+        if not rm.get("monitored"):
+            rm["monitored"] = True
+            updated = True
+        if (
+            configured_profile_id is not None
+            and rm.get("qualityProfileId") != configured_profile_id
+        ):
+            rm["qualityProfileId"] = configured_profile_id
+            updated = True
+            profile_changed = True
+
+        if updated:
+            try:
+                client.update_movie(movie_id, rm)
+                if profile_changed:
+                    updated_profile_count += 1
+            except RadarrError as err:
+                failed_count += 1
+                errors.append(f"Failed updating TMDb {tmdb_id}: {err}")
+                log.warning("Radarr update failed for tmdb %s: %s", tmdb_id, err)
+                continue
+
+        movie_ids_to_search.append(movie_id)
+
+    upgraded_count = 0
+    if movie_ids_to_search:
+        try:
+            client.search_movies(movie_ids_to_search)
+            upgraded_count = len(movie_ids_to_search)
+        except RadarrError as err:
+            failed_count += len(movie_ids_to_search)
+            errors.append(f"Radarr search failed: {err}")
+            log.warning("Radarr upgrade search failed: %s", err)
+
+    return {
+        "success": failed_count == 0,
+        "upgraded_count": upgraded_count,
+        "updated_profile_count": updated_profile_count,
         "failed_count": failed_count,
         "errors": errors,
     }

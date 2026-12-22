@@ -1000,3 +1000,60 @@ def test_declutter_marked_for_deletion(client: TestClient, fake_radarr: FakeRada
     assert deleted.json()["deleted_count"] == 1
     login("anu")
     assert client.get("/api/v1/library/declutter/marked").json() == {"tmdb_ids": []}
+
+
+def test_declutter_upgrade_in_radarr(client: TestClient, fake_radarr: FakeRadarr) -> None:
+    _setup_radarr(client)
+    # _setup_radarr configures quality_profile_id=1.
+    # 601 is unmonitored and on a lower profile (9); 602 is already monitored on profile 1.
+    fake_radarr.movies[601] = {
+        "id": 61,
+        "title": "Low Quality Classic",
+        "tmdbId": 601,
+        "year": 1995,
+        "hasFile": True,
+        "monitored": False,
+        "qualityProfileId": 9,
+        "sizeOnDisk": 700_000_000,
+    }
+    fake_radarr.movies[602] = {
+        "id": 62,
+        "title": "CAM Release",
+        "tmdbId": 602,
+        "year": 2025,
+        "hasFile": True,
+        "monitored": True,
+        "qualityProfileId": 1,
+        "sizeOnDisk": 900_000_000,
+    }
+
+    res = client.post(
+        "/api/v1/library/declutter/upgrade",
+        json={"tmdb_ids": [601, 602, 999]},
+    )
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["success"] is False  # 999 was not found in Radarr
+    assert body["upgraded_count"] == 2
+    assert body["updated_profile_count"] == 1
+    assert body["failed_count"] == 1
+    assert len(body["errors"]) == 1
+
+    # 601 should now be monitored and switched to configured qualityProfileId=1.
+    assert fake_radarr.movies[601]["monitored"] is True
+    assert fake_radarr.movies[601]["qualityProfileId"] == 1
+    # A single MoviesSearch command should have been triggered for both movie IDs.
+    assert fake_radarr.commands == [{"name": "MoviesSearch", "movieIds": [61, 62]}]
+
+    # Keeping existing quality profile when use_configured_profile=False leaves profile untouched.
+    fake_radarr.commands.clear()
+    fake_radarr.movies[601]["qualityProfileId"] = 7
+    res2 = client.post(
+        "/api/v1/library/declutter/upgrade",
+        json={"tmdb_ids": [601], "use_configured_profile": False},
+    )
+    assert res2.status_code == 200
+    assert res2.json()["success"] is True
+    assert res2.json()["updated_profile_count"] == 0
+    assert fake_radarr.movies[601]["qualityProfileId"] == 7
+    assert fake_radarr.commands == [{"name": "MoviesSearch", "movieIds": [61]}]

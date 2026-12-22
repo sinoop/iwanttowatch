@@ -627,6 +627,32 @@ export function useDeleteDeclutterCandidates() {
   })
 }
 
+/** Trigger Radarr upgrade searches for low-quality declutter candidates. */
+export function useUpgradeDeclutterCandidates() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({
+      tmdbIds,
+      useConfiguredProfile = true,
+    }: {
+      tmdbIds: number[]
+      useConfiguredProfile?: boolean
+    }) => {
+      const { data, error } = await api.POST('/api/v1/library/declutter/upgrade', {
+        body: {
+          tmdb_ids: tmdbIds,
+          use_configured_profile: useConfiguredProfile,
+        },
+      })
+      if (error) throw new Error(errorMessage(error))
+      return data
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ['declutter'] })
+    },
+  })
+}
+
 /** Whitelist/ignore or unignore a prune candidate. */
 export function useIgnoreDeclutterCandidate() {
   const queryClient = useQueryClient()

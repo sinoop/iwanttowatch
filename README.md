@@ -58,7 +58,7 @@ Self-hosted movie recommender that learns your taste from Jellyfin, IMDb, Letter
 
 ### Library Declutter Assistant
 - Finds movies taking up disk space in Jellyfin and Radarr — disliked, low-quality (`<720p` / CAM), abandoned, cold unwatched, streaming-redundant, or **Marked for Deletion** by household members.
-- Automatically protects films that someone else in the household shortlisted, liked, or matches strongly with.
+- Automatically protects films that someone else in the household shortlisted, liked, or matches strongly with, and lets you **Upgrade in Radarr** (individually or in bulk) for low-quality releases instead of deleting them.
 
 ![Library Declutter Assistant](docs/images/declutter.webp)
 

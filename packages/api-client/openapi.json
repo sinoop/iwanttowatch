@@ -5534,6 +5534,48 @@
         }
       }
     },
+    "/api/v1/library/declutter/upgrade": {
+      "post": {
+        "tags": [
+          "declutter"
+        ],
+        "summary": "Upgrade Candidates",
+        "description": "Trigger Radarr upgrade searches for low-quality movies instead of deleting them.",
+        "operationId": "upgrade_candidates_api_v1_library_declutter_upgrade_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeclutterUpgradeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeclutterUpgradeResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/library/declutter/ignore": {
       "post": {
         "tags": [
@@ -8630,6 +8672,65 @@
           "tmdb_ids"
         ],
         "title": "DeclutterMarked"
+      },
+      "DeclutterUpgradeRequest": {
+        "properties": {
+          "tmdb_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Tmdb Ids"
+          },
+          "use_configured_profile": {
+            "type": "boolean",
+            "title": "Use Configured Profile",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "tmdb_ids"
+        ],
+        "title": "DeclutterUpgradeRequest"
+      },
+      "DeclutterUpgradeResponse": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "upgraded_count": {
+            "type": "integer",
+            "title": "Upgraded Count"
+          },
+          "updated_profile_count": {
+            "type": "integer",
+            "title": "Updated Profile Count"
+          },
+          "failed_count": {
+            "type": "integer",
+            "title": "Failed Count"
+          },
+          "errors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "upgraded_count",
+          "updated_profile_count",
+          "failed_count",
+          "errors"
+        ],
+        "title": "DeclutterUpgradeResponse"
       },
       "DivergentTitle": {
         "properties": {

@@ -8,6 +8,7 @@ import {
   useIgnoreDeclutterCandidate,
   useMarkForDeclutter,
   useServerSettings,
+  useUpgradeDeclutterCandidates,
   type DeclutterCategoriesMode,
   type DeclutterWhitelistFilter,
 } from '../api'
@@ -76,6 +77,8 @@ export function DeclutterSettings() {
   const [deleteFiles, setDeleteFiles] = useState(true)
   const [addImportExclusion, setAddImportExclusion] = useState(false)
   const [actionSuccess, setActionSuccess] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
+  const [upgradedIds, setUpgradedIds] = useState<number[]>([])
   const [openedTitleId, setOpenedTitleId] = useState<number | null>(null)
 
   const candidates = useDeclutterCandidates(
@@ -84,6 +87,7 @@ export function DeclutterSettings() {
     categoriesMode,
   )
   const deleteMutation = useDeleteDeclutterCandidates()
+  const upgradeMutation = useUpgradeDeclutterCandidates()
   const ignoreMutation = useIgnoreDeclutterCandidate()
   const markMutation = useMarkForDeclutter()
 
@@ -94,8 +98,11 @@ export function DeclutterSettings() {
   const radarrConfigured = settings.data?.radarr.configured ?? false
   const jellyfinConfigured = Boolean(settings.data?.jellyfin?.url) || (data?.jellyfin_configured ?? false)
 
+  const isLowQualityItem = (item: DeclutterCandidateItem) =>
+    item.category === 'low_quality' || (item.categories?.includes('low_quality') ?? false)
   const nonProtected = items.filter((i) => !i.is_protected).map((i) => i.tmdb_id)
   const markedIds = items.filter((i) => i.is_marked).map((i) => i.tmdb_id)
+  const lowQualityIds = items.filter(isLowQualityItem).map((i) => i.tmdb_id)
   const allSafeSelected = nonProtected.length > 0 && nonProtected.every((id) => selectedIds.includes(id))
 
   const toggleCategory = (catId: string) => {
@@ -124,8 +131,27 @@ export function DeclutterSettings() {
   }
 
   const selectedItems = items.filter((i) => selectedIds.includes(i.tmdb_id))
+  const selectedLowQualityIds = selectedItems.filter(isLowQualityItem).map((i) => i.tmdb_id)
   const selectedBytes = selectedItems.reduce((acc, curr) => acc + curr.size_bytes, 0)
   const selectedFormatted = data ? formatBytes(selectedBytes) : '0 B'
+
+  const handleUpgrade = async (tmdbIds: number[]) => {
+    if (tmdbIds.length === 0) return
+    setActionError(null)
+    try {
+      const res = await upgradeMutation.mutateAsync({ tmdbIds })
+      const profileNote =
+        res.updated_profile_count > 0 ? ` (updated quality profile on ${res.updated_profile_count})` : ''
+      setActionSuccess(`Triggered Radarr upgrade search for ${res.upgraded_count} movie(s)${profileNote}.`)
+      setUpgradedIds((prev) => Array.from(new Set([...prev, ...tmdbIds])))
+      setSelectedIds((prev) => prev.filter((id) => !tmdbIds.includes(id)))
+      if (res.errors.length > 0) {
+        setActionError(res.errors.join(' · '))
+      }
+    } catch (err) {
+      setActionError(errorMessage(err))
+    }
+  }
 
   const handleBatchDelete = async () => {
     if (selectedIds.length === 0) return
@@ -254,12 +280,20 @@ export function DeclutterSettings() {
         )}
       </View>
 
-      {/* Success Banner */}
+      {/* Success / Error Banners */}
       {actionSuccess && (
         <View style={tw`flex-row items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4`}>
           <T style={tw`shrink text-sm text-emerald-200`}>✓ {actionSuccess}</T>
           <Tap onPress={() => setActionSuccess(null)} style={tw`rounded`}>
             <T style={tw`text-xs text-emerald-300`}>Dismiss</T>
+          </Tap>
+        </View>
+      )}
+      {actionError && (
+        <View style={tw`flex-row items-center justify-between gap-3 rounded-xl border border-rose-500/30 bg-rose-500/10 p-4`}>
+          <T style={tw`shrink text-sm text-rose-200`}>⚠️ {actionError}</T>
+          <Tap onPress={() => setActionError(null)} style={tw`rounded`}>
+            <T style={tw`text-xs text-rose-300`}>Dismiss</T>
           </Tap>
         </View>
       )}
@@ -425,6 +459,17 @@ export function DeclutterSettings() {
           </View>
 
           <View style={tw`flex-row flex-wrap items-center gap-2`}>
+            {lowQualityIds.length > 0 && (
+              <Button
+                variant="ghost"
+                onPress={() => setSelectedIds(lowQualityIds)}
+                style={tw`px-3 py-1.5`}
+                textStyle={tw`text-xs text-orange-300`}
+                accessibilityHint="Select all low-quality movies (including household-protected ones) to upgrade in Radarr"
+              >
+                {`Select low quality (${lowQualityIds.length})`}
+              </Button>
+            )}
             {markedIds.length > 0 && (
               <Button
                 variant="ghost"
@@ -440,6 +485,18 @@ export function DeclutterSettings() {
               <Button variant="ghost" onPress={() => setSelectedIds([])} style={tw`px-3 py-1.5`} textStyle={tw`text-xs text-white/60`}>
                 Clear selection
               </Button>
+            )}
+            {selectedLowQualityIds.length > 0 && (
+              <Tap
+                disabled={!radarrConfigured || upgradeMutation.isPending}
+                onPress={() => void handleUpgrade(selectedLowQualityIds)}
+                style={tw`rounded-lg bg-sky-600 px-3.5 py-1.5`}
+                activeStyle={tw`bg-sky-700`}
+              >
+                <T style={tw`text-xs font-semibold text-white`}>
+                  {upgradeMutation.isPending ? 'Searching Radarr…' : `Upgrade selected (${selectedLowQualityIds.length})`}
+                </T>
+              </Tap>
             )}
             <Tap
               disabled={selectedIds.length === 0 || !radarrConfigured}
@@ -602,15 +659,29 @@ export function DeclutterSettings() {
                       )}
                     </View>
 
-                    <Button
-                      variant="ghost"
-                      disabled={!radarrConfigured || deleteMutation.isPending}
-                      onPress={() => handleSingleDelete(item)}
-                      style={tw`px-2.5 py-1`}
-                      textStyle={tw`text-xs text-rose-300`}
-                    >
-                      Delete from Radarr
-                    </Button>
+                    <View style={tw`flex-row items-center gap-2`}>
+                      {isLowQualityItem(item) && (
+                        <Button
+                          variant="ghost"
+                          disabled={!radarrConfigured || upgradeMutation.isPending}
+                          onPress={() => void handleUpgrade([item.tmdb_id])}
+                          style={tw`px-2.5 py-1`}
+                          textStyle={tw`text-xs text-sky-300`}
+                          accessibilityHint="Ensure monitored in Radarr and search for a higher-quality release"
+                        >
+                          {upgradedIds.includes(item.tmdb_id) ? '✓ Upgrade queued' : 'Upgrade in Radarr'}
+                        </Button>
+                      )}
+                      <Button
+                        variant="ghost"
+                        disabled={!radarrConfigured || deleteMutation.isPending}
+                        onPress={() => handleSingleDelete(item)}
+                        style={tw`px-2.5 py-1`}
+                        textStyle={tw`text-xs text-rose-300`}
+                      >
+                        Delete from Radarr
+                      </Button>
+                    </View>
                   </View>
                 </View>
               </View>
