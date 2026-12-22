@@ -118,6 +118,7 @@ class PersonCredit(BaseModel):
     character: str | None = None
     job: str | None = None
     department: str | None = None
+    roles: list[str] = Field(default_factory=list)
     vote_average: float | None = None
     vote_count: int | None = None
     imdb_rating: float | None = None
@@ -390,7 +391,8 @@ def get_person(
         mid = entry.get("id")
         if not mid or not isinstance(mid, int):
             continue
-        job = entry.get("job")
+        raw_job = entry.get("job")
+        job = raw_job.strip() if isinstance(raw_job, str) and raw_job.strip() else None
         dept = entry.get("department")
         if mid not in movies:
             movies[mid] = {
@@ -401,14 +403,20 @@ def get_person(
                 "poster_path": entry.get("poster_path"),
                 "job": job,
                 "department": dept,
+                "roles": [job] if job else [],
                 "character": None,
                 "vote_average": entry.get("vote_average"),
                 "vote_count": entry.get("vote_count"),
                 "popularity": entry.get("popularity") or 0.0,
             }
-        elif job == "Director":
-            movies[mid]["job"] = "Director"
-            movies[mid]["department"] = dept or movies[mid].get("department")
+        else:
+            if job == "Director":
+                movies[mid]["job"] = "Director"
+                movies[mid]["department"] = dept or movies[mid].get("department")
+                if job not in movies[mid]["roles"]:
+                    movies[mid]["roles"].insert(0, job)
+            elif job and job not in movies[mid]["roles"]:
+                movies[mid]["roles"].append(job)
 
     for entry in cast_entries:
         mid = entry.get("id")
@@ -424,6 +432,7 @@ def get_person(
                 "poster_path": entry.get("poster_path"),
                 "job": None,
                 "department": None,
+                "roles": ["Actor"],
                 "character": char,
                 "vote_average": entry.get("vote_average"),
                 "vote_count": entry.get("vote_count"),
@@ -432,6 +441,8 @@ def get_person(
         else:
             if char and not movies[mid]["character"]:
                 movies[mid]["character"] = char
+            if "Actor" not in movies[mid]["roles"]:
+                movies[mid]["roles"].append("Actor")
 
     movie_ids = list(movies.keys())
 
@@ -538,6 +549,7 @@ def get_person(
                 character=m["character"],
                 job=m["job"],
                 department=m["department"],
+                roles=m["roles"],
                 vote_average=m["vote_average"],
                 vote_count=m["vote_count"],
                 imdb_rating=imdb_r,

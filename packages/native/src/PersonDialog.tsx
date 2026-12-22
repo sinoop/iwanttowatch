@@ -37,6 +37,47 @@ type PersonDetail = components['schemas']['PersonDetail']
 const isFilmAvailable = (f: PersonCredit) =>
   Boolean(f.in_library || (f.streaming_offers?.length ?? f.streaming_services?.length ?? 0) > 0)
 
+const PRIMARY_ROLE_ORDER = [
+  'Director',
+  'Actor',
+  'Producer',
+  'Executive Producer',
+  'Screenplay',
+  'Writer',
+  'Story',
+  'Dialogue',
+]
+
+const COLLAPSED_ROLES_LIMIT = 6
+
+const getCreditRoles = (f: PersonCredit): string[] => {
+  if (f.roles && f.roles.length > 0) return f.roles
+  const out: string[] = []
+  if (f.job) out.push(f.job)
+  if (f.character || !f.job) out.push('Actor')
+  return out
+}
+
+const getRoleOptions = (films: PersonCredit[]): { role: string; count: number }[] => {
+  const counts = new Map<string, number>()
+  for (const film of films) {
+    for (const role of new Set(getCreditRoles(film))) {
+      counts.set(role, (counts.get(role) ?? 0) + 1)
+    }
+  }
+  return [...counts.entries()]
+    .map(([role, count]) => ({ role, count }))
+    .sort((a, b) => {
+      if (b.count !== a.count) return b.count - a.count
+      const ai = PRIMARY_ROLE_ORDER.indexOf(a.role)
+      const bi = PRIMARY_ROLE_ORDER.indexOf(b.role)
+      if (ai !== -1 || bi !== -1) {
+        return (ai === -1 ? Infinity : ai) - (bi === -1 ? Infinity : bi)
+      }
+      return a.role.localeCompare(b.role)
+    })
+}
+
 const TABULAR = { fontVariant: ['tabular-nums' as const] }
 const X_PATH =
   'M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z'
@@ -60,6 +101,7 @@ export function HeartIcon({ filled, size = 16, color = '#e7e9ee' }: { filled: bo
 
 function FilmCreditTile({
   film,
+  activeRole = null,
   isPopular = false,
   scoringMatch = false,
   ratingBusy = false,
@@ -70,6 +112,7 @@ function FilmCreditTile({
   onQuickRate,
 }: {
   film: PersonCredit
+  activeRole?: string | null
   isPopular?: boolean
   scoringMatch?: boolean
   ratingBusy?: boolean
@@ -83,11 +126,17 @@ function FilmCreditTile({
     (film.user_reaction as Reaction | null) ||
     (film.user_rating !== null && film.user_rating !== undefined ? ratingToReaction(film.user_rating) : null)
 
-  const roleLabel = film.character
-    ? film.job
-      ? `${film.job} · as ${film.character}`
-      : `as ${film.character}`
-    : film.job || ''
+  const roleLabel = activeRole
+    ? activeRole === 'Actor'
+      ? film.character
+        ? `as ${film.character}`
+        : 'Actor'
+      : activeRole
+    : film.character
+      ? film.job
+        ? `${film.job} · as ${film.character}`
+        : `as ${film.character}`
+      : film.job || ''
 
   const isAvailable = isFilmAvailable(film)
   const hasWatchBadges = Boolean(film.in_library || (film.streaming_offers?.length ?? 0) > 0)
@@ -275,7 +324,8 @@ export default function PersonDialog({ personId, onClose, onSelectFilm, onBack, 
   const favoriteMutation = useFavoritePerson()
   const quickRate = useQuickRate()
   const [prevPersonId, setPrevPersonId] = useState<number | null>(personId)
-  const [roleFilter, setRoleFilter] = useState<'all' | 'directed' | 'acted'>('all')
+  const [roleFilter, setRoleFilter] = useState<string>('all')
+  const [rolesExpanded, setRolesExpanded] = useState(false)
   const [sortBy, setSortBy] = useState<'popular' | 'available' | 'newest' | 'rating'>('popular')
   const [filmSearch, setFilmSearch] = useState('')
   const [bioExpanded, setBioExpanded] = useState(false)
@@ -285,6 +335,7 @@ export default function PersonDialog({ personId, onClose, onSelectFilm, onBack, 
   if (personId !== prevPersonId) {
     setPrevPersonId(personId)
     setRoleFilter('all')
+    setRolesExpanded(false)
     setSortBy('popular')
     setFilmSearch('')
     setBioExpanded(false)
@@ -298,15 +349,18 @@ export default function PersonDialog({ personId, onClose, onSelectFilm, onBack, 
   }
 
   const allFilms = person?.filmography ?? []
-  const hasDirected = allFilms.some((f) => f.job === 'Director')
-  const hasActed = allFilms.some((f) => Boolean(f.character) || !f.job)
-  const isDualRole = hasDirected && hasActed
-  const filterByRole = (films: PersonCredit[]) =>
-    !isDualRole || roleFilter === 'all'
-      ? films
-      : films.filter((f) => (roleFilter === 'directed' ? f.job === 'Director' : Boolean(f.character) || !f.job))
+  const roleOptions = getRoleOptions(allFilms)
+  const hasMultipleRoles = roleOptions.length > 1
+  const hiddenRoleCount = Math.max(0, roleOptions.length - COLLAPSED_ROLES_LIMIT)
+  const visibleRoleOptions =
+    rolesExpanded || hiddenRoleCount === 0
+      ? roleOptions
+      : roleOptions.slice(0, COLLAPSED_ROLES_LIMIT)
+  const activeRole = hasMultipleRoles && roleFilter !== 'all' ? roleFilter : null
 
-  const roleFilteredFilms = filterByRole(allFilms)
+  const roleFilteredFilms = activeRole
+    ? allFilms.filter((f) => getCreditRoles(f).includes(activeRole))
+    : allFilms
 
   const normalizedQuery = filmSearch.trim().toLowerCase()
   const isSearching = normalizedQuery.length > 0
@@ -345,7 +399,7 @@ export default function PersonDialog({ personId, onClose, onSelectFilm, onBack, 
     : roleFilteredFilms
   const hasPopularHighlights = canHighlightPopular && popularFilms.length > 0 && otherFilms.length > 0
 
-  const matchScopeFilms = isDualRole && roleFilter !== 'all' ? roleFilteredFilms : allFilms
+  const matchScopeFilms = activeRole ? roleFilteredFilms : allFilms
   const matchScopeVoted = matchScopeFilms.filter(hasAudienceVotes)
   const topFivePopular = (matchScopeVoted.length > 0 ? matchScopeVoted : matchScopeFilms).slice(0, 5)
   const popularTargetCsv = topFivePopular
@@ -678,6 +732,168 @@ export default function PersonDialog({ personId, onClose, onSelectFilm, onBack, 
         )}
       </View>
 
+      {/* Roles filter (shown when a person has multiple roles) */}
+      {hasMultipleRoles && (
+        <View style={tw`mt-4`}>
+          <T style={tw`text-[10px] font-semibold tracking-wider text-white/40 uppercase`}>Roles</T>
+          {wide ? (
+            <View accessibilityLabel="Filter filmography by role" style={tw`mt-1.5 gap-1`}>
+              <Tap
+                onPress={() => setRoleFilter('all')}
+                accessibilityState={{ selected: roleFilter === 'all' }}
+                style={[
+                  tw`w-full flex-row items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5`,
+                  roleFilter === 'all'
+                    ? tw`border-accent/35 bg-accent/15`
+                    : tw`border-transparent`,
+                ]}
+                activeStyle={tw`bg-white/5`}
+              >
+                <T
+                  numberOfLines={1}
+                  style={[
+                    tw`min-w-0 shrink text-xs`,
+                    roleFilter === 'all' ? tw`font-semibold text-accent` : tw`text-white/70`,
+                  ]}
+                >
+                  All roles
+                </T>
+                <View
+                  style={[
+                    tw`shrink-0 rounded-full px-1.5 py-0.5`,
+                    roleFilter === 'all' ? tw`bg-accent/20` : tw`bg-white/10`,
+                  ]}
+                >
+                  <T
+                    style={[
+                      tw`text-[10px] font-semibold`,
+                      roleFilter === 'all' ? tw`text-accent` : tw`text-white/55`,
+                      TABULAR,
+                    ]}
+                  >
+                    {allFilms.length}
+                  </T>
+                </View>
+              </Tap>
+              {visibleRoleOptions.map(({ role, count }) => {
+                const active = roleFilter === role
+                return (
+                  <Tap
+                    key={role}
+                    onPress={() => setRoleFilter(role)}
+                    accessibilityState={{ selected: active }}
+                    style={[
+                      tw`w-full flex-row items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5`,
+                      active ? tw`border-accent/35 bg-accent/15` : tw`border-transparent`,
+                    ]}
+                    activeStyle={tw`bg-white/5`}
+                  >
+                    <T
+                      numberOfLines={1}
+                      style={[
+                        tw`min-w-0 shrink text-xs`,
+                        active ? tw`font-semibold text-accent` : tw`text-white/70`,
+                      ]}
+                    >
+                      {role}
+                    </T>
+                    <View
+                      style={[
+                        tw`shrink-0 rounded-full px-1.5 py-0.5`,
+                        active ? tw`bg-accent/20` : tw`bg-white/10`,
+                      ]}
+                    >
+                      <T
+                        style={[
+                          tw`text-[10px] font-semibold`,
+                          active ? tw`text-accent` : tw`text-white/55`,
+                          TABULAR,
+                        ]}
+                      >
+                        {count}
+                      </T>
+                    </View>
+                  </Tap>
+                )
+              })}
+              {hiddenRoleCount > 0 && (
+                <Tap
+                  onPress={() => setRolesExpanded(!rolesExpanded)}
+                  style={tw`mt-0.5 self-start rounded px-2.5 py-1`}
+                >
+                  <T style={tw`text-xs font-medium text-accent`}>
+                    {rolesExpanded ? 'Show fewer' : `Show ${hiddenRoleCount} more`}
+                  </T>
+                </Tap>
+              )}
+            </View>
+          ) : (
+            <View accessibilityLabel="Filter filmography by role" style={tw`mt-1.5 flex-row flex-wrap gap-1.5`}>
+              <Tap
+                onPress={() => setRoleFilter('all')}
+                accessibilityState={{ selected: roleFilter === 'all' }}
+                style={[
+                  tw`flex-row items-center gap-1.5 rounded-full border px-2.5 py-1`,
+                  roleFilter === 'all'
+                    ? tw`border-accent/40 bg-accent/15`
+                    : tw`border-white/10 bg-white/5`,
+                ]}
+              >
+                <T style={[tw`text-xs`, roleFilter === 'all' ? tw`font-semibold text-accent` : tw`text-white/70`]}>
+                  All
+                </T>
+                <T
+                  style={[
+                    tw`text-[10px]`,
+                    roleFilter === 'all' ? tw`text-accent/80` : tw`text-white/50`,
+                    TABULAR,
+                  ]}
+                >
+                  {allFilms.length}
+                </T>
+              </Tap>
+              {visibleRoleOptions.map(({ role, count }) => {
+                const active = roleFilter === role
+                return (
+                  <Tap
+                    key={role}
+                    onPress={() => setRoleFilter(role)}
+                    accessibilityState={{ selected: active }}
+                    style={[
+                      tw`flex-row items-center gap-1.5 rounded-full border px-2.5 py-1`,
+                      active ? tw`border-accent/40 bg-accent/15` : tw`border-white/10 bg-white/5`,
+                    ]}
+                  >
+                    <T style={[tw`text-xs`, active ? tw`font-semibold text-accent` : tw`text-white/70`]}>
+                      {role}
+                    </T>
+                    <T
+                      style={[
+                        tw`text-[10px]`,
+                        active ? tw`text-accent/80` : tw`text-white/50`,
+                        TABULAR,
+                      ]}
+                    >
+                      {count}
+                    </T>
+                  </Tap>
+                )
+              })}
+              {hiddenRoleCount > 0 && (
+                <Tap
+                  onPress={() => setRolesExpanded(!rolesExpanded)}
+                  style={tw`rounded-full px-2 py-1`}
+                >
+                  <T style={tw`text-xs font-medium text-accent`}>
+                    {rolesExpanded ? 'Show fewer' : `+${hiddenRoleCount} more`}
+                  </T>
+                </Tap>
+              )}
+            </View>
+          )}
+        </View>
+      )}
+
       {/* Biography (shown on wide screens) */}
       {wide && person.biography && (
         <View style={tw`mt-4`}>
@@ -713,23 +929,6 @@ export default function PersonDialog({ personId, onClose, onSelectFilm, onBack, 
       </View>
 
       <View style={tw`flex-row flex-wrap items-center gap-2`}>
-        {isDualRole && (
-          <View style={tw`flex-row rounded-lg border border-white/10 bg-black/40 p-0.5`}>
-            {(['all', 'directed', 'acted'] as const).map((role) => (
-              <Tap
-                key={role}
-                onPress={() => setRoleFilter(role)}
-                accessibilityState={{ selected: roleFilter === role }}
-                style={[tw`rounded-md px-2 py-0.5`, roleFilter === role && tw`bg-accent`]}
-              >
-                <T style={[tw`text-xs font-medium`, roleFilter === role ? tw`text-black font-semibold` : tw`text-white/60`]}>
-                  {role === 'all' ? 'All roles' : role === 'directed' ? 'Directed' : 'Acted'}
-                </T>
-              </Tap>
-            ))}
-          </View>
-        )}
-
         {allFilms.length > 0 && (
           <View style={tw`relative w-40 justify-center`}>
             <Input
@@ -811,6 +1010,7 @@ export default function PersonDialog({ personId, onClose, onSelectFilm, onBack, 
           <View style={tw`mb-3 flex-row flex-wrap items-center justify-between gap-2`}>
             <T style={tw`text-[11px] text-white/45`}>
               Showing {displayedFilms.length} {displayedFilms.length === 1 ? 'film' : 'films'}
+              {activeRole ? ` · ${activeRole}` : ''}
               {scoringMatchIds.size > 0 ? ' · Calculating matches…' : ''}
             </T>
             <View style={tw`flex-row flex-wrap items-center gap-3`}>
@@ -835,6 +1035,7 @@ export default function PersonDialog({ personId, onClose, onSelectFilm, onBack, 
               <FilmCreditTile
                 key={film.tmdb_id}
                 film={film}
+                activeRole={activeRole}
                 isPopular={hasPopularHighlights && popularIds.has(film.tmdb_id)}
                 scoringMatch={scoringMatchIds.has(film.tmdb_id)}
                 ratingBusy={quickRate.isPending}

@@ -668,3 +668,102 @@ def test_person_popular_matches_scores_uncached_and_reuses_cache(
     assert refetched.status_code == 200, refetched.text
     refetched_by_id = {f["tmdb_id"]: f for f in refetched.json()["filmography"]}
     assert refetched_by_id[9301]["match"] == scored[9301]["match"]
+
+
+def test_person_filmography_preserves_multiple_roles_per_film(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client.put("/api/v1/settings/tmdb", json={"api_key": KEY})
+    monkeypatch.setitem(
+        PEOPLE,
+        904,
+        {
+            "id": 904,
+            "name": "Multi Role Filmmaker",
+            "known_for_department": "Directing",
+            "movie_credits": {
+                "cast": [
+                    {
+                        "id": 9401,
+                        "title": "Auteur Feature",
+                        "original_title": "Auteur Feature",
+                        "release_date": "2022-05-01",
+                        "character": "Cameo",
+                        "vote_average": 8.0,
+                        "vote_count": 2000,
+                        "popularity": 20.0,
+                    },
+                    {
+                        "id": 9403,
+                        "title": "Acting Only",
+                        "original_title": "Acting Only",
+                        "release_date": "2019-03-01",
+                        "character": "",
+                        "vote_average": 7.0,
+                        "vote_count": 1000,
+                        "popularity": 10.0,
+                    },
+                ],
+                "crew": [
+                    {
+                        "id": 9401,
+                        "title": "Auteur Feature",
+                        "original_title": "Auteur Feature",
+                        "release_date": "2022-05-01",
+                        "job": "Screenplay",
+                        "department": "Writing",
+                        "vote_average": 8.0,
+                        "vote_count": 2000,
+                        "popularity": 20.0,
+                    },
+                    {
+                        "id": 9401,
+                        "title": "Auteur Feature",
+                        "original_title": "Auteur Feature",
+                        "release_date": "2022-05-01",
+                        "job": "Director",
+                        "department": "Directing",
+                        "vote_average": 8.0,
+                        "vote_count": 2000,
+                        "popularity": 20.0,
+                    },
+                    {
+                        "id": 9401,
+                        "title": "Auteur Feature",
+                        "original_title": "Auteur Feature",
+                        "release_date": "2022-05-01",
+                        "job": "Producer",
+                        "department": "Production",
+                        "vote_average": 8.0,
+                        "vote_count": 2000,
+                        "popularity": 20.0,
+                    },
+                    {
+                        "id": 9402,
+                        "title": "Script Only",
+                        "original_title": "Script Only",
+                        "release_date": "2020-07-01",
+                        "job": "Screenplay",
+                        "department": "Writing",
+                        "vote_average": 7.5,
+                        "vote_count": 1500,
+                        "popularity": 15.0,
+                    },
+                ],
+            },
+        },
+    )
+
+    res = client.get("/api/v1/people/904")
+    assert res.status_code == 200, res.text
+    by_id = {f["tmdb_id"]: f for f in res.json()["filmography"]}
+
+    assert by_id[9401]["job"] == "Director"
+    assert by_id[9401]["character"] == "Cameo"
+    assert by_id[9401]["roles"] == ["Director", "Screenplay", "Producer", "Actor"]
+
+    assert by_id[9402]["job"] == "Screenplay"
+    assert by_id[9402]["roles"] == ["Screenplay"]
+
+    assert by_id[9403]["job"] is None
+    assert by_id[9403]["roles"] == ["Actor"]

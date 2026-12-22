@@ -11865,6 +11865,13 @@
             ],
             "title": "Department"
           },
+          "roles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Roles"
+          },
           "vote_average": {
             "anyOf": [
               {

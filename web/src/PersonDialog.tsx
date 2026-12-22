@@ -21,6 +21,47 @@ type PersonDetail = components['schemas']['PersonDetail']
 const isFilmAvailable = (f: PersonCredit) =>
   Boolean(f.in_library || (f.streaming_offers?.length ?? f.streaming_services?.length ?? 0) > 0)
 
+const PRIMARY_ROLE_ORDER = [
+  'Director',
+  'Actor',
+  'Producer',
+  'Executive Producer',
+  'Screenplay',
+  'Writer',
+  'Story',
+  'Dialogue',
+]
+
+const COLLAPSED_ROLES_LIMIT = 6
+
+const getCreditRoles = (f: PersonCredit): string[] => {
+  if (f.roles && f.roles.length > 0) return f.roles
+  const out: string[] = []
+  if (f.job) out.push(f.job)
+  if (f.character || !f.job) out.push('Actor')
+  return out
+}
+
+const getRoleOptions = (films: PersonCredit[]): { role: string; count: number }[] => {
+  const counts = new Map<string, number>()
+  for (const film of films) {
+    for (const role of new Set(getCreditRoles(film))) {
+      counts.set(role, (counts.get(role) ?? 0) + 1)
+    }
+  }
+  return [...counts.entries()]
+    .map(([role, count]) => ({ role, count }))
+    .sort((a, b) => {
+      if (b.count !== a.count) return b.count - a.count
+      const ai = PRIMARY_ROLE_ORDER.indexOf(a.role)
+      const bi = PRIMARY_ROLE_ORDER.indexOf(b.role)
+      if (ai !== -1 || bi !== -1) {
+        return (ai === -1 ? Infinity : ai) - (bi === -1 ? Infinity : bi)
+      }
+      return a.role.localeCompare(b.role)
+    })
+}
+
 export function HeartIcon({ filled, className = 'size-4' }: { filled: boolean; className?: string }) {
   return (
     <svg
@@ -39,6 +80,7 @@ export function HeartIcon({ filled, className = 'size-4' }: { filled: boolean; c
 
 function FilmCreditTile({
   film,
+  activeRole = null,
   isPopular = false,
   scoringMatch = false,
   ratingBusy = false,
@@ -49,6 +91,7 @@ function FilmCreditTile({
   onQuickRate,
 }: {
   film: PersonCredit
+  activeRole?: string | null
   isPopular?: boolean
   scoringMatch?: boolean
   ratingBusy?: boolean
@@ -64,11 +107,17 @@ function FilmCreditTile({
       ? ratingToReaction(film.user_rating)
       : null)
 
-  const roleLabel = film.character
-    ? film.job
-      ? `${film.job} · as ${film.character}`
-      : `as ${film.character}`
-    : film.job || ''
+  const roleLabel = activeRole
+    ? activeRole === 'Actor'
+      ? film.character
+        ? `as ${film.character}`
+        : 'Actor'
+      : activeRole
+    : film.character
+      ? film.job
+        ? `${film.job} · as ${film.character}`
+        : `as ${film.character}`
+      : film.job || ''
 
   const isAvailable = isFilmAvailable(film)
   const hasWatchBadges = Boolean(film.in_library || (film.streaming_offers?.length ?? 0) > 0)
@@ -258,7 +307,8 @@ export default function PersonDialog({
   const favoriteMutation = useFavoritePerson()
   const quickRate = useQuickRate()
   const [prevPersonId, setPrevPersonId] = useState<number | null>(personId)
-  const [roleFilter, setRoleFilter] = useState<'all' | 'directed' | 'acted'>('all')
+  const [roleFilter, setRoleFilter] = useState<string>('all')
+  const [rolesExpanded, setRolesExpanded] = useState(false)
   const [sortBy, setSortBy] = useState<'popular' | 'available' | 'newest' | 'rating'>('popular')
   const [filmSearch, setFilmSearch] = useState('')
   const [bioExpanded, setBioExpanded] = useState(false)
@@ -268,6 +318,7 @@ export default function PersonDialog({
   if (personId !== prevPersonId) {
     setPrevPersonId(personId)
     setRoleFilter('all')
+    setRolesExpanded(false)
     setSortBy('popular')
     setFilmSearch('')
     setBioExpanded(false)
@@ -290,17 +341,18 @@ export default function PersonDialog({
   }
 
   const allFilms = person?.filmography ?? []
-  const hasDirected = allFilms.some((f) => f.job === 'Director')
-  const hasActed = allFilms.some((f) => Boolean(f.character) || !f.job)
-  const isDualRole = hasDirected && hasActed
-  const filterByRole = (films: PersonCredit[]) =>
-    !isDualRole || roleFilter === 'all'
-      ? films
-      : films.filter((f) =>
-          roleFilter === 'directed' ? f.job === 'Director' : Boolean(f.character) || !f.job,
-        )
+  const roleOptions = getRoleOptions(allFilms)
+  const hasMultipleRoles = roleOptions.length > 1
+  const hiddenRoleCount = Math.max(0, roleOptions.length - COLLAPSED_ROLES_LIMIT)
+  const visibleRoleOptions =
+    rolesExpanded || hiddenRoleCount === 0
+      ? roleOptions
+      : roleOptions.slice(0, COLLAPSED_ROLES_LIMIT)
+  const activeRole = hasMultipleRoles && roleFilter !== 'all' ? roleFilter : null
 
-  const roleFilteredFilms = filterByRole(allFilms)
+  const roleFilteredFilms = activeRole
+    ? allFilms.filter((f) => getCreditRoles(f).includes(activeRole))
+    : allFilms
 
   const normalizedQuery = filmSearch.trim().toLowerCase()
   const isSearching = normalizedQuery.length > 0
@@ -341,7 +393,7 @@ export default function PersonDialog({
     : roleFilteredFilms
   const hasPopularHighlights = canHighlightPopular && popularFilms.length > 0 && otherFilms.length > 0
 
-  const matchScopeFilms = isDualRole && roleFilter !== 'all' ? roleFilteredFilms : allFilms
+  const matchScopeFilms = activeRole ? roleFilteredFilms : allFilms
   const matchScopeVoted = matchScopeFilms.filter(hasAudienceVotes)
   const topFivePopular = (matchScopeVoted.length > 0 ? matchScopeVoted : matchScopeFilms).slice(0, 5)
   const popularTargetCsv = topFivePopular
@@ -698,6 +750,129 @@ export default function PersonDialog({
               )}
             </div>
 
+            {/* Roles filter (shown when a person has multiple roles) */}
+            {hasMultipleRoles && (
+              <div className="mt-4">
+                <span className="text-[10px] font-semibold tracking-wider uppercase text-white/40">
+                  Roles
+                </span>
+
+                {/* Desktop: vertical list on the left sidebar */}
+                <div
+                  role="group"
+                  aria-label="Filter filmography by role"
+                  className="mt-1.5 hidden flex-col gap-1 sm:flex"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={roleFilter === 'all'}
+                    onClick={() => setRoleFilter('all')}
+                    className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors ${
+                      roleFilter === 'all'
+                        ? 'bg-accent/15 font-semibold text-accent ring-1 ring-inset ring-accent/35'
+                        : 'text-white/70 hover:bg-white/5 hover:text-white'
+                    }`}
+                  >
+                    <span className="truncate">All roles</span>
+                    <span
+                      className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${
+                        roleFilter === 'all'
+                          ? 'bg-accent/20 text-accent'
+                          : 'bg-white/10 text-white/55'
+                      }`}
+                    >
+                      {allFilms.length}
+                    </span>
+                  </button>
+                  {visibleRoleOptions.map(({ role, count }) => {
+                    const active = roleFilter === role
+                    return (
+                      <button
+                        key={role}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setRoleFilter(role)}
+                        className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors ${
+                          active
+                            ? 'bg-accent/15 font-semibold text-accent ring-1 ring-inset ring-accent/35'
+                            : 'text-white/70 hover:bg-white/5 hover:text-white'
+                        }`}
+                      >
+                        <span className="truncate">{role}</span>
+                        <span
+                          className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${
+                            active
+                              ? 'bg-accent/20 text-accent'
+                              : 'bg-white/10 text-white/55'
+                          }`}
+                        >
+                          {count}
+                        </span>
+                      </button>
+                    )
+                  })}
+                  {hiddenRoleCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setRolesExpanded(!rolesExpanded)}
+                      className="mt-0.5 self-start px-2.5 py-1 text-xs font-medium text-accent hover:underline"
+                    >
+                      {rolesExpanded ? 'Show fewer' : `Show ${hiddenRoleCount} more`}
+                    </button>
+                  )}
+                </div>
+
+                {/* Mobile: compact wrapping pills */}
+                <div
+                  role="group"
+                  aria-label="Filter filmography by role"
+                  className="mt-1.5 flex flex-wrap gap-1.5 sm:hidden"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={roleFilter === 'all'}
+                    onClick={() => setRoleFilter('all')}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors ${
+                      roleFilter === 'all'
+                        ? 'border-accent/40 bg-accent/15 font-semibold text-accent'
+                        : 'border-white/10 bg-white/5 text-white/70 hover:text-white'
+                    }`}
+                  >
+                    <span>All</span>
+                    <span className="text-[10px] tabular-nums opacity-75">{allFilms.length}</span>
+                  </button>
+                  {visibleRoleOptions.map(({ role, count }) => {
+                    const active = roleFilter === role
+                    return (
+                      <button
+                        key={role}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setRoleFilter(role)}
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors ${
+                          active
+                            ? 'border-accent/40 bg-accent/15 font-semibold text-accent'
+                            : 'border-white/10 bg-white/5 text-white/70 hover:text-white'
+                        }`}
+                      >
+                        <span>{role}</span>
+                        <span className="text-[10px] tabular-nums opacity-75">{count}</span>
+                      </button>
+                    )
+                  })}
+                  {hiddenRoleCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setRolesExpanded(!rolesExpanded)}
+                      className="rounded-full px-2 py-1 text-xs font-medium text-accent hover:underline"
+                    >
+                      {rolesExpanded ? 'Show fewer' : `+${hiddenRoleCount} more`}
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
             {/* Biography */}
             {person.biography && (
               <div className="mt-4 hidden sm:block">
@@ -742,25 +917,6 @@ export default function PersonDialog({
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                {isDualRole && (
-                  <div className="inline-flex rounded-lg border border-white/10 bg-black/40 p-0.5 text-xs">
-                    {(['all', 'directed', 'acted'] as const).map((role) => (
-                      <button
-                        key={role}
-                        type="button"
-                        onClick={() => setRoleFilter(role)}
-                        className={`rounded-md px-2 py-0.5 font-medium transition-colors ${
-                          roleFilter === role
-                            ? 'bg-accent text-black font-semibold'
-                            : 'text-white/60 hover:text-white'
-                        }`}
-                      >
-                        {role === 'all' ? 'All roles' : role === 'directed' ? 'Directed' : 'Acted'}
-                      </button>
-                    ))}
-                  </div>
-                )}
-
                 {allFilms.length > 0 && (
                   <div className="relative">
                     <svg
@@ -851,6 +1007,7 @@ export default function PersonDialog({
                     <span>
                       Showing {displayedFilms.length}{' '}
                       {displayedFilms.length === 1 ? 'film' : 'films'}
+                      {activeRole ? ` · ${activeRole}` : ''}
                       {scoringMatchIds.size > 0
                         ? ' · Calculating matches…'
                         : ' · Hover a poster to quick-rate'}
@@ -883,6 +1040,7 @@ export default function PersonDialog({
                       <FilmCreditTile
                         key={film.tmdb_id}
                         film={film}
+                        activeRole={activeRole}
                         isPopular={hasPopularHighlights && popularIds.has(film.tmdb_id)}
                         scoringMatch={scoringMatchIds.has(film.tmdb_id)}
                         ratingBusy={quickRate.isPending}

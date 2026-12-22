@@ -4285,6 +4285,8 @@ export interface components {
             job?: string | null;
             /** Department */
             department?: string | null;
+            /** Roles */
+            roles?: string[];
             /** Vote Average */
             vote_average?: number | null;
             /** Vote Count */
