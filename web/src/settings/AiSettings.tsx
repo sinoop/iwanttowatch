@@ -1,6 +1,6 @@
 import type { Me, ServerSettings } from '@iwanttowatch/api-client'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { api, copyToClipboard, errorMessage } from '../api'
 import { Button, ErrorText, Field } from '../ui'
@@ -16,6 +16,26 @@ const WEIGHT_STYLES: Record<FeatureWeight, string> = {
   Light: 'bg-emerald-500/15 text-emerald-300',
   Medium: 'bg-amber-500/15 text-amber-300',
   Heavy: 'bg-violet-500/15 text-violet-300',
+}
+
+const LIGHT_TOKEN_RE = /(?:^|[-/:_.])(flash-lite|lite|nano|mini|haiku|instant|tiny|micro|small)(?:$|[-/:_.])/
+const HEAVY_TOKEN_RE =
+  /(?:^|[-/:_.])(opus|sonnet|ultra|compound|gpt-5|gpt-4\.5|deepseek-r1|max|large|pro|o1|o3|o4)(?:$|[-/:_.])/
+const PARAM_SIZE_RE = /(?:^|[^a-z0-9])e?(\d+(?:\.\d+)?)b(?:[^a-z0-9]|$)/
+
+function classifyModelTier(modelId: string): FeatureWeight {
+  const lowered = modelId.toLowerCase()
+  if (lowered.includes('compound-mini')) return 'Medium'
+  if (LIGHT_TOKEN_RE.test(lowered)) return 'Light'
+  if (HEAVY_TOKEN_RE.test(lowered)) return 'Heavy'
+  const match = PARAM_SIZE_RE.exec(lowered)
+  if (match) {
+    const billions = Number.parseFloat(match[1])
+    if (billions <= 20) return 'Light'
+    if (billions >= 70) return 'Heavy'
+    return 'Medium'
+  }
+  return 'Medium'
 }
 
 function isOpenAiProvider(p: string): boolean {
@@ -1044,6 +1064,7 @@ function AiFeaturesSection({ me, settings }: { me: Me; settings: ServerSettings 
       provider: p,
       model: m,
       label: `${shortProviderLabel(llm, p)} · ${m}`,
+      tier: classifyModelTier(m),
     }))
   })
 
@@ -1106,25 +1127,24 @@ function AiFeaturesSection({ me, settings }: { me: Me; settings: ServerSettings 
                 {me.is_admin ? (
                   <>
                     {(modelOptions.length > 0 || override) && (
-                      <select
-                        aria-label={`Model for ${feature.label}`}
+                      <ModelPickerDropdown
+                        ariaLabel={`Model for ${feature.label}`}
                         value={overrideKey}
-                        onChange={(e) => selectModel(feature.id, e.target.value)}
+                        options={[
+                          ...(overrideMissing && override
+                            ? [
+                                {
+                                  key: overrideKey,
+                                  label: `${shortProviderLabel(llm, override.provider)} · ${override.model} (inactive)`,
+                                  tier: classifyModelTier(override.model),
+                                },
+                              ]
+                            : []),
+                          ...modelOptions,
+                        ]}
+                        onChange={(key) => selectModel(feature.id, key)}
                         disabled={!enabled || save.isPending}
-                        className="max-w-56 rounded-lg border border-white/10 bg-black/40 px-2.5 py-1.5 text-xs text-white/85 focus:border-accent focus:outline-none disabled:opacity-40"
-                      >
-                        <option value="">Default (follow order)</option>
-                        {overrideMissing && override && (
-                          <option value={overrideKey}>
-                            {shortProviderLabel(llm, override.provider)} · {override.model} (inactive)
-                          </option>
-                        )}
-                        {modelOptions.map((option) => (
-                          <option key={option.key} value={option.key}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </select>
+                      />
                     )}
                     <label className="relative inline-flex shrink-0 cursor-pointer items-center">
                       <input
@@ -1141,8 +1161,15 @@ function AiFeaturesSection({ me, settings }: { me: Me; settings: ServerSettings 
                 ) : (
                   <>
                     {enabled && override && (
-                      <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-xs text-white/70">
-                        {shortProviderLabel(llm, override.provider)} · {override.model}
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-0.5 text-xs text-white/70">
+                        <span>
+                          {shortProviderLabel(llm, override.provider)} · {override.model}
+                        </span>
+                        <span
+                          className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium ${WEIGHT_STYLES[classifyModelTier(override.model)]}`}
+                        >
+                          {classifyModelTier(override.model)}
+                        </span>
                       </span>
                     )}
                     <span
@@ -1166,6 +1193,115 @@ function AiFeaturesSection({ me, settings }: { me: Me; settings: ServerSettings 
         </div>
       )}
     </section>
+  )
+}
+
+function ModelPickerDropdown({
+  ariaLabel,
+  value,
+  options,
+  onChange,
+  disabled,
+}: {
+  ariaLabel: string
+  value: string
+  options: { key: string; label: string; tier: FeatureWeight }[]
+  onChange: (key: string) => void
+  disabled?: boolean
+}) {
+  const [open, setOpen] = useState(false)
+  const containerRef = useRef<HTMLDivElement>(null)
+  const selected = options.find((o) => o.key === value)
+
+  useEffect(() => {
+    if (!open) return
+    const onMouseDown = (event: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setOpen(false)
+      }
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('mousedown', onMouseDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', onMouseDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [open])
+
+  return (
+    <div ref={containerRef} className="relative">
+      <button
+        type="button"
+        aria-label={ariaLabel}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        disabled={disabled}
+        onClick={() => setOpen((prev) => !prev)}
+        className="flex max-w-72 items-center gap-2 rounded-lg border border-white/10 bg-black/40 px-2.5 py-1.5 text-xs text-white/85 hover:border-white/25 focus:border-accent focus:outline-none disabled:opacity-40"
+      >
+        <span className="truncate">{selected ? selected.label : 'Default (follow order)'}</span>
+        {selected && (
+          <span
+            className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium ${WEIGHT_STYLES[selected.tier]}`}
+          >
+            {selected.tier}
+          </span>
+        )}
+        <span className="ml-auto shrink-0 text-[10px] text-white/45">▾</span>
+      </button>
+      {open && (
+        <div
+          role="listbox"
+          aria-label={ariaLabel}
+          className="absolute right-0 z-30 mt-1 max-h-72 min-w-72 overflow-y-auto rounded-lg border border-white/15 bg-zinc-950/95 p-1 shadow-xl backdrop-blur"
+        >
+          <button
+            type="button"
+            role="option"
+            aria-selected={value === ''}
+            onClick={() => {
+              setOpen(false)
+              if (value !== '') onChange('')
+            }}
+            className={`flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition-colors ${
+              value === '' ? 'bg-accent/15 text-white' : 'text-white/80 hover:bg-white/10 hover:text-white'
+            }`}
+          >
+            <span>Default (follow order)</span>
+          </button>
+          {options.map((option) => {
+            const isSelected = option.key === value
+            return (
+              <button
+                key={option.key}
+                type="button"
+                role="option"
+                aria-selected={isSelected}
+                onClick={() => {
+                  setOpen(false)
+                  if (option.key !== value) onChange(option.key)
+                }}
+                className={`flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition-colors ${
+                  isSelected
+                    ? 'bg-accent/15 text-white'
+                    : 'text-white/80 hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                <span className="truncate">{option.label}</span>
+                <span
+                  className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${WEIGHT_STYLES[option.tier]}`}
+                >
+                  {option.tier}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      )}
+    </div>
   )
 }
 

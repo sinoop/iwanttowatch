@@ -690,6 +690,7 @@ def _post(http: httpx.Client, path: str, body: dict[str, Any], name: str) -> dic
 _NON_CHAT_MODEL_TOKENS = (
     "whisper",
     "tts-",
+    "-tts",
     "dall-e",
     "text-embedding",
     "embedding",
@@ -701,6 +702,17 @@ _NON_CHAT_MODEL_TOKENS = (
     "davinci",
     "realtime",
     "transcribe",
+    "lyria",
+    "imagen",
+    "veo-",
+    "nano-banana",
+    "-image",
+    "image-generation",
+    "-audio",
+    "native-audio",
+    "computer-use",
+    "robotics",
+    "deep-research",
 )
 
 
@@ -822,8 +834,12 @@ def list_available_models(
             name = str(item.get("name") or "").strip()
             if name.startswith("models/"):
                 name = name[len("models/") :]
-            if name:
-                by_id[name] = classify_model_tier(name)
+            if not name:
+                continue
+            lowered = name.lower()
+            if any(tok in lowered for tok in _NON_CHAT_MODEL_TOKENS):
+                continue
+            by_id[name] = classify_model_tier(name)
         return sorted(by_id.items(), key=lambda pair: pair[0])
 
     if is_openai_provider(provider):

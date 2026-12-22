@@ -881,6 +881,18 @@ def test_fetch_available_models_for_all_providers(
                         "supportedGenerationMethods": ["generateContent"],
                     },
                     {
+                        "name": "models/gemini-nano-banana-3",
+                        "supportedGenerationMethods": ["generateContent"],
+                    },
+                    {
+                        "name": "models/gemini-3.1-flash-lite-image",
+                        "supportedGenerationMethods": ["generateContent"],
+                    },
+                    {
+                        "name": "models/lyria-4",
+                        "supportedGenerationMethods": ["generateContent"],
+                    },
+                    {
                         "name": "models/text-embedding-004",
                         "supportedGenerationMethods": ["embedContent"],
                     },

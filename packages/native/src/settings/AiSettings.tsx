@@ -6,7 +6,7 @@ import { api, copyToClipboard, errorMessage } from '../api'
 import { Link } from '../nav'
 import { usePlatform } from '../platform'
 import { tw } from '../tw'
-import { Button, Checkbox, ErrorText, Field, Select, T, Tap } from '../ui'
+import { Button, Checkbox, Dialog, ErrorText, Field, Icon, T, Tap } from '../ui'
 import { OnBadge, ToggleSwitch, mono } from './SettingsLayout'
 
 type BuiltInProvider = 'ollama' | 'gemini' | 'openai' | 'claude'
@@ -15,6 +15,43 @@ type ToggleablePurpose = NonNullable<ServerSettings['llm']['disabled_purposes']>
 type PurposeModelMap = NonNullable<ServerSettings['llm']['purpose_models']>
 type OpenAiEndpoint = NonNullable<ServerSettings['llm']['openai_endpoints']>[number]
 type FeatureWeight = 'Light' | 'Medium' | 'Heavy'
+
+const LIGHT_TOKEN_RE = /(?:^|[-/:_.])(flash-lite|lite|nano|mini|haiku|instant|tiny|micro|small)(?:$|[-/:_.])/
+const HEAVY_TOKEN_RE =
+  /(?:^|[-/:_.])(opus|sonnet|ultra|compound|gpt-5|gpt-4\.5|deepseek-r1|max|large|pro|o1|o3|o4)(?:$|[-/:_.])/
+const PARAM_SIZE_RE = /(?:^|[^a-z0-9])e?(\d+(?:\.\d+)?)b(?:[^a-z0-9]|$)/
+
+function classifyModelTier(modelId: string): FeatureWeight {
+  const lowered = modelId.toLowerCase()
+  if (lowered.includes('compound-mini')) return 'Medium'
+  if (LIGHT_TOKEN_RE.test(lowered)) return 'Light'
+  if (HEAVY_TOKEN_RE.test(lowered)) return 'Heavy'
+  const match = PARAM_SIZE_RE.exec(lowered)
+  if (match) {
+    const billions = Number.parseFloat(match[1])
+    if (billions <= 20) return 'Light'
+    if (billions >= 70) return 'Heavy'
+    return 'Medium'
+  }
+  return 'Medium'
+}
+
+function tierBadgeStyles(tier: FeatureWeight) {
+  return {
+    bg:
+      tier === 'Light'
+        ? tw`bg-emerald-500/15`
+        : tier === 'Medium'
+          ? tw`bg-amber-500/15`
+          : tw`bg-violet-500/15`,
+    text:
+      tier === 'Light'
+        ? tw`text-emerald-300`
+        : tier === 'Medium'
+          ? tw`text-amber-300`
+          : tw`text-violet-300`,
+  }
+}
 
 function isOpenAiProvider(p: string): boolean {
   return p === 'openai' || p.startsWith('openai:')
@@ -1034,6 +1071,7 @@ function AiFeaturesSection({ me, settings }: { me: Me; settings: ServerSettings 
     return effective.map((m) => ({
       value: `${p}::${m}`,
       label: `${shortProviderLabel(llm, p)} · ${m}`,
+      tier: classifyModelTier(m),
     }))
   })
 
@@ -1073,13 +1111,14 @@ function AiFeaturesSection({ me, settings }: { me: Me; settings: ServerSettings 
           const overrideKey = override ? `${override.provider}::${override.model}` : ''
           const overrideMissing =
             override !== undefined && !modelOptions.some((option) => option.value === overrideKey)
-          const selectOptions = [
+          const selectOptions: { value: string; label: string; tier?: FeatureWeight }[] = [
             { value: '', label: 'Default (follow order)' },
             ...(overrideMissing && override
               ? [
                   {
                     value: overrideKey,
                     label: `${shortProviderLabel(llm, override.provider)} · ${override.model} (inactive)`,
+                    tier: classifyModelTier(override.model),
                   },
                 ]
               : []),
@@ -1142,14 +1181,12 @@ function AiFeaturesSection({ me, settings }: { me: Me; settings: ServerSettings 
                 )}
               </View>
               {me.is_admin && (modelOptions.length > 0 || override) && (
-                <Select
+                <ModelPickerModal
                   label={`Model for ${feature.label}`}
                   value={overrideKey}
                   options={selectOptions}
                   onChange={(v) => selectModel(feature.id, v)}
                   disabled={!enabled || save.isPending}
-                  style={tw`py-1.5`}
-                  textStyle={tw`text-xs`}
                 />
               )}
             </View>
@@ -1159,6 +1196,80 @@ function AiFeaturesSection({ me, settings }: { me: Me; settings: ServerSettings 
       {!me.is_admin && <T style={tw`mt-3 text-sm text-white/50`}>Only an admin can change this.</T>}
       {save.error && <ErrorText style={tw`mt-3`}>{save.error.message}</ErrorText>}
     </View>
+  )
+}
+
+function ModelPickerModal({
+  label,
+  value,
+  options,
+  onChange,
+  disabled,
+}: {
+  label: string
+  value: string
+  options: { value: string; label: string; tier?: FeatureWeight }[]
+  onChange: (value: string) => void
+  disabled?: boolean
+}) {
+  const [open, setOpen] = useState(false)
+  const current = options.find((o) => o.value === value)
+  const currentBadge = current?.tier ? tierBadgeStyles(current.tier) : null
+  return (
+    <>
+      <Tap
+        accessibilityLabel={label}
+        disabled={disabled}
+        onPress={() => setOpen(true)}
+        style={tw`flex-row items-center justify-between gap-2 rounded-lg border border-white/10 bg-black/30 px-3 py-1.5`}
+      >
+        <View style={tw`min-w-0 shrink flex-row items-center gap-2`}>
+          <T numberOfLines={1} style={tw`shrink text-xs text-white/85`}>
+            {current?.label ?? 'Default (follow order)'}
+          </T>
+          {current?.tier && currentBadge && (
+            <View style={[tw`shrink-0 rounded-full px-1.5 py-0.5`, currentBadge.bg]}>
+              <T style={[tw`text-xs font-medium`, currentBadge.text]}>{current.tier}</T>
+            </View>
+          )}
+        </View>
+        <Icon d="M6 9l6 6 6-6" size={14} color="rgba(255,255,255,0.5)" />
+      </Tap>
+      <Dialog visible={open} onClose={() => setOpen(false)} maxWidth={440} label={label}>
+        <T style={tw`px-5 pt-5 pb-2 text-xs font-medium tracking-wide text-white/40 uppercase`}>{label}</T>
+        <ScrollView style={tw`max-h-96 px-2 pb-3`}>
+          {options.map((option) => {
+            const selected = option.value === value
+            const badge = option.tier ? tierBadgeStyles(option.tier) : null
+            return (
+              <Tap
+                key={option.value}
+                hasTVPreferredFocus={selected}
+                accessibilityState={{ selected }}
+                onPress={() => {
+                  setOpen(false)
+                  onChange(option.value)
+                }}
+                style={[
+                  tw`flex-row items-center justify-between gap-2 rounded-lg px-3 py-2.5`,
+                  selected && tw`bg-accent/15`,
+                ]}
+                activeStyle={tw`bg-white/10`}
+              >
+                <T numberOfLines={1} style={[tw`shrink text-sm`, selected ? tw`font-medium text-accent-strong` : tw`text-white/80`]}>
+                  {option.label}
+                </T>
+                {option.tier && badge && (
+                  <View style={[tw`shrink-0 rounded-full px-2 py-0.5`, badge.bg]}>
+                    <T style={[tw`text-xs font-medium`, badge.text]}>{option.tier}</T>
+                  </View>
+                )}
+              </Tap>
+            )
+          })}
+        </ScrollView>
+      </Dialog>
+    </>
   )
 }
 
