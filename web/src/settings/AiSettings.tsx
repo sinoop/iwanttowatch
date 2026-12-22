@@ -247,8 +247,11 @@ function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
   const [geminiKey, setGeminiKey] = useState('')
   const [openaiKey, setOpenaiKey] = useState('')
   const [claudeKey, setClaudeKey] = useState('')
-  const [fetchedModels, setFetchedModels] = useState<string[] | null>(null)
+  const [fetchedModels, setFetchedModels] = useState<{ id: string; tier: FeatureWeight }[] | null>(
+    null,
+  )
   const [modelFilter, setModelFilter] = useState('')
+  const [tierFilter, setTierFilter] = useState<'All' | FeatureWeight>('All')
   const saved = (data: ServerSettings) => {
     queryClient.setQueryData(['settings'], data)
     queryClient.invalidateQueries({ queryKey: ['persona'] })
@@ -340,6 +343,7 @@ function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
         setModel('')
         setFetchedModels(null)
         setModelFilter('')
+        setTierFilter('All')
       }
     },
   })
@@ -357,11 +361,14 @@ function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
         },
       })
       if (error) throw new Error(errorMessage(error))
-      return data.models
+      return (data.details && data.details.length > 0
+        ? data.details
+        : data.models.map((id) => ({ id, tier: 'Medium' as FeatureWeight })))
     },
     onSuccess: (models) => {
       setFetchedModels(models)
       setModelFilter('')
+      setTierFilter('All')
     },
   })
   const submit = (event: FormEvent) => {
@@ -383,6 +390,7 @@ function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
     setOpenaiKey('')
     setFetchedModels(null)
     setModelFilter('')
+    setTierFilter('All')
     save.reset()
     manageModel.reset()
     fetchModels.reset()
@@ -409,6 +417,7 @@ function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
     }
     setFetchedModels(null)
     setModelFilter('')
+    setTierFilter('All')
     save.reset()
     manageModel.reset()
     fetchModels.reset()
@@ -765,40 +774,84 @@ function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
               {fetchModels.error && <ErrorText>{fetchModels.error.message}</ErrorText>}
               {fetchedModels && fetchedModels.length > 0 && (() => {
                 const q = modelFilter.trim().toLowerCase()
-                const visible = q
-                  ? fetchedModels.filter((m) => m.toLowerCase().includes(q))
-                  : fetchedModels
+                const visible = fetchedModels.filter((item) => {
+                  if (tierFilter !== 'All' && item.tier !== tierFilter) return false
+                  if (q && !item.id.toLowerCase().includes(q)) return false
+                  return true
+                })
                 return (
-                  <div className="flex flex-wrap items-center gap-2">
-                    {fetchedModels.length > 10 && (
-                      <input
-                        type="search"
-                        aria-label="Filter fetched models"
-                        placeholder={`Filter ${fetchedModels.length} models…`}
-                        value={modelFilter}
-                        onChange={(e) => setModelFilter(e.target.value)}
-                        className="w-48 rounded-lg border border-white/10 bg-black/40 px-2.5 py-1.5 text-xs text-white placeholder:text-white/35 focus:border-accent focus:outline-none"
-                      />
-                    )}
-                    <select
-                      aria-label="Pick an available model"
-                      value={visible.includes(model) ? model : ''}
-                      onChange={(e) => {
-                        if (e.target.value) setModel(e.target.value)
-                      }}
-                      className="min-w-56 flex-1 rounded-lg border border-white/10 bg-black/40 px-2.5 py-1.5 text-xs text-white/85 focus:border-accent focus:outline-none"
-                    >
-                      <option value="">
-                        {visible.length === 0
-                          ? 'No matching models'
-                          : `Choose a model (${visible.length})…`}
-                      </option>
-                      {visible.map((m) => (
-                        <option key={m} value={m}>
-                          {savedModels.includes(m) ? `${m} (saved)` : m}
-                        </option>
-                      ))}
-                    </select>
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {fetchedModels.length > 8 && (
+                        <input
+                          type="search"
+                          aria-label="Filter fetched models"
+                          placeholder={`Filter ${fetchedModels.length} models…`}
+                          value={modelFilter}
+                          onChange={(e) => setModelFilter(e.target.value)}
+                          className="w-48 rounded-lg border border-white/10 bg-black/40 px-2.5 py-1 text-xs text-white placeholder:text-white/35 focus:border-accent focus:outline-none"
+                        />
+                      )}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {(['All', 'Light', 'Medium', 'Heavy'] as const).map((tier) => {
+                          const active = tierFilter === tier
+                          const pillClass =
+                            tier === 'All'
+                              ? active
+                                ? 'border-accent bg-accent/15 text-accent-strong'
+                                : 'border-white/10 text-white/60 hover:border-white/25 hover:text-white'
+                              : active
+                                ? `border-transparent ${WEIGHT_STYLES[tier]} ring-1 ring-white/30`
+                                : `border-white/10 ${WEIGHT_STYLES[tier]} opacity-65 hover:opacity-100`
+                          return (
+                            <button
+                              key={tier}
+                              type="button"
+                              onClick={() => setTierFilter(tier)}
+                              className={`rounded-full border px-2 py-0.5 text-[11px] font-medium transition-opacity ${pillClass}`}
+                            >
+                              {tier}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+                    <div className="max-h-56 divide-y divide-white/5 overflow-y-auto rounded-lg border border-white/10 bg-black/30">
+                      {visible.length === 0 ? (
+                        <p className="px-3 py-2 text-xs text-white/45">No matching models.</p>
+                      ) : (
+                        visible.map((item) => {
+                          const isSelected = model === item.id
+                          const isSaved = savedModels.includes(item.id)
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              onClick={() => setModel(item.id)}
+                              className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs transition-colors ${
+                                isSelected
+                                  ? 'bg-accent/15 text-white'
+                                  : 'text-white/80 hover:bg-white/5 hover:text-white'
+                              }`}
+                            >
+                              <span className="truncate font-mono">{item.id}</span>
+                              <span className="flex shrink-0 items-center gap-1.5">
+                                {isSaved && (
+                                  <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] text-white/60">
+                                    saved
+                                  </span>
+                                )}
+                                <span
+                                  className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${WEIGHT_STYLES[item.tier]}`}
+                                >
+                                  {item.tier}
+                                </span>
+                              </span>
+                            </button>
+                          )
+                        })
+                      )}
+                    </div>
                   </div>
                 )
               })()}

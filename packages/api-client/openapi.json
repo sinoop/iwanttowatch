@@ -7228,6 +7228,29 @@
         ],
         "title": "AutoDownloadStatusResponse"
       },
+      "AvailableModelOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "tier": {
+            "type": "string",
+            "enum": [
+              "Light",
+              "Medium",
+              "Heavy"
+            ],
+            "title": "Tier"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "tier"
+        ],
+        "title": "AvailableModelOut"
+      },
       "BackupOut": {
         "properties": {
           "name": {
@@ -10511,6 +10534,13 @@
             },
             "type": "array",
             "title": "Models"
+          },
+          "details": {
+            "items": {
+              "$ref": "#/components/schemas/AvailableModelOut"
+            },
+            "type": "array",
+            "title": "Details"
           }
         },
         "type": "object",

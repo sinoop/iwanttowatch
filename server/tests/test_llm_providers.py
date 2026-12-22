@@ -751,6 +751,11 @@ def test_fetch_available_models_for_all_providers(
             json={
                 "data": [
                     {
+                        "id": "qwen/qwen3.8-27b",
+                        "active": True,
+                        "output_modalities": ["text"],
+                    },
+                    {
                         "id": "openai/gpt-oss-120b",
                         "active": True,
                         "output_modalities": ["text"],
@@ -829,7 +834,16 @@ def test_fetch_available_models_for_all_providers(
         },
     )
     assert res_groq.status_code == 200, res_groq.text
-    assert res_groq.json()["models"] == ["openai/gpt-oss-120b", "openai/gpt-oss-20b"]
+    assert res_groq.json()["models"] == [
+        "openai/gpt-oss-120b",
+        "openai/gpt-oss-20b",
+        "qwen/qwen3.8-27b",
+    ]
+    assert res_groq.json()["details"] == [
+        {"id": "openai/gpt-oss-120b", "tier": "Heavy"},
+        {"id": "openai/gpt-oss-20b", "tier": "Light"},
+        {"id": "qwen/qwen3.8-27b", "tier": "Medium"},
+    ]
 
     res_ollama = client.post(
         "/api/v1/settings/llm/models/fetch",
@@ -837,6 +851,10 @@ def test_fetch_available_models_for_all_providers(
     )
     assert res_ollama.status_code == 200, res_ollama.text
     assert res_ollama.json()["models"] == ["gemma4:e4b", "qwen3:14b"]
+    assert res_ollama.json()["details"] == [
+        {"id": "gemma4:e4b", "tier": "Light"},
+        {"id": "qwen3:14b", "tier": "Light"},
+    ]
 
     res_gemini = client.post(
         "/api/v1/settings/llm/models/fetch",
@@ -844,6 +862,7 @@ def test_fetch_available_models_for_all_providers(
     )
     assert res_gemini.status_code == 200, res_gemini.text
     assert res_gemini.json()["models"] == ["gemini-2.5-pro"]
+    assert res_gemini.json()["details"] == [{"id": "gemini-2.5-pro", "tier": "Heavy"}]
 
     res_claude = client.post(
         "/api/v1/settings/llm/models/fetch",
@@ -851,3 +870,7 @@ def test_fetch_available_models_for_all_providers(
     )
     assert res_claude.status_code == 200, res_claude.text
     assert res_claude.json()["models"] == ["claude-3-5-haiku-latest", "claude-sonnet-4-5"]
+    assert res_claude.json()["details"] == [
+        {"id": "claude-3-5-haiku-latest", "tier": "Light"},
+        {"id": "claude-sonnet-4-5", "tier": "Heavy"},
+    ]

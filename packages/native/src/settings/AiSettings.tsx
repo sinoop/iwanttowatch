@@ -246,7 +246,10 @@ function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
   const [geminiKey, setGeminiKey] = useState('')
   const [openaiKey, setOpenaiKey] = useState('')
   const [claudeKey, setClaudeKey] = useState('')
-  const [fetchedModels, setFetchedModels] = useState<string[] | null>(null)
+  const [fetchedModels, setFetchedModels] = useState<{ id: string; tier: FeatureWeight }[] | null>(
+    null,
+  )
+  const [tierFilter, setTierFilter] = useState<'All' | FeatureWeight>('All')
   const saved = (data: ServerSettings) => {
     queryClient.setQueryData(['settings'], data)
     queryClient.invalidateQueries({ queryKey: ['persona'] })
@@ -338,6 +341,7 @@ function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
         setOpenaiKey('')
         setModel('')
         setFetchedModels(null)
+        setTierFilter('All')
       }
     },
   })
@@ -355,10 +359,13 @@ function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
         },
       })
       if (error) throw new Error(errorMessage(error))
-      return data.models
+      return (data.details && data.details.length > 0
+        ? data.details
+        : data.models.map((id) => ({ id, tier: 'Medium' as FeatureWeight })))
     },
     onSuccess: (models) => {
       setFetchedModels(models)
+      setTierFilter('All')
     },
   })
   const selectOpenAiEndpoint = (id: string) => {
@@ -375,6 +382,7 @@ function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
     }
     setOpenaiKey('')
     setFetchedModels(null)
+    setTierFilter('All')
     save.reset()
     manageModel.reset()
     fetchModels.reset()
@@ -400,6 +408,7 @@ function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
       setModel(modelsOfProvider(llm, value).length > 0 ? '' : modelOf(value))
     }
     setFetchedModels(null)
+    setTierFilter('All')
     save.reset()
     manageModel.reset()
     fetchModels.reset()
@@ -757,20 +766,104 @@ function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {
                 )}
               </View>
               {fetchModels.error && <ErrorText>{fetchModels.error.message}</ErrorText>}
-              {fetchedModels && fetchedModels.length > 0 && (
-                <Select
-                  label="Pick an available model"
-                  placeholder={`Choose a model (${fetchedModels.length})…`}
-                  value={fetchedModels.includes(model) ? model : null}
-                  options={fetchedModels.map((m) => ({
-                    value: m,
-                    label: savedModels.includes(m) ? `${m} (saved)` : m,
-                  }))}
-                  onChange={(v) => setModel(v)}
-                  style={tw`py-1.5`}
-                  textStyle={tw`text-xs`}
-                />
-              )}
+              {fetchedModels && fetchedModels.length > 0 && (() => {
+                const visible =
+                  tierFilter === 'All'
+                    ? fetchedModels
+                    : fetchedModels.filter((item) => item.tier === tierFilter)
+                const tierBg = (t: FeatureWeight) =>
+                  t === 'Light'
+                    ? tw`bg-emerald-500/15`
+                    : t === 'Medium'
+                      ? tw`bg-amber-500/15`
+                      : tw`bg-violet-500/15`
+                const tierText = (t: FeatureWeight) =>
+                  t === 'Light'
+                    ? tw`text-emerald-300`
+                    : t === 'Medium'
+                      ? tw`text-amber-300`
+                      : tw`text-violet-300`
+                return (
+                  <View style={tw`gap-2`}>
+                    <View style={tw`flex-row flex-wrap gap-1.5`}>
+                      {(['All', 'Light', 'Medium', 'Heavy'] as const).map((tier) => {
+                        const active = tierFilter === tier
+                        return (
+                          <Tap
+                            key={tier}
+                            onPress={() => setTierFilter(tier)}
+                            style={[
+                              tw`rounded-full border px-2 py-0.5`,
+                              tier === 'All'
+                                ? active
+                                  ? tw`border-accent bg-accent/15`
+                                  : tw`border-white/10`
+                                : [
+                                    tierBg(tier),
+                                    active ? tw`border-white/40` : tw`border-transparent opacity-65`,
+                                  ],
+                            ]}
+                          >
+                            <T
+                              style={[
+                                tw`text-xs font-medium`,
+                                tier === 'All'
+                                  ? active
+                                    ? tw`text-accent-strong`
+                                    : tw`text-white/60`
+                                  : tierText(tier),
+                              ]}
+                            >
+                              {tier}
+                            </T>
+                          </Tap>
+                        )
+                      })}
+                    </View>
+                    <ScrollView
+                      style={tw`max-h-56 rounded-lg border border-white/10 bg-black/30`}
+                      nestedScrollEnabled
+                    >
+                      {visible.length === 0 ? (
+                        <T style={tw`px-3 py-2 text-xs text-white/45`}>No matching models.</T>
+                      ) : (
+                        visible.map((item, idx) => {
+                          const isSelected = model === item.id
+                          const isSaved = savedModels.includes(item.id)
+                          return (
+                            <Tap
+                              key={item.id}
+                              onPress={() => setModel(item.id)}
+                              style={[
+                                tw`flex-row items-center justify-between gap-2 px-3 py-2`,
+                                idx > 0 && tw`border-t border-white/5`,
+                                isSelected && tw`bg-accent/15`,
+                              ]}
+                              activeStyle={tw`bg-white/10`}
+                            >
+                              <T numberOfLines={1} style={[tw`shrink text-xs text-white/85`, mono]}>
+                                {item.id}
+                              </T>
+                              <View style={tw`shrink-0 flex-row items-center gap-1.5`}>
+                                {isSaved && (
+                                  <View style={tw`rounded bg-white/10 px-1.5 py-0.5`}>
+                                    <T style={tw`text-xs text-white/60`}>saved</T>
+                                  </View>
+                                )}
+                                <View style={[tw`rounded-full px-2 py-0.5`, tierBg(item.tier)]}>
+                                  <T style={[tw`text-xs font-medium`, tierText(item.tier)]}>
+                                    {item.tier}
+                                  </T>
+                                </View>
+                              </View>
+                            </Tap>
+                          )
+                        })
+                      )}
+                    </ScrollView>
+                  </View>
+                )
+              })()}
             </View>
             {savedModels.length > 0 && (
               <View style={tw`gap-2`}>

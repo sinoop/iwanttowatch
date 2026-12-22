@@ -44,6 +44,7 @@ from iwanttowatch.llm import (
     ORDER_SETTING,
     TOGGLEABLE_PURPOSES,
     LlmError,
+    ModelTier,
     OpenAIEndpoint,
     ProviderName,
     ToggleablePurpose,
@@ -296,8 +297,14 @@ class LlmModelsFetch(BaseModel):
     claude_api_key: str | None = Field(default=None, max_length=500)
 
 
+class AvailableModelOut(BaseModel):
+    id: str
+    tier: ModelTier
+
+
 class LlmAvailableModels(BaseModel):
     models: list[str]
+    details: list[AvailableModelOut] = Field(default_factory=list)
 
 
 def _utc(value: datetime | None) -> datetime | None:
@@ -639,7 +646,7 @@ def fetch_llm_models(
         get_setting(session, CLAUDE_KEY_SETTING)
     )
     try:
-        models = list_available_models(
+        items = list_available_models(
             body.provider,
             ollama_url=ollama_url,
             gemini_api_key=gemini_key,
@@ -649,7 +656,10 @@ def fetch_llm_models(
         )
     except LlmError as error:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(error)) from error
-    return LlmAvailableModels(models=models)
+    return LlmAvailableModels(
+        models=[model_id for model_id, _ in items],
+        details=[AvailableModelOut(id=model_id, tier=tier) for model_id, tier in items],
+    )
 
 
 @router.put("/llm/order")

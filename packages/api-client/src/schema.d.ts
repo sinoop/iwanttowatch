@@ -2739,6 +2739,16 @@ export interface components {
             /** History */
             history?: components["schemas"]["AutoDownloadHistoryItem"][];
         };
+        /** AvailableModelOut */
+        AvailableModelOut: {
+            /** Id */
+            id: string;
+            /**
+             * Tier
+             * @enum {string}
+             */
+            tier: "Light" | "Medium" | "Heavy";
+        };
         /** BackupOut */
         BackupOut: {
             /** Name */
@@ -3850,6 +3860,8 @@ export interface components {
         LlmAvailableModels: {
             /** Models */
             models: string[];
+            /** Details */
+            details?: components["schemas"]["AvailableModelOut"][];
         };
         /** LlmCallOut */
         LlmCallOut: {

@@ -707,6 +707,42 @@ def _get_json(
     return parsed
 
 
+ModelTier = Literal["Light", "Medium", "Heavy"]
+
+_PARAM_SIZE_RE = re.compile(r"(?:^|[^a-z0-9])e?(\d+(?:\.\d+)?)b(?:[^a-z0-9]|$)")
+_LIGHT_TOKEN_RE = re.compile(
+    r"(?:^|[-/:_.])(flash-lite|lite|nano|mini|haiku|instant|tiny|micro|small)(?:$|[-/:_.])"
+)
+_HEAVY_TOKEN_RE = re.compile(
+    r"(?:^|[-/:_.])(opus|sonnet|ultra|compound|gpt-5|gpt-4\.5|deepseek-r1|max|large|pro|o1|o3|o4)(?:$|[-/:_.])"
+)
+
+
+def classify_model_tier(model_id: str, parameter_size: str | None = None) -> ModelTier:
+    """Classify a model ID into Light / Medium / Heavy to match AI feature weights."""
+    lowered = model_id.lower()
+    # Explicit lightweight / fast variants first (e.g. flash-lite, gpt-4o-mini, haiku, instant).
+    if "compound-mini" in lowered:
+        return "Medium"
+    if _LIGHT_TOKEN_RE.search(lowered):
+        return "Light"
+    # Explicit heavyweight / flagship variants.
+    if _HEAVY_TOKEN_RE.search(lowered):
+        return "Heavy"
+    # Parameter size from Ollama metadata or model name (e.g. 8b, e4b, 20b, 27b, 70b, 120b).
+    size_source = (parameter_size or "").lower().strip() or lowered
+    match = _PARAM_SIZE_RE.search(size_source)
+    if match:
+        billions = float(match.group(1))
+        if billions <= 20:
+            return "Light"
+        if billions >= 70:
+            return "Heavy"
+        return "Medium"
+    # Balanced defaults (e.g. gemini-2.5-flash, gpt-4o, gpt-4.1, mistral-medium).
+    return "Medium"
+
+
 def list_available_models(
     provider: str,
     *,
@@ -715,22 +751,29 @@ def list_available_models(
     openai_url: str | None = None,
     openai_api_key: str | None = None,
     claude_api_key: str | None = None,
-) -> list[str]:
-    """Fetch available chat model IDs directly from a configured provider's API."""
+) -> list[tuple[str, ModelTier]]:
+    """Fetch available chat model IDs and their Light/Medium/Heavy tiers from a provider's API."""
     if provider == "ollama":
         base = (ollama_url or "").strip().rstrip("/")
         if not base:
             raise LlmError("Enter an Ollama URL first")
         data = _get_json(f"{base}/api/tags", "Ollama")
         raw = data.get("models") or []
-        models = sorted(
-            {
-                str(item.get("name") or "").strip()
-                for item in raw
-                if isinstance(item, dict) and str(item.get("name") or "").strip()
-            }
-        )
-        return models
+        by_id: dict[str, ModelTier] = {}
+        for item in raw:
+            if not isinstance(item, dict):
+                continue
+            name = str(item.get("name") or "").strip()
+            if not name:
+                continue
+            details = item.get("details")
+            param_size = (
+                str(details.get("parameter_size") or "").strip()
+                if isinstance(details, dict)
+                else None
+            )
+            by_id[name] = classify_model_tier(name, param_size)
+        return sorted(by_id.items(), key=lambda pair: pair[0])
 
     if provider == "gemini":
         key = clean_api_key(gemini_api_key)
@@ -743,7 +786,7 @@ def list_available_models(
             params={"pageSize": "100"},
         )
         raw = data.get("models") or []
-        found: set[str] = set()
+        by_id = {}
         for item in raw:
             if not isinstance(item, dict):
                 continue
@@ -754,8 +797,8 @@ def list_available_models(
             if name.startswith("models/"):
                 name = name[len("models/") :]
             if name:
-                found.add(name)
-        return sorted(found)
+                by_id[name] = classify_model_tier(name)
+        return sorted(by_id.items(), key=lambda pair: pair[0])
 
     if is_openai_provider(provider):
         base = clean_openai_base_url(openai_url) or DEFAULT_OPENAI_URL
@@ -763,7 +806,7 @@ def list_available_models(
         headers = {"Authorization": f"Bearer {key}"} if key else {}
         data = _get_json(f"{base}/models", "OpenAI-compatible", headers=headers)
         raw = data.get("data") or []
-        found = set()
+        by_id = {}
         for item in raw:
             if not isinstance(item, dict):
                 continue
@@ -778,8 +821,8 @@ def list_available_models(
             lowered = model_id.lower()
             if any(tok in lowered for tok in _NON_CHAT_MODEL_TOKENS):
                 continue
-            found.add(model_id)
-        return sorted(found)
+            by_id[model_id] = classify_model_tier(model_id)
+        return sorted(by_id.items(), key=lambda pair: pair[0])
 
     if provider == "claude":
         key = clean_api_key(claude_api_key)
@@ -792,13 +835,14 @@ def list_available_models(
             params={"limit": "100"},
         )
         raw = data.get("data") or []
-        return sorted(
-            {
-                str(item.get("id") or "").strip()
-                for item in raw
-                if isinstance(item, dict) and str(item.get("id") or "").strip()
-            }
-        )
+        by_id = {}
+        for item in raw:
+            if not isinstance(item, dict):
+                continue
+            model_id = str(item.get("id") or "").strip()
+            if model_id:
+                by_id[model_id] = classify_model_tier(model_id)
+        return sorted(by_id.items(), key=lambda pair: pair[0])
 
     raise LlmError(f"Unknown provider '{provider}'")
 
