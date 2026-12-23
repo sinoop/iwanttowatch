@@ -61,7 +61,7 @@ Every change must be made in its own git worktree inside `.git_worktrees/<task-n
 
 ## Conventions
 
-- Keep all platforms (web, mobile, and TV) aligned as close as possible in functionality and look. When adding or changing a feature or visual design in `web/`, apply the same change in `packages/native/` (so `mobile/` and `tv/` stay in parity), or explicitly note why a platform differs (for example, TV remote focus or native app launching).
+- Keep all platforms (web, mobile, TV, and Home Assistant) aligned as close as possible in functionality and look. When adding or changing a feature or visual design in `web/`, apply the same change in `packages/native/` (so `mobile/` and `tv/` stay in parity) and in the companion Home Assistant integration (`sinoop/ha-iwanttowatch`, when mounted in the workspace), or explicitly note why a platform differs (for example, TV remote focus or native app launching).
 - Keep `README.md` and `docs/images/*.webp` up to date in the same change whenever user-facing features, settings, or UI change: keep `README.md` concise and plain-English, ensure every feature has its own matching screenshot directly alongside it, and spin up the server with demo data to recapture any affected screenshots (or add new ones for new features) and visually verify them before landing on `main`.
 - Keep the runtime to one container and SQLite; no extra services unless optional.
 - Keep `openapi-typescript` on TypeScript 5 in `packages/api-client`: TypeScript 7 has no compiler JS API.
