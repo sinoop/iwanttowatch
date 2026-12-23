@@ -7,6 +7,8 @@ on:
       - main
     paths:
       - 'mobile/**'
+      - 'packages/native/**'
+      - 'packages/api-client/**'
       - '.github/workflows/mobile-apk.yml'
   release:
     types: [published]
