@@ -418,3 +418,35 @@ def test_four_way_okay_reaction_and_sorting(client: TestClient) -> None:
 
     by_react = client.get("/api/v1/ratings", params={"sort": "reaction"}).json()
     assert [i["tmdb_id"] for i in by_react["items"]] == [701, 702, 703, 704]
+
+
+def test_unified_tag_aspects_are_two_sided_and_cover_all_tags(client: TestClient) -> None:
+    from iwanttowatch.tags import ASPECTS, BY_ID, CATEGORY, SUGGESTED_ASPECTS_PER_FILM
+
+    # Every tag in TAGS has a category, and every aspect pairs a positive + negative tag.
+    assert set(BY_ID.keys()) == set(CATEGORY.keys())
+    covered: set[str] = set()
+    for aspect in ASPECTS:
+        assert BY_ID[aspect.good_id].positive is True
+        assert BY_ID[aspect.bad_id].positive is False
+        covered.add(aspect.good_id)
+        covered.add(aspect.bad_id)
+        for legacy_bad in aspect.extra_bad_ids:
+            assert BY_ID[legacy_bad].positive is False
+            covered.add(legacy_bad)
+    assert covered == set(BY_ID.keys())
+
+    add_title(client, 801, ["Thriller", "Crime"], ("twist ending",))
+    film = client.get("/api/v1/titles/801/reaction").json()
+    aspects = film["tag_aspects"]
+    assert len(aspects) == len(ASPECTS)
+    suggested = [a for a in aspects if a["group"] == "suggested"]
+    assert len(suggested) == SUGGESTED_ASPECTS_PER_FILM
+    assert [a["id"] for a in suggested[:2]] == ["story", "acting"]
+    assert any(a["fits"] and a["id"] == "twists" for a in suggested)
+    assert {a["category"] for a in aspects} == {"story", "performances", "craft", "feel"}
+
+    # Counterpart tags and legacy tags can both be saved on a reaction.
+    resp = react(client, 801, "liked", ["satisfying_ending", "forgettable_music", "pacing_issues"])
+    assert resp.status_code == 200
+    assert set(resp.json()["tags"]) == {"satisfying_ending", "forgettable_music", "pacing_issues"}

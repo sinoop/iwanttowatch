@@ -13,6 +13,7 @@ const CAVEAT_MAX = 2
 const MAX_NOTE = 200
 
 type TagOption = TitleReaction['liked_tags'][number]
+type TagAspectOption = TitleReaction['tag_aspects'][number]
 
 /** Rating dialog: Watched, Didn't like, Okay, Liked, Loved, then tags and note. */
 export default function RateDialog({ tmdbId, onClose }: { tmdbId: number | null; onClose: () => void }) {
@@ -282,102 +283,225 @@ export function RatingHeaderDock({
   )
 }
 
-const CATEGORY_LABELS: Record<TagOption['category'], string> = {
+const CATEGORY_LABELS: Record<TagAspectOption['category'], string> = {
   story: 'Story & writing',
   performances: 'Characters & acting',
   craft: 'Craft',
   feel: 'How it felt',
 }
 
-const TONE = {
-  good: {
-    heading: tw`text-emerald-300`,
-    selected: tw`border-emerald-500/60 bg-emerald-500/20`,
-    selectedText: tw`font-medium text-emerald-200`,
-    icon: 'rgba(52,211,153,0.8)',
-    iconSelected: '#a7f3d0',
-  },
-  bad: {
-    heading: tw`text-rose-300`,
-    selected: tw`border-rose-500/60 bg-rose-500/20`,
-    selectedText: tw`font-medium text-rose-200`,
-    icon: 'rgba(251,113,133,0.8)',
-    iconSelected: '#fecdd3',
-  },
-} as const
+function aspectState(aspect: TagAspectOption, chosen: string[]): 'good' | 'bad' | null {
+  if (chosen.includes(aspect.good_id)) return 'good'
+  if (chosen.includes(aspect.bad_id)) return 'bad'
+  if (aspect.extra_bad_ids?.some((id) => chosen.includes(id))) return 'bad'
+  return null
+}
+
+function CheckMarkIcon({ color, size = 12 }: { color: string; size?: number }) {
+  return (
+    <Svg viewBox="0 0 16 16" width={size} height={size} fill="none">
+      <Path
+        d="M3.5 8.5 6.5 11.5 12.5 4.5"
+        stroke={color}
+        strokeWidth={2.2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  )
+}
+
+function CrossMarkIcon({ color, size = 12 }: { color: string; size?: number }) {
+  return (
+    <Svg viewBox="0 0 16 16" width={size} height={size} fill="none">
+      <Path
+        d="M4.5 4.5 11.5 11.5M11.5 4.5 4.5 11.5"
+        stroke={color}
+        strokeWidth={2.2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  )
+}
 
 /**
- * One side of the tag picker: the film's suggested tags (plus any already picked), and
- * the rest behind "More tags", grouped by category.
+ * Unified tag picker: each aspect is a single Action Dock chip ([ icon Label | ✓ ✕ ]).
+ * Shows the film's top suggested aspects (plus any already picked), with the rest behind
+ * "More tags", grouped by category.
  */
-function TagSection({
-  tone,
-  title,
-  options,
+function UnifiedTagPicker({
+  aspects,
   chosen,
-  limit,
-  full,
-  onToggle,
+  defaultSide,
+  goodLimit,
+  badLimit,
+  goodCount,
+  badCount,
+  onSelect,
 }: {
-  tone: keyof typeof TONE
-  title: string
-  options: TagOption[]
+  aspects: TagAspectOption[]
   chosen: string[]
-  limit: number
-  full: boolean
-  onToggle: (tagId: string) => void
+  defaultSide: 'good' | 'bad'
+  goodLimit: number
+  badLimit: number
+  goodCount: number
+  badCount: number
+  onSelect: (aspect: TagAspectOption, side: 'good' | 'bad') => void
 }) {
   const [expanded, setExpanded] = useState(false)
-  const styles = TONE[tone]
-  const picked = options.filter((t) => chosen.includes(t.id)).length
-  // While expanded, a tag picked from "More" stays in its category instead of jumping up.
-  const shown = options.filter((t) => t.group === 'suggested' || (!expanded && chosen.includes(t.id)))
-  const more = options.filter((t) => !shown.includes(t))
+  const full = chosen.length >= MAX_TAGS
 
-  const chip = (tag: TagOption) => {
-    const selected = chosen.includes(tag.id)
-    const disabled = !selected && (full || picked >= limit)
+  // While expanded, an aspect picked from "More" stays in its category instead of jumping up.
+  const shown = aspects.filter((a) => a.group === 'suggested' || (!expanded && aspectState(a, chosen) !== null))
+  const more = aspects.filter((a) => !shown.includes(a))
+
+  const activeItems = aspects
+    .map((aspect) => {
+      const side = aspectState(aspect, chosen)
+      if (!side) return null
+      return {
+        aspect,
+        side,
+        label: side === 'good' ? aspect.good_label : aspect.bad_label,
+      }
+    })
+    .filter((item): item is NonNullable<typeof item> => item !== null)
+
+  const renderChip = (aspect: TagAspectOption) => {
+    const state = aspectState(aspect, chosen)
+    const isGood = state === 'good'
+    const isBad = state === 'bad'
+    const canGood = isGood || (goodCount < goodLimit && (isBad || !full))
+    const canBad = isBad || (badCount < badLimit && (isGood || !full))
+
+    const labelSide: 'good' | 'bad' = state ?? defaultSide
+    const canLabel = labelSide === 'good' ? canGood : canBad
+    const iconColor = isGood ? '#6ee7b7' : isBad ? '#fda4af' : 'rgba(125,211,252,0.75)'
+
     return (
-      <Tap
-        key={tag.id}
-        disabled={disabled}
-        accessibilityState={{ selected, disabled }}
-        onPress={() => onToggle(tag.id)}
+      <View
+        key={aspect.id}
         style={[
-          tw`flex-row items-center gap-1.5 rounded-full border px-2.5 py-1`,
-          // Unpicked suggestions that fit the film get a dashed sky border; the legend explains it.
-          selected
-            ? styles.selected
-            : tag.fits
-              ? tw`border-dashed border-sky-400/60 bg-white/5`
-              : tw`border-white/10 bg-white/5`,
-          disabled && tw`opacity-35`,
+          tw`flex-row items-center gap-1.5 rounded-full border py-0.5 pl-2.5 pr-1`,
+          isGood
+            ? tw`border-emerald-500/60 bg-emerald-500/15`
+            : isBad
+              ? tw`border-rose-500/60 bg-rose-500/15`
+              : aspect.fits
+                ? tw`border-dashed border-sky-400/60 bg-white/5`
+                : tw`border-white/10 bg-white/5`,
         ]}
       >
-        <TagIcon tagId={tag.id} size={14} color={selected ? styles.iconSelected : styles.icon} />
-        <T style={[tw`text-xs`, selected ? styles.selectedText : tw`text-white/70`]}>{tag.label}</T>
-      </Tap>
+        <Tap
+          disabled={!canLabel}
+          accessibilityLabel={aspect.label}
+          onPress={() => onSelect(aspect, labelSide)}
+          style={[tw`flex-row items-center gap-1.5 py-0.5`, !canLabel && tw`opacity-40`]}
+        >
+          <TagIcon tagId={aspect.good_id} size={14} color={iconColor} />
+          <T
+            style={[
+              tw`text-xs`,
+              isGood
+                ? tw`font-medium text-emerald-100`
+                : isBad
+                  ? tw`font-medium text-rose-100`
+                  : tw`text-white/80`,
+            ]}
+          >
+            {aspect.label}
+          </T>
+        </Tap>
+        <View style={tw`h-3.5 w-px bg-white/10`} />
+        <View style={tw`flex-row items-center gap-0.5 rounded-full bg-black/25 p-0.5`}>
+          <Tap
+            disabled={!canGood}
+            accessibilityLabel={aspect.good_label}
+            accessibilityState={{ selected: isGood, disabled: !canGood }}
+            onPress={() => onSelect(aspect, 'good')}
+            style={[
+              tw`h-5 w-5 items-center justify-center rounded-full`,
+              isGood ? tw`bg-emerald-400` : tw`bg-transparent`,
+              !canGood && tw`opacity-25`,
+            ]}
+          >
+            <CheckMarkIcon color={isGood ? '#020617' : 'rgba(110,231,183,0.8)'} />
+          </Tap>
+          <Tap
+            disabled={!canBad}
+            accessibilityLabel={aspect.bad_label}
+            accessibilityState={{ selected: isBad, disabled: !canBad }}
+            onPress={() => onSelect(aspect, 'bad')}
+            style={[
+              tw`h-5 w-5 items-center justify-center rounded-full`,
+              isBad ? tw`bg-rose-400` : tw`bg-transparent`,
+              !canBad && tw`opacity-25`,
+            ]}
+          >
+            <CrossMarkIcon color={isBad ? '#020617' : 'rgba(253,164,175,0.8)'} />
+          </Tap>
+        </View>
+      </View>
     )
   }
 
   return (
     <View>
-      <View style={tw`flex-row items-center justify-between border-b border-white/5 pb-1.5`}>
-        <T style={[tw`text-xs font-semibold`, styles.heading]}>{title}</T>
-        <T style={tw`text-[11px] text-white/40`}>{picked}/{limit}</T>
+      <View style={tw`flex-row flex-wrap items-center justify-between gap-2 border-b border-white/5 pb-2`}>
+        <View style={tw`flex-row items-center gap-2`}>
+          <T style={tw`text-xs font-semibold text-white/90`}>What stood out</T>
+          <T style={tw`text-xs text-white/30`}>·</T>
+          <T style={tw`text-xs text-emerald-300/90`}>
+            ✓ {goodCount}/{goodLimit}
+          </T>
+          <T style={tw`text-xs text-rose-300/90`}>
+            ✕ {badCount}/{badLimit}
+          </T>
+        </View>
+        <View style={tw`flex-row flex-wrap items-center gap-1`}>
+          {activeItems.length > 0 ? (
+            activeItems.map(({ aspect, side, label }) => (
+              <Tap
+                key={`${aspect.id}-${side}`}
+                accessibilityLabel={`Remove ${label}`}
+                onPress={() => onSelect(aspect, side)}
+                style={[
+                  tw`flex-row items-center gap-1 rounded-full border px-2 py-0.5`,
+                  side === 'good'
+                    ? tw`border-emerald-500/35 bg-emerald-500/15`
+                    : tw`border-rose-500/35 bg-rose-500/15`,
+                ]}
+              >
+                <T style={[tw`text-[11px]`, side === 'good' ? tw`text-emerald-200` : tw`text-rose-200`]}>
+                  {side === 'good' ? `+ ${label}` : `− ${label}`}
+                </T>
+              </Tap>
+            ))
+          ) : (
+            <T style={tw`text-[11px] text-white/35`}>
+              Pick up to {goodLimit} good &amp; {badLimit} bad
+            </T>
+          )}
+        </View>
       </View>
-      <View style={tw`mt-2.5 flex-row flex-wrap gap-1.5`}>{shown.map(chip)}</View>
+
+      <View style={tw`mt-2.5 flex-row flex-wrap gap-1.5`}>{shown.map(renderChip)}</View>
+
       {expanded &&
-        (Object.keys(CATEGORY_LABELS) as TagOption['category'][]).map((category) => {
-          const tags = more.filter((t) => t.category === category)
-          if (tags.length === 0) return null
+        (Object.keys(CATEGORY_LABELS) as TagAspectOption['category'][]).map((category) => {
+          const items = more.filter((a) => a.category === category)
+          if (items.length === 0) return null
           return (
             <View key={category} style={tw`mt-3`}>
-              <T style={tw`text-[11px] font-medium uppercase tracking-wide text-white/40`}>{CATEGORY_LABELS[category]}</T>
-              <View style={tw`mt-1.5 flex-row flex-wrap gap-1.5`}>{tags.map(chip)}</View>
+              <T style={tw`text-[11px] font-medium uppercase tracking-wide text-white/40`}>
+                {CATEGORY_LABELS[category]}
+              </T>
+              <View style={tw`mt-1.5 flex-row flex-wrap gap-1.5`}>{items.map(renderChip)}</View>
             </View>
           )
         })}
+
       {(more.length > 0 || expanded) && (
         <Tap onPress={() => setExpanded(!expanded)} style={tw`mt-2.5 self-start`}>
           <T style={tw`text-xs text-white/50`}>{expanded ? 'Fewer tags ▴' : `More tags (${more.length}) ▾`}</T>
@@ -387,7 +511,7 @@ function TagSection({
   )
 }
 
-/** Tags for a rated film: what worked and what didn't, the side matching the rating first. */
+/** Tags for a rated film: unified two-sided Action Dock chips. */
 export function SentimentTagsCard({
   tmdbId,
   style,
@@ -405,20 +529,22 @@ export function SentimentTagsCard({
 
   const draft = note ?? film.note ?? ''
   const isPositiveReaction = film.reaction !== 'disliked'
-  // Liked or loved: what worked comes first, and what didn't is a caveat; disliked flips it.
-  const primary = isPositiveReaction
-    ? { tone: 'good' as const, title: '+ What worked', options: film.liked_tags }
-    : { tone: 'bad' as const, title: '− What didn’t work', options: film.disliked_tags }
-  const caveat = isPositiveReaction
-    ? { tone: 'bad' as const, title: '− What didn’t work', options: film.disliked_tags }
-    : { tone: 'good' as const, title: '+ What worked', options: film.liked_tags }
-  const hasFits = [...film.liked_tags, ...film.disliked_tags].some((t) => t.fits)
-  const full = film.tags.length >= MAX_TAGS
+  const goodLimit = isPositiveReaction ? PRIMARY_MAX : CAVEAT_MAX
+  const badLimit = isPositiveReaction ? CAVEAT_MAX : PRIMARY_MAX
+  const aspects = film.tag_aspects
+  const hasFits = aspects.some((a) => a.fits)
 
-  const toggleTag = (tagId: string) => {
+  const goodIds = new Set(film.liked_tags.map((t) => t.id))
+  const badIds = new Set(film.disliked_tags.map((t) => t.id))
+  const goodCount = film.tags.filter((id) => goodIds.has(id)).length
+  const badCount = film.tags.filter((id) => badIds.has(id)).length
+
+  const selectAspect = (aspect: TagAspectOption, side: 'good' | 'bad') => {
     if (!film.reaction) return
-    const isSelected = film.tags.includes(tagId)
-    const newTags = isSelected ? film.tags.filter((t) => t !== tagId) : [...film.tags, tagId]
+    const current = aspectState(aspect, film.tags)
+    const removeIds = new Set([aspect.good_id, aspect.bad_id, ...(aspect.extra_bad_ids ?? [])])
+    const base = film.tags.filter((id) => !removeIds.has(id))
+    const newTags = current === side ? base : [...base, side === 'good' ? aspect.good_id : aspect.bad_id]
     save.mutate({ reaction: film.reaction, tags: newTags, note: draft })
     onChanged?.()
   }
@@ -434,11 +560,16 @@ export function SentimentTagsCard({
 
   return (
     <View style={[tw`rounded-xl border border-white/10 bg-white/2 p-4`, style]}>
-      <TagSection {...primary} chosen={film.tags} limit={PRIMARY_MAX} full={full} onToggle={toggleTag} />
-
-      <View style={tw`mt-4`}>
-        <TagSection {...caveat} chosen={film.tags} limit={CAVEAT_MAX} full={full} onToggle={toggleTag} />
-      </View>
+      <UnifiedTagPicker
+        aspects={aspects}
+        chosen={film.tags}
+        defaultSide={isPositiveReaction ? 'good' : 'bad'}
+        goodLimit={goodLimit}
+        badLimit={badLimit}
+        goodCount={goodCount}
+        badCount={badCount}
+        onSelect={selectAspect}
+      />
 
       <View style={tw`mt-3.5 flex-row items-center justify-between gap-3 border-t border-white/5 pt-2.5`}>
         {!isNoteOpen ? (

@@ -17,6 +17,8 @@ MAX_NOTE = 200
 SUGGESTED_PER_FILM = 6
 # The first CORE tags of each side fit almost any film, so every film suggests them.
 ALWAYS_SUGGESTED = 2
+SUGGESTED_ASPECTS_PER_FILM = 8
+ALWAYS_SUGGESTED_ASPECTS = 2
 
 Group = Literal["suggested", "more"]
 Category = Literal["story", "performances", "craft", "feel"]
@@ -29,6 +31,18 @@ class Tag:
     positive: bool
     genres: frozenset[str] = field(default_factory=frozenset)
     keywords: frozenset[str] = field(default_factory=frozenset)
+
+
+@dataclass(frozen=True)
+class TagAspect:
+    """One two-sided aspect in the unified tag picker (positive ✓ and negative ✕)."""
+
+    id: str
+    label: str
+    category: Category
+    good_id: str
+    bad_id: str
+    extra_bad_ids: tuple[str, ...] = ()
 
 
 def _split_genres(text: str) -> frozenset[str]:
@@ -78,6 +92,10 @@ TAGS: tuple[Tag, ...] = (
     _tag("cozy_comfort", "Cozy & comfort watch", True, "Comedy,Family,Animation", "comfort,cozy,wholesome,nostalgia,holiday"),
     _tag("dark_intense", "Dark & intense", True, "Crime,Drama,Horror", "gritty,violence,dark,intense,bleak,brutal"),
     _tag("rewatchable", "Highly rewatchable", True, "Comedy,Action,Science Fiction,Animation", "cult,classic,fun,favorite"),
+    # Positive counterparts for previously negative-only aspects.
+    _tag("satisfying_ending", "Satisfying ending", True, "Drama,Mystery,Science Fiction", "ending,finale,closure"),
+    _tag("tight_plotting", "Tight plotting", True, "Mystery,Science Fiction", "plot,whodunit,heist"),
+    _tag("tight_runtime", "Just the right length", True, "History,War", "runtime"),
     # Didn't like.
     _tag("weak_story", "Weak story", False, "Drama,Action,Thriller,Science Fiction", "poor writing,plothole"),
     _tag("predictable", "Predictable", False, "Mystery,Thriller,Romance,Horror", "formulaic,predictable"),
@@ -99,6 +117,24 @@ TAGS: tuple[Tag, ...] = (
     _tag("wasted_potential", "Wasted potential", False, "Drama,Science Fiction,Fantasy,Thriller", "disappointing,underwhelming,missed opportunity"),
     _tag("boring", "Boring", False, "Drama,Documentary,Horror", "dull,tedious,uninteresting"),
     _tag("inconsistent_tone", "Inconsistent tone", False, "Comedy,Horror,Drama,Action", "tonal clash,jarring,mood swings"),
+    # Negative counterparts for previously positive-only aspects.
+    _tag("underdeveloped_world", "Underdeveloped world", False, "Fantasy,Science Fiction,Adventure", "worldbuilding,alien,magic,dystopia"),
+    _tag("weak_chemistry", "No chemistry", False, "Drama,Romance", "ensemble,buddy,duo,chemistry"),
+    _tag("weak_villain", "Weak villain", False, "Thriller,Action,Horror", "villain,antagonist"),
+    _tag("forgettable_music", "Forgettable music", False, "Music,Animation", "musical,soundtrack,score"),
+    _tag("weak_action", "Weak action scenes", False, "Action,Adventure", "martial arts,car chase,fight,stunt"),
+    _tag("flat_cinematography", "Bland cinematography", False, "Drama,History,War,Western", "cinematography,camera"),
+    _tag("lifeless_atmosphere", "Flat atmosphere", False, "Horror,Mystery", "gothic,noir,atmospheric"),
+    _tag("small_scale", "Underwhelming scale", False, "History,War,Fantasy", "epic,battle,spectacle"),
+    _tag("no_tension", "Lacked tension", False, "Thriller,Mystery,Horror", "suspense,tension"),
+    _tag("emotionally_flat", "Left me cold", False, "Drama,War", "grief,tragedy,tearjerker"),
+    _tag("forced_romance", "Forced romance", False, "Romance", "love,wedding,romantic relationship"),
+    _tag("bleak_heavy", "Too bleak / Heavy", False, "Drama,War", "depressing,bleak,tragedy"),
+    _tag("felt_contrived", "Felt contrived", False, "Drama,Crime,Documentary", "based on true story,realistic"),
+    _tag("not_for_family", "Not family-friendly", False, "Family,Animation", "children,kids,family"),
+    _tag("stressful_watch", "Exhausting watch", False, "Thriller,Drama,Horror", "anxiety,stressful,intense"),
+    _tag("aimless", "Felt aimless", False, "Drama", "small town,daily life"),
+    _tag("shallow_take", "Surface-level", False, "Documentary,History", "biography,investigation"),
 )  # fmt: skip
 
 BY_ID = {tag.id: tag for tag in TAGS}
@@ -120,28 +156,83 @@ CORE = {
 _CATEGORIES: dict[Category, str] = {
     "story": (
         "great_story,sharp_dialogue,clever_twist,thought_provoking,mind_bending,world_building,"
-        "creative_original,weak_story,predictable,disappointing_ending,cliched,confusing,"
-        "plot_holes,cringe_dialogue,wasted_potential"
+        "creative_original,satisfying_ending,tight_plotting,weak_story,predictable,"
+        "disappointing_ending,cliched,confusing,plot_holes,cringe_dialogue,wasted_potential,"
+        "underdeveloped_world"
     ),
     "performances": (
         "great_acting,great_villain,great_chemistry,relatable_characters,unconvincing_acting,"
-        "flat_characters"
+        "flat_characters,weak_chemistry,weak_villain"
     ),
     "craft": (
         "great_direction,beautiful_visuals,great_music,great_action,great_cinematography,"
-        "great_pacing,epic_scale,atmospheric,too_slow,too_long,pacing_issues,poor_cgi,"
-        "inconsistent_tone"
+        "great_pacing,epic_scale,atmospheric,tight_runtime,too_slow,too_long,pacing_issues,"
+        "poor_cgi,inconsistent_tone,forgettable_music,weak_action,flat_cinematography,"
+        "lifeless_atmosphere,small_scale"
     ),
     "feel": (
         "exciting,unexpected_suspense,genuinely_scary,made_me_laugh,feel_good,moved_me,"
         "lovely_romance,slice_of_life,felt_real,great_with_family,learned_something,"
-        "cozy_comfort,dark_intense,rewatchable,too_violent,not_funny,not_scary,overhyped,boring"
+        "cozy_comfort,dark_intense,rewatchable,too_violent,not_funny,not_scary,overhyped,"
+        "boring,no_tension,emotionally_flat,forced_romance,bleak_heavy,felt_contrived,"
+        "not_for_family,stressful_watch,aimless,shallow_take"
     ),
 }
 # Groups the tags behind "More": what happens, who's in it, how it's made, how it felt.
 CATEGORY: dict[str, Category] = {
     id: category for category, ids in _CATEGORIES.items() for id in ids.split(",")
 }
+
+# Every aspect combines a positive and negative tag into a single two-sided chip (✓ / ✕).
+# Ordered with the two universal aspects first, then common picks to break ties cleanly.
+ASPECTS: tuple[TagAspect, ...] = (
+    # Always suggested (2)
+    TagAspect("story", "Story", "story", "great_story", "weak_story"),
+    TagAspect("acting", "Acting", "performances", "great_acting", "unconvincing_acting"),
+    # Story & writing
+    TagAspect("dialogue", "Dialogue", "story", "sharp_dialogue", "cringe_dialogue"),
+    TagAspect("twists", "Twists", "story", "clever_twist", "predictable"),
+    TagAspect("originality", "Originality", "story", "creative_original", "cliched"),
+    TagAspect("ending", "Ending", "story", "satisfying_ending", "disappointing_ending"),
+    TagAspect("depth", "Depth", "story", "thought_provoking", "wasted_potential"),
+    TagAspect("complexity", "Complexity", "story", "mind_bending", "confusing"),
+    TagAspect("logic", "Plot logic", "story", "tight_plotting", "plot_holes"),
+    TagAspect("world_building", "World-building", "story", "world_building", "underdeveloped_world"),
+    # Characters & acting
+    TagAspect("characters", "Characters", "performances", "relatable_characters", "flat_characters"),
+    TagAspect("chemistry", "Chemistry", "performances", "great_chemistry", "weak_chemistry"),
+    TagAspect("villain", "Villain", "performances", "great_villain", "weak_villain"),
+    # Craft
+    TagAspect("pacing", "Pacing", "craft", "great_pacing", "too_slow", ("pacing_issues",)),
+    TagAspect("direction", "Direction", "craft", "great_direction", "inconsistent_tone"),
+    TagAspect("visuals", "Visuals", "craft", "beautiful_visuals", "poor_cgi"),
+    TagAspect("music", "Music", "craft", "great_music", "forgettable_music"),
+    TagAspect("runtime", "Runtime", "craft", "tight_runtime", "too_long"),
+    TagAspect("action", "Action", "craft", "great_action", "weak_action"),
+    TagAspect("cinematography", "Cinematography", "craft", "great_cinematography", "flat_cinematography"),
+    TagAspect("atmosphere", "Atmosphere", "craft", "atmospheric", "lifeless_atmosphere"),
+    TagAspect("scale", "Scale", "craft", "epic_scale", "small_scale"),
+    # How it felt
+    TagAspect("excitement", "Excitement", "feel", "exciting", "boring"),
+    TagAspect("humor", "Humor", "feel", "made_me_laugh", "not_funny"),
+    TagAspect("suspense", "Suspense", "feel", "unexpected_suspense", "no_tension"),
+    TagAspect("emotion", "Emotion", "feel", "moved_me", "emotionally_flat"),
+    TagAspect("romance", "Romance", "feel", "lovely_romance", "forced_romance"),
+    TagAspect("feel_good", "Feel-good", "feel", "feel_good", "bleak_heavy"),
+    TagAspect("scares", "Scares", "feel", "genuinely_scary", "not_scary"),
+    TagAspect("intensity", "Intensity", "feel", "dark_intense", "too_violent"),
+    TagAspect("realism", "Realism", "feel", "felt_real", "felt_contrived"),
+    TagAspect("rewatchability", "Rewatchability", "feel", "rewatchable", "overhyped"),
+    TagAspect("family", "Family watch", "feel", "great_with_family", "not_for_family"),
+    TagAspect("comfort", "Comfort watch", "feel", "cozy_comfort", "stressful_watch"),
+    TagAspect("slice_of_life", "Slice of life", "feel", "slice_of_life", "aimless"),
+    TagAspect("educational", "Educational", "feel", "learned_something", "shallow_take"),
+)  # fmt: skip
+
+CORE_ASPECTS: tuple[str, ...] = (
+    "story", "acting", "pacing", "direction", "visuals", "music", "dialogue", "humor",
+    "emotion", "suspense", "excitement", "romance", "twists", "characters",
+)  # fmt: skip
 
 
 def options_for(title: Title, positive: bool) -> list[tuple[Tag, Group, bool]]:
@@ -170,3 +261,32 @@ def options_for(title: Title, positive: bool) -> list[tuple[Tag, Group, bool]]:
     return [(t, "suggested", usual(t) >= ALWAYS_SUGGESTED and fit(t) > 0) for t in suggested] + [
         (t, "more", False) for t in pool if t not in suggested
     ]
+
+
+def aspects_for(title: Title) -> list[tuple[TagAspect, Group, bool]]:
+    """Every unified two-sided aspect: the top suggestions for this film first, then the rest.
+
+    An aspect's fit score combines the genres and keywords of its positive and negative tags.
+    """
+    genres = set(title.genres)
+    keywords = {k.strip().lower() for k in title.keywords}
+
+    def fit(aspect: TagAspect) -> int:
+        good = BY_ID[aspect.good_id]
+        bad = BY_ID[aspect.bad_id]
+        aspect_keywords = good.keywords | bad.keywords
+        aspect_genres = good.genres | bad.genres
+        return 2 * len(aspect_keywords & keywords) + len(aspect_genres & genres)
+
+    def usual(aspect: TagAspect) -> int:
+        return CORE_ASPECTS.index(aspect.id) if aspect.id in CORE_ASPECTS else len(CORE_ASPECTS)
+
+    def rank(aspect: TagAspect) -> tuple[bool, int, int]:
+        if usual(aspect) < ALWAYS_SUGGESTED_ASPECTS:
+            return (False, 0, usual(aspect))
+        return (True, -fit(aspect), usual(aspect))
+
+    suggested = sorted(ASPECTS, key=rank)[:SUGGESTED_ASPECTS_PER_FILM]
+    return [
+        (a, "suggested", usual(a) >= ALWAYS_SUGGESTED_ASPECTS and fit(a) > 0) for a in suggested
+    ] + [(a, "more", False) for a in ASPECTS if a not in suggested]

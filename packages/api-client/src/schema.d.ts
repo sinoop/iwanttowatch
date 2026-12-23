@@ -5401,6 +5401,38 @@ export interface components {
              */
             show_rent_buy: boolean;
         };
+        /**
+         * TagAspectOption
+         * @description One two-sided tag chip combining positive (✓) and negative (✕) tags.
+         */
+        TagAspectOption: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Good Id */
+            good_id: string;
+            /** Good Label */
+            good_label: string;
+            /** Bad Id */
+            bad_id: string;
+            /** Bad Label */
+            bad_label: string;
+            /** Extra Bad Ids */
+            extra_bad_ids?: string[];
+            /**
+             * Group
+             * @enum {string}
+             */
+            group: "suggested" | "more";
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "story" | "performances" | "craft" | "feel";
+            /** Fits */
+            fits: boolean;
+        };
         /** TagOption */
         TagOption: {
             /** Id */
@@ -5581,6 +5613,8 @@ export interface components {
             liked_tags: components["schemas"]["TagOption"][];
             /** Disliked Tags */
             disliked_tags: components["schemas"]["TagOption"][];
+            /** Tag Aspects */
+            tag_aspects: components["schemas"]["TagAspectOption"][];
         };
         /** TmdbKey */
         TmdbKey: {

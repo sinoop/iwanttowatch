@@ -369,6 +369,29 @@ const TAG_ICONS: Record<string, ReactNode> = {
   ),
 }
 
+const TAG_ICON_ALIASES: Record<string, string> = {
+  satisfying_ending: 'disappointing_ending',
+  tight_plotting: 'plot_holes',
+  tight_runtime: 'too_long',
+  underdeveloped_world: 'world_building',
+  weak_chemistry: 'great_chemistry',
+  weak_villain: 'great_villain',
+  forgettable_music: 'great_music',
+  weak_action: 'great_action',
+  flat_cinematography: 'great_cinematography',
+  lifeless_atmosphere: 'atmospheric',
+  small_scale: 'epic_scale',
+  no_tension: 'unexpected_suspense',
+  emotionally_flat: 'moved_me',
+  forced_romance: 'lovely_romance',
+  bleak_heavy: 'feel_good',
+  felt_contrived: 'felt_real',
+  not_for_family: 'great_with_family',
+  stressful_watch: 'cozy_comfort',
+  aimless: 'slice_of_life',
+  shallow_take: 'learned_something',
+}
+
 export function TagIcon({
   tagId,
   className = 'size-3.5 shrink-0',
@@ -376,7 +399,7 @@ export function TagIcon({
   tagId: string
   className?: string
 }) {
-  const content = TAG_ICONS[tagId]
+  const content = TAG_ICONS[TAG_ICON_ALIASES[tagId] ?? tagId]
   return (
     <svg
       viewBox="0 0 24 24"

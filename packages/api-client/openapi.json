@@ -15022,6 +15022,77 @@
         ],
         "title": "StreamingUpdate"
       },
+      "TagAspectOption": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "good_id": {
+            "type": "string",
+            "title": "Good Id"
+          },
+          "good_label": {
+            "type": "string",
+            "title": "Good Label"
+          },
+          "bad_id": {
+            "type": "string",
+            "title": "Bad Id"
+          },
+          "bad_label": {
+            "type": "string",
+            "title": "Bad Label"
+          },
+          "extra_bad_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Extra Bad Ids"
+          },
+          "group": {
+            "type": "string",
+            "enum": [
+              "suggested",
+              "more"
+            ],
+            "title": "Group"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "story",
+              "performances",
+              "craft",
+              "feel"
+            ],
+            "title": "Category"
+          },
+          "fits": {
+            "type": "boolean",
+            "title": "Fits"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "good_id",
+          "good_label",
+          "bad_id",
+          "bad_label",
+          "group",
+          "category",
+          "fits"
+        ],
+        "title": "TagAspectOption",
+        "description": "One two-sided tag chip combining positive (\u2713) and negative (\u2715) tags."
+      },
       "TagOption": {
         "properties": {
           "id": {
@@ -15684,6 +15755,13 @@
             },
             "type": "array",
             "title": "Disliked Tags"
+          },
+          "tag_aspects": {
+            "items": {
+              "$ref": "#/components/schemas/TagAspectOption"
+            },
+            "type": "array",
+            "title": "Tag Aspects"
           }
         },
         "type": "object",
@@ -15697,7 +15775,8 @@
           "tags",
           "note",
           "liked_tags",
-          "disliked_tags"
+          "disliked_tags",
+          "tag_aspects"
         ],
         "title": "TitleReaction"
       },

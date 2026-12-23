@@ -10,6 +10,7 @@ const CAVEAT_MAX = 2
 const MAX_NOTE = 200
 
 type TagOption = TitleReaction['liked_tags'][number]
+type TagAspectOption = TitleReaction['tag_aspects'][number]
 
 /** Rating dialog: Watched, Didn't like, Liked, Loved, then tags and note. */
 export default function RateDialog({ tmdbId, onClose }: { tmdbId: number | null; onClose: () => void }) {
@@ -340,104 +341,226 @@ export function RatingHeaderDock({
  * Split Sentiment Card: "− The Bad" & "+ The Good".
  * Shows top ~5 applicable tags per side, with toggle to show all available tags.
  */
-const CATEGORY_LABELS: Record<TagOption['category'], string> = {
+const CATEGORY_LABELS: Record<TagAspectOption['category'], string> = {
   story: 'Story & writing',
   performances: 'Characters & acting',
   craft: 'Craft',
   feel: 'How it felt',
 }
 
-const TONE = {
-  good: {
-    heading: 'text-emerald-300',
-    selected: 'border-emerald-500/60 bg-emerald-500/20 font-medium text-emerald-200',
-    idle: 'bg-white/5 text-white/70 hover:border-emerald-500/30 hover:text-white',
-    ring: 'focus-visible:ring-emerald-500/60',
-    icon: 'text-emerald-400/80',
-    iconSelected: 'text-emerald-200',
-  },
-  bad: {
-    heading: 'text-rose-300',
-    selected: 'border-rose-500/60 bg-rose-500/20 font-medium text-rose-200',
-    idle: 'bg-white/5 text-white/70 hover:border-rose-500/30 hover:text-white',
-    ring: 'focus-visible:ring-rose-500/60',
-    icon: 'text-rose-400/80',
-    iconSelected: 'text-rose-200',
-  },
-} as const
+function aspectState(aspect: TagAspectOption, chosen: string[]): 'good' | 'bad' | null {
+  if (chosen.includes(aspect.good_id)) return 'good'
+  if (chosen.includes(aspect.bad_id)) return 'bad'
+  if (aspect.extra_bad_ids?.some((id) => chosen.includes(id))) return 'bad'
+  return null
+}
+
+function CheckMarkIcon({ className = 'size-3' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2.2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M3.5 8.5 6.5 11.5 12.5 4.5" />
+    </svg>
+  )
+}
+
+function CrossMarkIcon({ className = 'size-3' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2.2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M4.5 4.5 11.5 11.5M11.5 4.5 4.5 11.5" />
+    </svg>
+  )
+}
 
 /**
- * One side of the tag picker: the film's suggested tags (plus any already picked), and
- * the rest behind "More tags", grouped by category.
+ * Unified tag picker: each aspect is a single Action Dock chip ([ icon Label | ✓ ✕ ]).
+ * Shows the film's top suggested aspects (plus any already picked), with the rest behind
+ * "More tags", grouped by category.
  */
-function TagSection({
-  tone,
-  title,
-  options,
+function UnifiedTagPicker({
+  aspects,
   chosen,
-  limit,
-  full,
-  onToggle,
+  defaultSide,
+  goodLimit,
+  badLimit,
+  goodCount,
+  badCount,
+  onSelect,
 }: {
-  tone: keyof typeof TONE
-  title: string
-  options: TagOption[]
+  aspects: TagAspectOption[]
   chosen: string[]
-  limit: number
-  full: boolean
-  onToggle: (tagId: string) => void
+  defaultSide: 'good' | 'bad'
+  goodLimit: number
+  badLimit: number
+  goodCount: number
+  badCount: number
+  onSelect: (aspect: TagAspectOption, side: 'good' | 'bad') => void
 }) {
   const [expanded, setExpanded] = useState(false)
-  const styles = TONE[tone]
-  const picked = options.filter((t) => chosen.includes(t.id)).length
-  // While expanded, a tag picked from "More" stays in its category instead of jumping up.
-  const shown = options.filter((t) => t.group === 'suggested' || (!expanded && chosen.includes(t.id)))
-  const more = options.filter((t) => !shown.includes(t))
+  const full = chosen.length >= MAX_TAGS
 
-  const chip = (tag: TagOption) => {
-    const selected = chosen.includes(tag.id)
-    const disabled = !selected && (full || picked >= limit)
+  // While expanded, an aspect picked from "More" stays in its category instead of jumping up.
+  const shown = aspects.filter((a) => a.group === 'suggested' || (!expanded && aspectState(a, chosen) !== null))
+  const more = aspects.filter((a) => !shown.includes(a))
+
+  const activeItems = aspects
+    .map((aspect) => {
+      const side = aspectState(aspect, chosen)
+      if (!side) return null
+      return {
+        aspect,
+        side,
+        label: side === 'good' ? aspect.good_label : aspect.bad_label,
+      }
+    })
+    .filter((item): item is NonNullable<typeof item> => item !== null)
+
+  const renderChip = (aspect: TagAspectOption) => {
+    const state = aspectState(aspect, chosen)
+    const isGood = state === 'good'
+    const isBad = state === 'bad'
+    // Flipping an already-selected aspect does not increase total tags, only the target side's count.
+    const canGood = isGood || (goodCount < goodLimit && (isBad || !full))
+    const canBad = isBad || (badCount < badLimit && (isGood || !full))
+
+    const labelSide: 'good' | 'bad' = state ?? defaultSide
+    const canLabel = labelSide === 'good' ? canGood : canBad
+    const shell = isGood
+      ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-100'
+      : isBad
+        ? 'border-rose-500/60 bg-rose-500/15 text-rose-100'
+        : `bg-white/[0.04] text-white/80 hover:border-white/20 ${
+            aspect.fits ? 'border-dashed border-sky-400/60' : 'border-white/10'
+          }`
+    const iconColor = isGood ? 'text-emerald-300' : isBad ? 'text-rose-300' : 'text-sky-300/70'
+
     return (
-      <button
-        key={tag.id}
-        type="button"
-        aria-pressed={selected}
-        disabled={disabled}
-        onClick={() => onToggle(tag.id)}
-        // Unpicked suggestions that fit the film get a dashed sky border; the legend explains it.
-        title={tag.fits ? 'Suggested from this film’s genres and keywords' : undefined}
-        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-1 disabled:cursor-not-allowed disabled:opacity-35 ${styles.ring} ${
-          selected ? styles.selected : `${styles.idle} ${tag.fits ? 'border-dashed border-sky-400/60' : 'border-white/10'}`
-        }`}
+      <div
+        key={aspect.id}
+        title={aspect.fits ? 'Suggested from this film’s genres and keywords' : undefined}
+        className={`inline-flex items-center gap-1.5 rounded-full border py-0.5 pr-1 pl-2.5 text-xs transition-colors ${shell}`}
       >
-        <TagIcon tagId={tag.id} className={`size-3.5 ${selected ? styles.iconSelected : styles.icon}`} />
-        <span>{tag.label}</span>
-      </button>
+        <button
+          type="button"
+          disabled={!canLabel}
+          onClick={() => onSelect(aspect, labelSide)}
+          title={state ? `Remove ${state === 'good' ? aspect.good_label : aspect.bad_label}` : defaultSide === 'good' ? aspect.good_label : aspect.bad_label}
+          className={`inline-flex items-center gap-1.5 py-0.5 text-left focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40 ${
+            state ? 'font-medium' : ''
+          }`}
+        >
+          <TagIcon tagId={aspect.good_id} className={`size-3.5 shrink-0 ${iconColor}`} />
+          <span>{aspect.label}</span>
+        </button>
+        <span className="h-3.5 w-px bg-white/10" aria-hidden="true" />
+        <span className="inline-flex items-center gap-0.5 rounded-full bg-black/25 p-0.5">
+          <button
+            type="button"
+            aria-label={aspect.good_label}
+            aria-pressed={isGood}
+            disabled={!canGood}
+            title={aspect.good_label}
+            onClick={() => onSelect(aspect, 'good')}
+            className={`inline-flex size-5 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-emerald-400/70 disabled:cursor-not-allowed disabled:opacity-25 ${
+              isGood
+                ? 'bg-emerald-400 text-slate-950 shadow-sm'
+                : 'text-emerald-300/75 hover:bg-emerald-500/25 hover:text-emerald-200'
+            }`}
+          >
+            <CheckMarkIcon />
+          </button>
+          <button
+            type="button"
+            aria-label={aspect.bad_label}
+            aria-pressed={isBad}
+            disabled={!canBad}
+            title={aspect.bad_label}
+            onClick={() => onSelect(aspect, 'bad')}
+            className={`inline-flex size-5 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-rose-400/70 disabled:cursor-not-allowed disabled:opacity-25 ${
+              isBad
+                ? 'bg-rose-400 text-slate-950 shadow-sm'
+                : 'text-rose-300/75 hover:bg-rose-500/25 hover:text-rose-200'
+            }`}
+          >
+            <CrossMarkIcon />
+          </button>
+        </span>
+      </div>
     )
   }
 
   return (
     <div>
-      <div className="flex items-center justify-between border-b border-white/5 pb-1.5">
-        <span className={`text-xs font-semibold ${styles.heading}`}>{title}</span>
-        <span className="text-[11px] tabular-nums text-white/40">
-          {picked}/{limit}
-        </span>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/5 pb-2">
+        <div className="flex items-center gap-2 text-xs">
+          <span className="font-semibold text-white/90">What stood out</span>
+          <span className="text-white/30">·</span>
+          <span className="tabular-nums text-emerald-300/90">
+            ✓ {goodCount}/{goodLimit}
+          </span>
+          <span className="tabular-nums text-rose-300/90">
+            ✕ {badCount}/{badLimit}
+          </span>
+        </div>
+        <div className="flex flex-wrap items-center gap-1">
+          {activeItems.length > 0 ? (
+            activeItems.map(({ aspect, side, label }) => (
+              <button
+                key={`${aspect.id}-${side}`}
+                type="button"
+                onClick={() => onSelect(aspect, side)}
+                title={`Remove ${label}`}
+                className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] transition-colors ${
+                  side === 'good'
+                    ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
+                    : 'border-rose-500/35 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25'
+                }`}
+              >
+                <span>{side === 'good' ? '+' : '−'}</span>
+                <span>{label}</span>
+              </button>
+            ))
+          ) : (
+            <span className="text-[11px] text-white/35">
+              Pick up to {goodLimit} good &amp; {badLimit} bad
+            </span>
+          )}
+        </div>
       </div>
-      <div className="mt-2.5 flex flex-wrap gap-1.5">{shown.map(chip)}</div>
+
+      <div className="mt-2.5 flex flex-wrap gap-1.5">{shown.map(renderChip)}</div>
+
       {expanded &&
-        (Object.keys(CATEGORY_LABELS) as TagOption['category'][]).map((category) => {
-          const tags = more.filter((t) => t.category === category)
-          if (tags.length === 0) return null
+        (Object.keys(CATEGORY_LABELS) as TagAspectOption['category'][]).map((category) => {
+          const items = more.filter((a) => a.category === category)
+          if (items.length === 0) return null
           return (
             <div key={category} className="mt-3">
               <div className="text-[11px] font-medium tracking-wide text-white/40 uppercase">
                 {CATEGORY_LABELS[category]}
               </div>
-              <div className="mt-1.5 flex flex-wrap gap-1.5">{tags.map(chip)}</div>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">{items.map(renderChip)}</div>
             </div>
           )
         })}
+
       {more.length > 0 || expanded ? (
         <button
           type="button"
@@ -468,20 +591,22 @@ export function SentimentTagsCard({
 
   const draft = note ?? film.note ?? ''
   const isPositiveReaction = film.reaction !== 'disliked'
-  // Liked or loved: what worked comes first, and what didn't is a caveat; disliked flips it.
-  const primary = isPositiveReaction
-    ? { tone: 'good' as const, title: '+ What worked', options: film.liked_tags }
-    : { tone: 'bad' as const, title: '− What didn’t work', options: film.disliked_tags }
-  const caveat = isPositiveReaction
-    ? { tone: 'bad' as const, title: '− What didn’t work', options: film.disliked_tags }
-    : { tone: 'good' as const, title: '+ What worked', options: film.liked_tags }
-  const hasFits = [...film.liked_tags, ...film.disliked_tags].some((t) => t.fits)
-  const full = film.tags.length >= MAX_TAGS
+  const goodLimit = isPositiveReaction ? PRIMARY_MAX : CAVEAT_MAX
+  const badLimit = isPositiveReaction ? CAVEAT_MAX : PRIMARY_MAX
+  const aspects = film.tag_aspects
+  const hasFits = aspects.some((a) => a.fits)
 
-  const toggleTag = (tagId: string) => {
+  const goodIds = new Set(film.liked_tags.map((t) => t.id))
+  const badIds = new Set(film.disliked_tags.map((t) => t.id))
+  const goodCount = film.tags.filter((id) => goodIds.has(id)).length
+  const badCount = film.tags.filter((id) => badIds.has(id)).length
+
+  const selectAspect = (aspect: TagAspectOption, side: 'good' | 'bad') => {
     if (!film.reaction) return
-    const isSelected = film.tags.includes(tagId)
-    const newTags = isSelected ? film.tags.filter((t) => t !== tagId) : [...film.tags, tagId]
+    const current = aspectState(aspect, film.tags)
+    const removeIds = new Set([aspect.good_id, aspect.bad_id, ...(aspect.extra_bad_ids ?? [])])
+    const base = film.tags.filter((id) => !removeIds.has(id))
+    const newTags = current === side ? base : [...base, side === 'good' ? aspect.good_id : aspect.bad_id]
     save.mutate({ reaction: film.reaction, tags: newTags, note: draft })
     onChanged?.()
   }
@@ -497,23 +622,16 @@ export function SentimentTagsCard({
 
   return (
     <div className={`rounded-xl border border-white/10 bg-white/[0.02] p-4 ${className}`}>
-      <TagSection
-        {...primary}
+      <UnifiedTagPicker
+        aspects={aspects}
         chosen={film.tags}
-        limit={PRIMARY_MAX}
-        full={full}
-        onToggle={toggleTag}
+        defaultSide={isPositiveReaction ? 'good' : 'bad'}
+        goodLimit={goodLimit}
+        badLimit={badLimit}
+        goodCount={goodCount}
+        badCount={badCount}
+        onSelect={selectAspect}
       />
-
-      <div className="mt-4">
-        <TagSection
-          {...caveat}
-          chosen={film.tags}
-          limit={CAVEAT_MAX}
-          full={full}
-          onToggle={toggleTag}
-        />
-      </div>
 
       {/* Bottom bar: note and the legend for suggestions that fit the film */}
       <div className="mt-3.5 flex items-center justify-between gap-3 border-t border-white/5 pt-2.5 text-xs">

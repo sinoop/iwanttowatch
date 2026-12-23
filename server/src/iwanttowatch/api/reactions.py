@@ -18,7 +18,16 @@ from iwanttowatch.catalog import ensure_title
 from iwanttowatch.db import utcnow
 from iwanttowatch.feed import clear_user_rated_matches_cache
 from iwanttowatch.models import Availability, OutlierReview, RatingPrompt, Title, User, UserTitle
-from iwanttowatch.tags import BY_ID, CATEGORY, MAX_NOTE, MAX_TAGS, Category, Group, options_for
+from iwanttowatch.tags import (
+    BY_ID,
+    CATEGORY,
+    MAX_NOTE,
+    MAX_TAGS,
+    Category,
+    Group,
+    aspects_for,
+    options_for,
+)
 from iwanttowatch.taste import REACTION_FALLBACK, rating_to_reaction, refresh_reaction_ratings
 from iwanttowatch.tmdb import TmdbClient, TmdbError, client_from_settings
 
@@ -38,6 +47,21 @@ class TagOption(BaseModel):
     fits: bool
 
 
+class TagAspectOption(BaseModel):
+    """One two-sided tag chip combining positive (✓) and negative (✕) tags."""
+
+    id: str
+    label: str
+    good_id: str
+    good_label: str
+    bad_id: str
+    bad_label: str
+    extra_bad_ids: list[str] = Field(default_factory=list)
+    group: Group
+    category: Category
+    fits: bool
+
+
 class TitleReaction(BaseModel):
     tmdb_id: int
     title: str
@@ -51,6 +75,8 @@ class TitleReaction(BaseModel):
     # What to offer for "What did you like most?" and "What didn't work?".
     liked_tags: list[TagOption]
     disliked_tags: list[TagOption]
+    # Unified two-sided aspects for the single-chip picker.
+    tag_aspects: list[TagAspectOption]
 
 
 class ReactionUpdate(BaseModel):
@@ -207,6 +233,21 @@ def _out(title: Title, entry: UserTitle | None) -> TitleReaction:
         if entry and entry.reaction
         else (rating_to_reaction(entry.rating) if entry and entry.rating is not None else None),
     )
+    aspects = [
+        TagAspectOption(
+            id=a.id,
+            label=a.label,
+            good_id=a.good_id,
+            good_label=BY_ID[a.good_id].label,
+            bad_id=a.bad_id,
+            bad_label=BY_ID[a.bad_id].label,
+            extra_bad_ids=list(a.extra_bad_ids),
+            group=group,
+            category=a.category,
+            fits=fits,
+        )
+        for a, group, fits in aspects_for(title)
+    ]
     return TitleReaction(
         tmdb_id=title.tmdb_id,
         title=title.title,
@@ -219,6 +260,7 @@ def _out(title: Title, entry: UserTitle | None) -> TitleReaction:
         note=entry.note if entry and entry.reaction else None,
         liked_tags=options(True),
         disliked_tags=options(False),
+        tag_aspects=aspects,
     )
 
 
