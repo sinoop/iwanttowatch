@@ -9,25 +9,40 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from iwanttowatch import __version__, radarr
+from iwanttowatch.api.declutter import (
+    DeclutterBatchMarkRequest,
+    DeclutterMarked,
+    mark_candidates_batch,
+    read_marked,
+)
 from iwanttowatch.api.deps import DbSession, Tmdb, get_current_user
 from iwanttowatch.api.feed import (
     AskBody,
+    BatchActionResponse,
+    BatchRadarrRequest,
+    BatchRadarrResponse,
+    BatchShortlistRequest,
     RadarrMovieStatus,
     RelatedFilms,
     TitleDetail,
     _title_detail,
     analyze_title_reception,
     ask_feed,
+    batch_download_via_radarr,
+    batch_shortlist,
     read_title_remakes,
 )
 from iwanttowatch.api.people import PersonDetail, get_person
 from iwanttowatch.api.reactions import (
+    BatchReactionRequest,
+    BatchReactionResponse,
     ReactionUpdate,
     TitleReaction,
     clear_reaction,
     load_title,
     load_title_and_availability,
     set_reaction,
+    set_reactions_batch,
 )
 from iwanttowatch.availability import availability
 from iwanttowatch.catalog import search_movies
@@ -297,6 +312,72 @@ def home_assistant_search(
             )
         )
     return results
+
+
+@router.post("/integrations/home-assistant/titles/batch/reaction")
+def home_assistant_batch_reaction(
+    body: BatchReactionRequest,
+    request: Request,
+    session: DbSession,
+    username: str | None = Query(None),
+) -> BatchReactionResponse:
+    """Rate multiple movies from Home Assistant."""
+    user = _resolve_user(request, session, username)
+    return set_reactions_batch(body, user, session, request)
+
+
+@router.post("/integrations/home-assistant/titles/batch/shortlist")
+def home_assistant_batch_shortlist(
+    body: BatchShortlistRequest,
+    request: Request,
+    session: DbSession,
+    tmdb: Tmdb,
+    username: str | None = Query(None),
+) -> BatchActionResponse:
+    """Add or remove multiple movies on the shortlist from Home Assistant."""
+    user = _resolve_user(request, session, username)
+    return batch_shortlist(body, user, session, request, tmdb)
+
+
+@router.post("/integrations/home-assistant/titles/batch/radarr")
+def home_assistant_batch_radarr(
+    body: BatchRadarrRequest,
+    request: Request,
+    session: DbSession,
+    username: str | None = Query(None),
+) -> BatchRadarrResponse:
+    """Queue multiple movies in Radarr from Home Assistant."""
+    user = _resolve_user(request, session, username)
+    if user.is_child:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only adult profiles can request downloads")
+    return batch_download_via_radarr(body, user, session, request)
+
+
+@router.get("/integrations/home-assistant/declutter/marked")
+def home_assistant_read_marked(
+    request: Request,
+    session: DbSession,
+    username: str | None = Query(None),
+) -> DeclutterMarked:
+    """Return TMDb IDs marked for deletion for this Home Assistant user."""
+    user = _resolve_user(request, session, username)
+    if user.is_child:
+        return DeclutterMarked(tmdb_ids=[])
+    return read_marked(user, session)
+
+
+@router.post("/integrations/home-assistant/declutter/mark-batch")
+def home_assistant_mark_batch(
+    body: DeclutterBatchMarkRequest,
+    request: Request,
+    session: DbSession,
+    username: str | None = Query(None),
+) -> DeclutterMarked:
+    """Mark or unmark multiple films for deletion from Home Assistant."""
+    user = _resolve_user(request, session, username)
+    if user.is_child:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only adult profiles can mark for deletion")
+    return mark_candidates_batch(body, user, session)
 
 
 @router.put(

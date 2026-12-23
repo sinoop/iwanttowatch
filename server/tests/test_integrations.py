@@ -420,3 +420,90 @@ def test_home_assistant_remakes_reception_and_person(
     assert person_res.status_code == 200, person_res.text
     assert person_res.json()["name"] == "Mohanlal"
     assert person_res.json()["is_favorite"] is True
+
+
+def test_home_assistant_batch_actions(client: TestClient, monkeypatch: Any) -> None:
+    from test_imports import KEY
+
+    from iwanttowatch.models import set_setting
+
+    assert client.put("/api/v1/settings/tmdb", json={"api_key": KEY}).status_code == 200
+    token = client.post("/api/v1/settings/home-assistant").json()["key"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    with Session(client.app.state.engine) as session:  # type: ignore[attr-defined]
+        for tid in (811, 812):
+            session.add(
+                Title(
+                    tmdb_id=tid,
+                    title=f"HA Film {tid}",
+                    original_title=f"HA Film {tid}",
+                    original_language="en",
+                    year=2023,
+                    genres=["Drama"],
+                    keywords=[],
+                )
+            )
+        set_setting(session, radarr.URL_SETTING, "http://radarr.local")
+        set_setting(session, radarr.API_KEY_SETTING, "test-key")
+        set_setting(session, radarr.QUALITY_PROFILE_SETTING, "1")
+        set_setting(session, radarr.ROOT_FOLDER_SETTING, "/movies")
+        session.commit()
+
+    # Batch reaction
+    rx = client.post(
+        "/api/v1/integrations/home-assistant/titles/batch/reaction",
+        headers=headers,
+        json={"tmdb_ids": [811, 812], "reaction": "okay"},
+    )
+    assert rx.status_code == 200, rx.text
+    assert rx.json()["updated_count"] == 2
+
+    # Batch shortlist
+    sl = client.post(
+        "/api/v1/integrations/home-assistant/titles/batch/shortlist",
+        headers=headers,
+        json={"tmdb_ids": [811, 812], "save": True, "scope": "user"},
+    )
+    assert sl.status_code == 200, sl.text
+    assert sl.json()["updated_count"] == 2
+
+    # Batch declutter mark + read marked
+    mk = client.post(
+        "/api/v1/integrations/home-assistant/declutter/mark-batch",
+        headers=headers,
+        json={"tmdb_ids": [811, 812], "marked": True},
+    )
+    assert mk.status_code == 200, mk.text
+    assert mk.json() == {"tmdb_ids": [811, 812]}
+
+    rd = client.get("/api/v1/integrations/home-assistant/declutter/marked", headers=headers)
+    assert rd.status_code == 200
+    assert rd.json() == {"tmdb_ids": [811, 812]}
+
+    # Batch Radarr
+    queued: list[int] = []
+
+    def fake_add_or_search(
+        self: radarr.RadarrClient,
+        *,
+        tmdb_id: int,
+        quality_profile_id: int,
+        root_folder_path: str,
+        minimum_availability: str = "released",
+        search: bool = True,
+        title: str | None = None,
+        year: int | None = None,
+    ) -> dict[str, object]:
+        queued.append(tmdb_id)
+        return {"id": tmdb_id, "tmdbId": tmdb_id}
+
+    monkeypatch.setattr(radarr.RadarrClient, "add_or_search", fake_add_or_search)
+    rr = client.post(
+        "/api/v1/integrations/home-assistant/titles/batch/radarr",
+        headers=headers,
+        json={"tmdb_ids": [811, 812]},
+    )
+    assert rr.status_code == 200, rr.text
+    assert rr.json() == {"queued_count": 2, "failed_count": 0, "errors": []}
+    assert queued == [811, 812]
