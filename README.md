@@ -14,10 +14,16 @@ Self-hosted movie recommender that learns your taste from Jellyfin, IMDb, Letter
 ![Discover feed](docs/images/discover.webp)
 
 ### Film Details
-- Full movie details with backdrop header, **YouTube trailer** button, **Real story** / **Remake** badges, and streaming or Radarr links.
+- Full movie details with backdrop header, **YouTube trailer** button, **Real story** / **Remake** / **Movie Series** badges, and streaming or Radarr links.
 - Explains **how a film fits your taste**, lists core values and related films, and links to cross-language **Remakes & Originals** (via Wikidata and optional AI).
 
 ![Film Details popup](docs/images/title.webp)
+
+### Movie Series
+- Shows every film in a franchise or collection (like **Harry Potter**) in chronological order, highlighting the film you're viewing.
+- Tracks how many installments you've watched alongside your reactions, personal match %, IMDb ratings, shortlists, and Jellyfin or streaming availability, and lets you jump straight into any other movie in the series.
+
+![Movie Series tab](docs/images/movie-series.webp)
 
 ### What People Say
 - Spoiler-free summary of audience and critic reception grounded in IMDb and web search (falls back to TMDb reviews when AI is off).

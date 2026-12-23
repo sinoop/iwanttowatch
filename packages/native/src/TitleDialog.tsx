@@ -4,9 +4,11 @@ import type {
   ContentAdvisoryItem,
   FamilyWatchability,
   Me,
+  MovieSeries,
   OutlierTitle,
   Reaction,
   RelatedFilms,
+  SeriesFilm,
   TitleDetail,
 } from '@iwanttowatch/api-client'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -54,7 +56,7 @@ import { TagIcon } from './TagIcon'
 import { colors, tw } from './tw'
 import { Button, Dialog, ErrorText, Icon, Poster, SegmentedTab, T, Tap, tmdbImage } from './ui'
 
-export type TitleTab = 'details' | 'tags' | 'cast' | 'remakes' | 'family' | 'reception' | 'watch'
+export type TitleTab = 'details' | 'tags' | 'cast' | 'series' | 'remakes' | 'family' | 'reception' | 'watch'
 
 export interface OutlierReviewContext {
   items: OutlierTitle[]
@@ -74,6 +76,7 @@ const AMBER_400 = '#fbbf24'
 const ROSE_300 = '#fda4af'
 const ROSE_400 = '#fb7185'
 const SKY_200 = '#bae6fd'
+const SKY_300 = '#7dd3fc'
 const RED_400 = '#f87171'
 
 const YOUTUBE_PATH =
@@ -664,6 +667,18 @@ function Details({
     },
     staleTime: 60 * 60_000,
   })
+  const series = useQuery({
+    queryKey: ['title-series', tmdbId],
+    queryFn: async () => {
+      const { data, error } = await api.GET('/api/v1/titles/{tmdb_id}/series', {
+        params: { path: { tmdb_id: tmdbId } },
+      })
+      if (error) throw new Error(errorMessage(error))
+      return data
+    },
+    enabled: Boolean(title.data?.collection),
+    staleTime: 60 * 60_000,
+  })
   const shortlistOverride = useQuery<boolean | null>({
     queryKey: ['shortlist-override', tmdbId],
     queryFn: () => null,
@@ -840,6 +855,17 @@ function Details({
   const originals = related.data?.originals ?? []
   const remakes = related.data?.remakes ?? []
   const hasRelated = originals.length > 0 || remakes.length > 0
+  const seriesParts = series.data?.parts ?? []
+  const hasOtherSeriesFilms = seriesParts.some((p) => !p.is_current)
+  const hasSeries = Boolean(film.collection) && (series.isPending || hasOtherSeriesFilms)
+  const seriesName = series.data?.name ?? film.collection?.name ?? 'Movie Series'
+  const currentSeriesIndex = seriesParts.findIndex((p) => p.is_current)
+  const seriesChipLabel =
+    seriesParts.length > 1 && currentSeriesIndex >= 0
+      ? `Part ${currentSeriesIndex + 1} of ${seriesParts.length} · ${seriesName}`
+      : seriesParts.length > 1
+        ? `${seriesName} · ${seriesParts.length} films`
+        : seriesName
   const realStory = parseThemesNote(film.themes_note).realStory
   const hasExplanation = Boolean(film.explanation)
   const hasWatchability = Boolean(film.family_watchability)
@@ -878,6 +904,20 @@ function Details({
         ) : null,
     },
     ...(hasPeople ? [{ id: 'cast' as const, label: 'Cast & Crew' }] : []),
+    ...(hasSeries
+      ? [
+          {
+            id: 'series' as const,
+            label: 'Movie Series',
+            badge:
+              seriesParts.length > 1 ? (
+                <TabBadge active={activeTab === 'series'}>{seriesParts.length}</TabBadge>
+              ) : series.isPending ? (
+                <Pulse style={tw`size-2 shrink-0 rounded-full bg-sky-400`} />
+              ) : null,
+          },
+        ]
+      : []),
     ...(hasRelated
       ? [
           {
@@ -1009,7 +1049,7 @@ function Details({
         : votes.toLocaleString()
 
   const hasMobileDetailsChips = Boolean(
-    film.moods.length > 0 || film.genres.length > 0 || hasRelated || Boolean(realStory),
+    film.moods.length > 0 || film.genres.length > 0 || hasSeries || hasRelated || Boolean(realStory),
   )
 
   const bodyPanels = (
@@ -1026,6 +1066,19 @@ function Details({
                   <PersonCreditChip key={p.id} person={p} onSelect={onSelectPerson} compact />
                 ))}
                 <Chips genres={film.genres} moods={film.moods} />
+                {hasSeries && (
+                  <Tap
+                    onPress={() => selectTab('series')}
+                    accessibilityLabel={`View ${seriesName}`}
+                    style={tw`max-w-full flex-row items-center gap-1 self-start rounded-full border border-sky-500/35 bg-sky-500/15 px-2.5 py-0.5`}
+                    activeStyle={tw`bg-sky-500/25`}
+                  >
+                    <SeriesIcon size={12} color={SKY_200} />
+                    <T numberOfLines={1} style={tw`shrink text-[11px] font-medium text-sky-200`}>
+                      {seriesChipLabel}
+                    </T>
+                  </Tap>
+                )}
                 {hasRelated && (
                   <Tap
                     onPress={() => selectTab('remakes')}
@@ -1115,6 +1168,16 @@ function Details({
 
       {activeTab === 'cast' && (
         <CastCrewSection directors={film.directors} cast={film.cast} onSelect={onSelectPerson} />
+      )}
+
+      {activeTab === 'series' && hasSeries && (
+        <MovieSeriesPanel
+          series={series.data}
+          fallbackName={film.collection?.name}
+          isLoading={series.isPending}
+          error={series.error?.message}
+          onOpenFilm={onOpenFilm}
+        />
       )}
 
       {activeTab === 'remakes' && hasRelated && (
@@ -1390,8 +1453,21 @@ function Details({
               )}
 
               <Chips genres={film.genres} moods={film.moods} style={tw`mt-2`} />
-              {(hasRelated || Boolean(realStory)) && (
+              {(hasSeries || hasRelated || Boolean(realStory)) && (
                 <View style={tw`mt-2 flex-row flex-wrap items-center gap-1.5`}>
+                  {hasSeries && (
+                    <Tap
+                      onPress={() => selectTab('series')}
+                      accessibilityLabel={`View ${seriesName}`}
+                      style={tw`max-w-full flex-row items-center gap-1 self-start rounded-full border border-sky-500/35 bg-sky-500/15 px-2.5 py-0.5`}
+                      activeStyle={tw`bg-sky-500/25`}
+                    >
+                      <SeriesIcon size={13} color={SKY_200} />
+                      <T numberOfLines={1} style={tw`shrink text-xs font-medium text-sky-200`}>
+                        {seriesChipLabel}
+                      </T>
+                    </Tap>
+                  )}
                   {hasRelated && (
                     <Tap
                       onPress={() => selectTab('remakes')}
@@ -1500,6 +1576,253 @@ function remadeHeading(remakes: RelatedFilm[], originalLanguage: string): string
   const times = `Remade ${remakes.length} ${remakes.length === 1 ? 'time' : 'times'}`
   if (languages.size === 0) return times
   return `${times}, in ${languages.size} other ${languages.size === 1 ? 'language' : 'languages'}`
+}
+
+function SeriesIcon({ size = 14, color = SKY_300 }: { size?: number; color?: string }) {
+  return (
+    <Svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={color}
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <Rect x="3" y="7" width="13" height="14" rx="2" />
+      <Path d="M7 7V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3" />
+    </Svg>
+  )
+}
+
+const SERIES_TILE_GAP = 14
+const SERIES_TILE_MIN_WIDTH = 128
+
+function MovieSeriesPanel({
+  series,
+  fallbackName,
+  isLoading,
+  error,
+  onOpenFilm,
+}: {
+  series?: MovieSeries
+  fallbackName?: string
+  isLoading: boolean
+  error?: string
+  onOpenFilm: (tmdbId: number) => void
+}) {
+  const windowWidth = useWindowDimensions().width
+  const [measuredWidth, setMeasuredWidth] = useState(0)
+  const containerWidth = measuredWidth > 0 ? measuredWidth : Math.max(0, windowWidth - 48)
+  const cols = Math.max(
+    2,
+    Math.min(4, Math.floor((containerWidth + SERIES_TILE_GAP) / (SERIES_TILE_MIN_WIDTH + SERIES_TILE_GAP))),
+  )
+  const tileWidth =
+    containerWidth > 0 ? Math.floor((containerWidth - SERIES_TILE_GAP * (cols - 1)) / cols) : SERIES_TILE_MIN_WIDTH
+
+  if (error) {
+    return <ErrorText>{error}</ErrorText>
+  }
+  if (isLoading && !series) {
+    return (
+      <View style={tw`gap-4`}>
+        <View style={tw`gap-2 rounded-xl border border-white/10 bg-white/3 p-4`}>
+          <Pulse style={tw`h-5 w-48 rounded bg-white/10`} />
+          <Pulse style={tw`h-3.5 w-full rounded bg-white/10`} />
+        </View>
+        <View style={[tw`flex-row flex-wrap`, { gap: SERIES_TILE_GAP }]}>
+          {[0, 1, 2, 3].map((i) => (
+            <View key={i} style={[{ width: tileWidth }, tw`gap-2`]}>
+              <Pulse style={[tw`w-full rounded-xl bg-white/10`, { aspectRatio: 2 / 3 }]} />
+              <Pulse style={tw`h-3.5 w-3/4 rounded bg-white/10`} />
+              <Pulse style={tw`h-3 w-1/3 rounded bg-white/10`} />
+            </View>
+          ))}
+        </View>
+      </View>
+    )
+  }
+
+  const parts = series?.parts ?? []
+  const heading = series?.name || fallbackName || 'Movie Series'
+  const watchedCount = parts.filter((p) => Boolean(p.seen)).length
+  const progressPct = parts.length > 0 ? Math.round((watchedCount / parts.length) * 100) : 0
+
+  return (
+    <View
+      style={tw`gap-5`}
+      onLayout={(e) => {
+        const w = Math.floor(e.nativeEvent.layout.width)
+        if (w > 0 && w !== measuredWidth) setMeasuredWidth(w)
+      }}
+    >
+      <View style={tw`rounded-xl border border-white/10 bg-white/3 p-4`}>
+        <View style={tw`flex-row flex-wrap items-center justify-between gap-2`}>
+          <View style={tw`min-w-0 flex-1 flex-row items-center gap-2`}>
+            <SeriesIcon size={16} color={SKY_300} />
+            <T numberOfLines={1} style={tw`shrink text-base font-semibold text-white`}>
+              {heading}
+            </T>
+          </View>
+          <View style={tw`flex-row items-center gap-2`}>
+            <T style={tw`text-xs text-white/60 tabular-nums`}>
+              {parts.length} {parts.length === 1 ? 'film' : 'films'}
+            </T>
+            {watchedCount > 0 && (
+              <View style={tw`rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5`}>
+                <T style={tw`text-[11px] font-semibold text-emerald-300 tabular-nums`}>
+                  {watchedCount} of {parts.length} watched
+                </T>
+              </View>
+            )}
+          </View>
+        </View>
+        {watchedCount > 0 && (
+          <View style={tw`mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-white/10`}>
+            <View style={[tw`h-full rounded-full bg-emerald-400`, { width: `${progressPct}%` }]} />
+          </View>
+        )}
+        {series?.overview ? (
+          <T style={tw`mt-2.5 text-xs leading-relaxed text-white/65 sm:text-sm`}>{series.overview}</T>
+        ) : null}
+      </View>
+
+      <View style={[tw`flex-row flex-wrap`, { gap: SERIES_TILE_GAP }]}>
+        {parts.map((part, idx) => (
+          <SeriesFilmCard
+            key={part.tmdb_id}
+            part={part}
+            order={idx + 1}
+            width={tileWidth}
+            onOpenFilm={onOpenFilm}
+          />
+        ))}
+      </View>
+    </View>
+  )
+}
+
+const SERIES_REACTION_LABEL: Record<Reaction, string> = {
+  loved: 'Loved',
+  liked: 'Liked',
+  okay: 'Okay',
+  disliked: 'Disliked',
+}
+
+function SeriesFilmCard({
+  part,
+  order,
+  width,
+  onOpenFilm,
+}: {
+  part: SeriesFilm
+  order: number
+  width: number
+  onOpenFilm: (tmdbId: number) => void
+}) {
+  const reaction = part.seen?.reaction as Reaction | null | undefined
+  const ratingLabel = part.imdb
+    ? `IMDb ${part.imdb.rating.toFixed(1)}`
+    : part.vote_average
+      ? `★ ${part.vote_average.toFixed(1)}`
+      : null
+  const watchLabel = part.on_jellyfin
+    ? 'Jellyfin'
+    : (part.streaming_services?.[0] ?? null)
+
+  const body = (
+    <>
+      <View
+        style={[
+          tw`relative overflow-hidden rounded-xl border`,
+          part.is_current ? tw`border-2 border-accent` : tw`border-white/10`,
+        ]}
+      >
+        <Poster path={part.poster_path ?? null} title={part.title} />
+        <View style={tw`absolute top-1.5 left-1.5 rounded-md bg-black/75 px-1.5 py-0.5`}>
+          <T style={tw`text-[10px] font-bold text-white/90 tabular-nums`}>#{order}</T>
+        </View>
+        <View style={tw`absolute top-1.5 right-1.5 flex-row items-center gap-1`}>
+          {part.is_current ? (
+            <View style={tw`rounded-md bg-accent px-1.5 py-0.5`}>
+              <T style={tw`text-[10px] font-extrabold text-black`}>Current</T>
+            </View>
+          ) : reaction ? (
+            <ReactionBadge
+              reaction={reaction}
+              label={SERIES_REACTION_LABEL[reaction]}
+              size="xs"
+              style={tw`bg-black/80`}
+            />
+          ) : part.seen ? (
+            <ReactionBadge
+              reaction="watched"
+              label="Seen"
+              size="xs"
+              style={tw`bg-black/80`}
+            />
+          ) : part.match !== null && part.match !== undefined ? (
+            <View style={tw`rounded-md bg-black/75 px-1.5 py-0.5`}>
+              <T style={tw`text-[10px] font-bold text-accent tabular-nums`}>{part.match}%</T>
+            </View>
+          ) : null}
+        </View>
+        {(watchLabel || part.shortlisted) && (
+          <View style={tw`absolute right-1.5 bottom-1.5 left-1.5 flex-row items-center justify-between gap-1`}>
+            {watchLabel ? (
+              <View style={tw`max-w-[75%] rounded-md bg-black/75 px-1.5 py-0.5`}>
+                <T numberOfLines={1} style={tw`text-[10px] font-medium text-white/85`}>
+                  {watchLabel}
+                </T>
+              </View>
+            ) : (
+              <View />
+            )}
+            {part.shortlisted && (
+              <View style={tw`size-5 items-center justify-center rounded-md bg-black/75`}>
+                <BookmarkIcon filled size={12} color={colors.accent} />
+              </View>
+            )}
+          </View>
+        )}
+      </View>
+      <View style={tw`mt-1.5 px-0.5`}>
+        <T
+          numberOfLines={2}
+          style={[
+            tw`text-xs leading-snug font-semibold`,
+            part.is_current ? tw`text-accent-strong` : tw`text-white/90`,
+          ]}
+        >
+          {part.title}
+        </T>
+        <T numberOfLines={1} style={tw`mt-0.5 text-[11px] text-white/45 tabular-nums`}>
+          {[part.year ?? 'Upcoming', ratingLabel].filter(Boolean).join(' · ')}
+        </T>
+      </View>
+    </>
+  )
+
+  if (part.is_current) {
+    return (
+      <View accessibilityState={{ selected: true }} style={{ width }}>
+        {body}
+      </View>
+    )
+  }
+
+  return (
+    <Tap
+      onPress={() => onOpenFilm(part.tmdb_id)}
+      accessibilityLabel={`View ${part.title}`}
+      style={[tw`rounded-xl`, { width }]}
+      activeStyle={tw`opacity-80`}
+    >
+      {body}
+    </Tap>
+  )
 }
 
 /** A row of posters for related films, each opening that film. */

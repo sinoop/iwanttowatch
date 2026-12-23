@@ -3555,6 +3555,46 @@
         }
       }
     },
+    "/api/v1/titles/{tmdb_id}/series": {
+      "get": {
+        "summary": "Read Title Series",
+        "description": "Other movies in the same TMDb collection / movie series, in release order.",
+        "operationId": "read_title_series_api_v1_titles__tmdb_id__series_get",
+        "parameters": [
+          {
+            "name": "tmdb_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Tmdb Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieSeries"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/titles/{tmdb_id}/radarr": {
       "get": {
         "summary": "Read Title Radarr",
@@ -6954,6 +6994,62 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RelatedFilms"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/integrations/home-assistant/titles/{tmdb_id}/series": {
+      "get": {
+        "summary": "Home Assistant Title Series",
+        "description": "Movies in the same TMDb collection / series, in release order.",
+        "operationId": "home_assistant_title_series_api_v1_integrations_home_assistant_titles__tmdb_id__series_get",
+        "parameters": [
+          {
+            "name": "tmdb_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Tmdb Id"
+            }
+          },
+          {
+            "name": "username",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Username"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieSeries"
                 }
               }
             }
@@ -12121,6 +12217,74 @@
         ],
         "title": "MissingCandidatesResponse"
       },
+      "MovieSeries": {
+        "properties": {
+          "collection_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Collection Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "overview": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overview"
+          },
+          "poster_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Poster Path"
+          },
+          "backdrop_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backdrop Path"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/SeriesFilm"
+            },
+            "type": "array",
+            "title": "Parts"
+          }
+        },
+        "type": "object",
+        "title": "MovieSeries"
+      },
       "NewAccount": {
         "properties": {
           "username": {
@@ -14627,6 +14791,137 @@
         ],
         "title": "SeenStatus"
       },
+      "SeriesFilm": {
+        "properties": {
+          "tmdb_id": {
+            "type": "integer",
+            "title": "Tmdb Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "original_title": {
+            "type": "string",
+            "title": "Original Title"
+          },
+          "original_language": {
+            "type": "string",
+            "title": "Original Language"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          },
+          "release_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Release Date"
+          },
+          "poster_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Poster Path"
+          },
+          "overview": {
+            "type": "string",
+            "title": "Overview",
+            "default": ""
+          },
+          "vote_average": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vote Average"
+          },
+          "imdb": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImdbScore"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "match": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Match"
+          },
+          "seen": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SeenStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "shortlisted": {
+            "type": "boolean",
+            "title": "Shortlisted",
+            "default": false
+          },
+          "on_jellyfin": {
+            "type": "boolean",
+            "title": "On Jellyfin",
+            "default": false
+          },
+          "streaming_services": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Streaming Services"
+          },
+          "is_current": {
+            "type": "boolean",
+            "title": "Is Current",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "tmdb_id",
+          "title",
+          "original_title",
+          "original_language"
+        ],
+        "title": "SeriesFilm"
+      },
       "ServerLogEntryOut": {
         "properties": {
           "id": {
@@ -15365,6 +15660,24 @@
         ],
         "title": "TitleAvailability"
       },
+      "TitleCollection": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "TitleCollection"
+      },
       "TitleDetail": {
         "properties": {
           "tmdb_id": {
@@ -15549,6 +15862,16 @@
               }
             ],
             "title": "Trailer Url"
+          },
+          "collection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TitleCollection"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "imdb": {
             "anyOf": [

@@ -151,6 +151,8 @@ def _summary(tmdb_id: int) -> dict[str, Any]:
 
 # TMDb reviews returned by /movie/{id}/reviews in tests; empty by default.
 REVIEWS: dict[int, list[dict[str, Any]]] = {}
+# TMDb collections returned by /collection/{id} in tests; empty by default.
+COLLECTIONS: dict[int, dict[str, Any]] = {}
 
 
 def _details(tmdb_id: int) -> dict[str, Any]:
@@ -174,6 +176,7 @@ def _details(tmdb_id: int) -> dict[str, Any]:
             ]
         },
         "videos": {"results": m.get("videos", [])},
+        "belongs_to_collection": m.get("belongs_to_collection"),
     }
 
 
@@ -313,6 +316,11 @@ def fake_tmdb(request: httpx.Request) -> httpx.Response:
             and matches_runtime(i)
         ]
         return httpx.Response(200, json={"results": hits})
+    if path.startswith("/collection/"):
+        coll_id = int(path.removeprefix("/collection/"))
+        if coll_id not in COLLECTIONS:
+            return httpx.Response(404)
+        return httpx.Response(200, json=COLLECTIONS[coll_id])
     if path.startswith("/movie/") and path.endswith("/recommendations"):
         tmdb_id = int(path.split("/")[2])
         hits = [_summary(i) for i in MOVIES if i != tmdb_id]

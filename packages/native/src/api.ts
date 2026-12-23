@@ -105,6 +105,7 @@ export function useShortlist() {
       queryClient.setQueryData<TitleDetail>(['title', tmdbId], (old) =>
         old ? { ...old, shortlisted: save } : old,
       )
+      queryClient.invalidateQueries({ queryKey: ['title-series'] })
     },
     onError: (_, { tmdbId }, context) => {
       queryClient.setQueryData<boolean | null>(
@@ -343,6 +344,7 @@ export function refreshAfterReaction(queryClient: QueryClient, tmdbId: number) {
   queryClient.invalidateQueries({ queryKey: ['feed'] })
   queryClient.invalidateQueries({ queryKey: ['together'] })
   queryClient.invalidateQueries({ queryKey: ['title', tmdbId] })
+  queryClient.invalidateQueries({ queryKey: ['title-series'] })
   queryClient.invalidateQueries({ queryKey: ['person'] })
   queryClient.invalidateQueries({ queryKey: ['jellyfin', 'rating-prompts'] })
   queryClient.invalidateQueries({ queryKey: ['jellyfin', 'in-progress'] })

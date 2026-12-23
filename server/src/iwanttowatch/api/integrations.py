@@ -22,6 +22,7 @@ from iwanttowatch.api.feed import (
     BatchRadarrRequest,
     BatchRadarrResponse,
     BatchShortlistRequest,
+    MovieSeries,
     RadarrMovieStatus,
     RelatedFilms,
     TitleDetail,
@@ -31,6 +32,7 @@ from iwanttowatch.api.feed import (
     batch_download_via_radarr,
     batch_shortlist,
     read_title_remakes,
+    read_title_series,
 )
 from iwanttowatch.api.people import PersonDetail, get_person
 from iwanttowatch.api.reactions import (
@@ -45,7 +47,7 @@ from iwanttowatch.api.reactions import (
     set_reactions_batch,
 )
 from iwanttowatch.availability import availability
-from iwanttowatch.catalog import search_movies
+from iwanttowatch.catalog import backfill_title_metadata, search_movies
 from iwanttowatch.feed import ensure_shortlist_recommendation
 from iwanttowatch.llm import provider_from_settings
 from iwanttowatch.models import (
@@ -484,6 +486,7 @@ def home_assistant_title_detail(
         title = load_title_and_availability(session, request, tmdb, tmdb_id, user.region)
     else:
         title = load_title(session, request, tmdb_id)
+    backfill_title_metadata(session, tmdb, title)
     return _title_detail(session, user, tmdb, title)
 
 
@@ -498,6 +501,19 @@ def home_assistant_title_remakes(
     """Remakes and originals for a movie, in any language."""
     user = _resolve_user(request, session, username)
     return read_title_remakes(tmdb_id, user, session, tmdb)
+
+
+@router.get("/integrations/home-assistant/titles/{tmdb_id}/series")
+def home_assistant_title_series(
+    tmdb_id: int,
+    request: Request,
+    session: DbSession,
+    tmdb: Tmdb,
+    username: str | None = Query(None),
+) -> MovieSeries:
+    """Movies in the same TMDb collection / series, in release order."""
+    user = _resolve_user(request, session, username)
+    return read_title_series(tmdb_id, user, session, tmdb)
 
 
 @router.post("/integrations/home-assistant/titles/{tmdb_id}/reception")

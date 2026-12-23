@@ -33,7 +33,13 @@ from iwanttowatch.api.streaming import (
     title_availability,
 )
 from iwanttowatch.availability import availability
-from iwanttowatch.catalog import backfill_title_metadata, ensure_titles, trailer_url_for
+from iwanttowatch.catalog import (
+    backfill_title_metadata,
+    ensure_title,
+    ensure_titles,
+    fetch_collection,
+    trailer_url_for,
+)
 from iwanttowatch.children import (
     allowed_certificates,
     allowed_for,
@@ -94,7 +100,7 @@ from iwanttowatch.taste import (
     explain_match,
     rating_to_reaction,
 )
-from iwanttowatch.tmdb import client_from_settings
+from iwanttowatch.tmdb import TmdbError, TmdbNotFound, client_from_settings
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1")
@@ -696,6 +702,11 @@ def _person_refs(entries: list[dict[str, Any]]) -> list[PersonRef]:
     ]
 
 
+class TitleCollection(BaseModel):
+    id: int
+    name: str
+
+
 class TitleDetail(BaseModel):
     tmdb_id: int
     title: str
@@ -725,6 +736,8 @@ class TitleDetail(BaseModel):
     jellyfin_url: str | None
     # Direct YouTube watch URL for the film's trailer when TMDb has one.
     trailer_url: str | None = None
+    # TMDb movie series (collection) this film belongs to, if any.
+    collection: TitleCollection | None = None
     imdb: ImdbScore | None
     # Optional AI-written note on the film's themes and values for parents.
     themes_note: str | None = None
@@ -853,6 +866,11 @@ def _title_detail(
         ),
         jellyfin_url=f"{jellyfin}/web/#/details?id={item_id}" if jellyfin and item_id else None,
         trailer_url=trailer_url_for(title),
+        collection=(
+            TitleCollection(id=title.collection_id, name=title.collection_name)
+            if title.collection_id and title.collection_id > 0 and title.collection_name
+            else None
+        ),
         imdb=imdb_score(title),
         themes_note=title.themes_note,
         family_watchability=family_watchability_out(title.family_watchability),
@@ -1002,6 +1020,213 @@ def read_title_remakes(
         originals=films(related["originals"]),
         remakes=films(related["remakes"]),
         suggested_by_ai=suggested_by_ai,
+    )
+
+
+class SeriesFilm(BaseModel):
+    tmdb_id: int
+    title: str
+    original_title: str
+    original_language: str
+    year: int | None = None
+    release_date: date | None = None
+    poster_path: str | None = None
+    overview: str = ""
+    vote_average: float | None = None
+    imdb: ImdbScore | None = None
+    match: int | None = None
+    seen: SeenStatus | None = None
+    shortlisted: bool = False
+    on_jellyfin: bool = False
+    streaming_services: list[str] = Field(default_factory=list)
+    is_current: bool = False
+
+
+class MovieSeries(BaseModel):
+    collection_id: int | None = None
+    name: str | None = None
+    overview: str | None = None
+    poster_path: str | None = None
+    backdrop_path: str | None = None
+    parts: list[SeriesFilm] = Field(default_factory=list)
+
+
+def _parse_iso_date(value: Any) -> date | None:
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        return date.fromisoformat(value[:10])
+    except ValueError:
+        return None
+
+
+@router.get("/titles/{tmdb_id}/series")
+def read_title_series(
+    tmdb_id: int, user: CurrentUser, session: DbSession, tmdb: Tmdb
+) -> MovieSeries:
+    """Other movies in the same TMDb collection / movie series, in release order."""
+    title = session.get(Title, tmdb_id)
+    if title is None:
+        try:
+            title = ensure_title(session, tmdb, tmdb_id)
+            session.commit()
+        except TmdbNotFound as error:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Title not found") from error
+        except TmdbError:
+            return MovieSeries()
+    else:
+        backfill_title_metadata(session, tmdb, title)
+
+    if not title.collection_id or title.collection_id <= 0:
+        return MovieSeries()
+
+    try:
+        coll = fetch_collection(tmdb, title.collection_id)
+    except TmdbError:
+        return MovieSeries()
+
+    raw_by_id: dict[int, dict[str, Any]] = {}
+    for entry in coll.get("parts") or []:
+        if not isinstance(entry, dict):
+            continue
+        pid = entry.get("id")
+        if isinstance(pid, int) and pid > 0 and pid not in raw_by_id:
+            raw_by_id[pid] = entry
+
+    part_ids = list(raw_by_id.keys())
+    if not part_ids:
+        return MovieSeries()
+
+    if user.allowed_certificates is not None:
+        cached_titles = ensure_titles(session, tmdb, part_ids)
+        session.commit()
+        part_ids = [
+            pid
+            for pid in part_ids
+            if pid in cached_titles
+            and allowed_for(cached_titles[pid], user.region, user.allowed_certificates)
+        ]
+    else:
+        cached_titles = {
+            t.tmdb_id: t for t in session.scalars(select(Title).where(Title.tmdb_id.in_(part_ids)))
+        }
+
+    if not part_ids:
+        return MovieSeries()
+
+    owners = library_owners(session, user)
+    jellyfin_ids = set(
+        session.scalars(
+            select(LibraryItem.tmdb_id).where(
+                LibraryItem.user_id.in_(owners), LibraryItem.tmdb_id.in_(part_ids)
+            )
+        )
+    )
+    shortlist_ids = set(
+        session.scalars(
+            select(ShortlistItem.tmdb_id).where(
+                ShortlistItem.user_id == user.id, ShortlistItem.tmdb_id.in_(part_ids)
+            )
+        )
+    )
+    recs = {
+        row.tmdb_id: round(row.score * 100)
+        for row in session.scalars(
+            select(Recommendation).where(
+                Recommendation.user_id == user.id, Recommendation.tmdb_id.in_(part_ids)
+            )
+        )
+    }
+    effective = effective_ratings(user.id)
+    rated_map = {
+        row.tmdb_id: row
+        for row in session.execute(
+            select(effective.c.tmdb_id, effective.c.rating, effective.c.reaction).where(
+                effective.c.tmdb_id.in_(part_ids)
+            )
+        )
+    }
+    seen_ids = seen(session, user.id)
+
+    avail_map: dict[int, list[str]] = {}
+    if user.subscriptions:
+        subs = set(user.subscriptions)
+        for av in session.scalars(
+            select(Availability).where(
+                Availability.tmdb_id.in_(part_ids), Availability.region == user.region
+            )
+        ):
+            services = list(
+                dict.fromkeys(
+                    o["name"]
+                    for o in av.offers
+                    if isinstance(o.get("provider_id"), int)
+                    and o["provider_id"] in subs
+                    and o.get("kind") in ("flatrate", "free", "ads")
+                    and o.get("name")
+                )
+            )
+            if services:
+                avail_map[av.tmdb_id] = services
+
+    parts: list[SeriesFilm] = []
+    for pid in part_ids:
+        raw = raw_by_id[pid]
+        cached = cached_titles.get(pid)
+        release = cached.release_date if cached else _parse_iso_date(raw.get("release_date"))
+        year = cached.year if cached else (release.year if release else None)
+        rated = rated_map.get(pid)
+        is_watched = rated is not None or pid in seen_ids
+        seen_status = (
+            SeenStatus(
+                rating=rated.rating,
+                reaction=rated.reaction
+                or (rating_to_reaction(rated.rating) if rated.rating is not None else None),
+            )
+            if rated
+            else SeenStatus(rating=None, reaction=None)
+            if is_watched
+            else None
+        )
+        vote_avg = cached.vote_average if cached else raw.get("vote_average")
+        if isinstance(vote_avg, (int, float)) and vote_avg > 0:
+            clean_vote_avg: float | None = round(float(vote_avg), 1)
+        else:
+            clean_vote_avg = None
+        parts.append(
+            SeriesFilm(
+                tmdb_id=pid,
+                title=(cached.title if cached else None)
+                or str(raw.get("title") or raw.get("original_title") or ""),
+                original_title=(cached.original_title if cached else None)
+                or str(raw.get("original_title") or raw.get("title") or ""),
+                original_language=(cached.original_language if cached else None)
+                or str(raw.get("original_language") or ""),
+                year=year,
+                release_date=release,
+                poster_path=(cached.poster_path if cached else None) or raw.get("poster_path"),
+                overview=(cached.overview if cached else None) or str(raw.get("overview") or ""),
+                vote_average=clean_vote_avg,
+                imdb=imdb_score(cached) if cached else None,
+                match=None if is_watched else recs.get(pid),
+                seen=seen_status,
+                shortlisted=pid in shortlist_ids,
+                on_jellyfin=pid in jellyfin_ids,
+                streaming_services=avail_map.get(pid, []),
+                is_current=pid == tmdb_id,
+            )
+        )
+
+    parts.sort(key=lambda p: (p.release_date is None, p.release_date or date.max, p.title))
+    coll_name = str(coll.get("name") or title.collection_name or "").strip() or None
+    coll_overview = str(coll.get("overview") or "").strip() or None
+    return MovieSeries(
+        collection_id=title.collection_id,
+        name=coll_name,
+        overview=coll_overview,
+        poster_path=coll.get("poster_path"),
+        backdrop_path=coll.get("backdrop_path"),
+        parts=parts,
     )
 
 

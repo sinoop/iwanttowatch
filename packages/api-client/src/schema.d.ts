@@ -1299,6 +1299,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/titles/{tmdb_id}/series": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Title Series
+         * @description Other movies in the same TMDb collection / movie series, in release order.
+         */
+        get: operations["read_title_series_api_v1_titles__tmdb_id__series_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/titles/{tmdb_id}/radarr": {
         parameters: {
             query?: never;
@@ -2644,6 +2664,26 @@ export interface paths {
          * @description Remakes and originals for a movie, in any language.
          */
         get: operations["home_assistant_title_remakes_api_v1_integrations_home_assistant_titles__tmdb_id__remakes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/home-assistant/titles/{tmdb_id}/series": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Home Assistant Title Series
+         * @description Movies in the same TMDb collection / series, in release order.
+         */
+        get: operations["home_assistant_title_series_api_v1_integrations_home_assistant_titles__tmdb_id__series_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4430,6 +4470,21 @@ export interface components {
             /** Items */
             items: components["schemas"]["RadarItem"][];
         };
+        /** MovieSeries */
+        MovieSeries: {
+            /** Collection Id */
+            collection_id?: number | null;
+            /** Name */
+            name?: string | null;
+            /** Overview */
+            overview?: string | null;
+            /** Poster Path */
+            poster_path?: string | null;
+            /** Backdrop Path */
+            backdrop_path?: string | null;
+            /** Parts */
+            parts?: components["schemas"]["SeriesFilm"][];
+        };
         /** NewAccount */
         NewAccount: {
             /** Username */
@@ -5239,6 +5294,51 @@ export interface components {
             /** Reaction */
             reaction: string | null;
         };
+        /** SeriesFilm */
+        SeriesFilm: {
+            /** Tmdb Id */
+            tmdb_id: number;
+            /** Title */
+            title: string;
+            /** Original Title */
+            original_title: string;
+            /** Original Language */
+            original_language: string;
+            /** Year */
+            year?: number | null;
+            /** Release Date */
+            release_date?: string | null;
+            /** Poster Path */
+            poster_path?: string | null;
+            /**
+             * Overview
+             * @default
+             */
+            overview: string;
+            /** Vote Average */
+            vote_average?: number | null;
+            imdb?: components["schemas"]["ImdbScore"] | null;
+            /** Match */
+            match?: number | null;
+            seen?: components["schemas"]["SeenStatus"] | null;
+            /**
+             * Shortlisted
+             * @default false
+             */
+            shortlisted: boolean;
+            /**
+             * On Jellyfin
+             * @default false
+             */
+            on_jellyfin: boolean;
+            /** Streaming Services */
+            streaming_services?: string[];
+            /**
+             * Is Current
+             * @default false
+             */
+            is_current: boolean;
+        };
         /** ServerLogEntryOut */
         ServerLogEntryOut: {
             /** Id */
@@ -5520,6 +5620,13 @@ export interface components {
              */
             in_theaters: boolean;
         };
+        /** TitleCollection */
+        TitleCollection: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
         /** TitleDetail */
         TitleDetail: {
             /** Tmdb Id */
@@ -5566,6 +5673,7 @@ export interface components {
             jellyfin_url: string | null;
             /** Trailer Url */
             trailer_url?: string | null;
+            collection?: components["schemas"]["TitleCollection"] | null;
             imdb: components["schemas"]["ImdbScore"] | null;
             /** Themes Note */
             themes_note?: string | null;
@@ -8038,6 +8146,37 @@ export interface operations {
             };
         };
     };
+    read_title_series_api_v1_titles__tmdb_id__series_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tmdb_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MovieSeries"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     read_title_radarr_api_v1_titles__tmdb_id__radarr_get: {
         parameters: {
             query?: never;
@@ -10427,6 +10566,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RelatedFilms"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    home_assistant_title_series_api_v1_integrations_home_assistant_titles__tmdb_id__series_get: {
+        parameters: {
+            query?: {
+                username?: string | null;
+            };
+            header?: never;
+            path: {
+                tmdb_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MovieSeries"];
                 };
             };
             /** @description Validation Error */

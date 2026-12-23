@@ -140,6 +140,10 @@ class Title(Base):
     backdrop_path: Mapped[str | None] = mapped_column(String(255))
     # YouTube video key from TMDb videos; None = not fetched yet, "" = fetched with none found.
     trailer_key: Mapped[str | None] = mapped_column(String(32))
+    # TMDb collection ID; None = not fetched yet, 0 = fetched and not part of a series.
+    collection_id: Mapped[int | None]
+    # TMDb collection name when part of a movie series.
+    collection_name: Mapped[str | None] = mapped_column(String(255))
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 

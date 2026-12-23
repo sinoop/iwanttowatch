@@ -20,8 +20,14 @@ from iwanttowatch.tmdb import TmdbClient, TmdbError, TmdbNotFound
 
 TITLE_REFRESH_AFTER = timedelta(days=30)
 LOOKUP_CACHE = timedelta(days=30)
+COLLECTION_CACHE = timedelta(days=7)
 DETAIL_APPENDS = "credits,keywords,translations,alternative_titles,release_dates,videos"
 PARALLEL_REQUESTS = 8
+
+
+def fetch_collection(tmdb: TmdbClient, collection_id: int) -> dict[str, Any]:
+    """Fetch a TMDb movie collection (series), cached for 7 days."""
+    return tmdb.get(f"/collection/{collection_id}", cache_for=COLLECTION_CACHE)
 
 
 def fetch_title_details(tmdb: TmdbClient, tmdb_id: int) -> dict[str, Any]:
@@ -140,7 +146,19 @@ def _title_fields(d: dict[str, Any]) -> dict[str, Any]:
         "poster_path": d.get("poster_path"),
         "backdrop_path": d.get("backdrop_path") or "",
         "trailer_key": _trailer_key(d.get("videos")),
+        **dict(zip(("collection_id", "collection_name"), _collection_fields(d), strict=True)),
     }
+
+
+def _collection_fields(details: dict[str, Any]) -> tuple[int, str | None]:
+    """Extract TMDb collection (movie series) ID and name from movie details."""
+    coll = details.get("belongs_to_collection")
+    if isinstance(coll, dict):
+        raw_id = coll.get("id")
+        if isinstance(raw_id, int) and raw_id > 0:
+            name = str(coll.get("name") or "").strip() or None
+            return raw_id, name
+    return 0, None
 
 
 def _trailer_key(videos: dict[str, Any] | None) -> str:
@@ -209,14 +227,15 @@ def _people(credits: list[dict[str, Any]], limit: int | None = None) -> list[dic
 
 
 def backfill_title_metadata(session: Session, tmdb: TmdbClient, title: Title) -> None:
-    """Populate missing profile_path, trailer_key, and backdrop_path on cached Title rows."""
+    """Populate missing metadata (profiles, trailer, backdrop, collection) on cached Title rows."""
     people_lists = (title.directors, title.cast[:8])
     needs_profiles = any(
         "profile_path" not in p for lst in people_lists for p in lst if isinstance(p, dict)
     )
     needs_trailer = title.trailer_key is None
     needs_backdrop = title.backdrop_path is None
-    if not needs_profiles and not needs_trailer and not needs_backdrop:
+    needs_collection = title.collection_id is None
+    if not needs_profiles and not needs_trailer and not needs_backdrop and not needs_collection:
         return
     try:
         details = _details(tmdb, title.tmdb_id)
@@ -244,6 +263,8 @@ def backfill_title_metadata(session: Session, tmdb: TmdbClient, title: Title) ->
         title.trailer_key = _trailer_key(details.get("videos"))
     if needs_backdrop:
         title.backdrop_path = details.get("backdrop_path") or ""
+    if needs_collection:
+        title.collection_id, title.collection_name = _collection_fields(details)
     session.commit()
 
 
