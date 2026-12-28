@@ -38,6 +38,9 @@ jobs:
         run: pnpm gen:api && git diff --exit-code packages/api-client
       - run: pnpm lint:web
       - run: pnpm build:web
+      - run: pnpm test:core
+      - run: pnpm typecheck:core
+      - run: pnpm lint:core
 
   docker:
     runs-on: ubuntu-latest

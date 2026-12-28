@@ -1,0 +1,24 @@
+{
+  "name": "@iwanttowatch/core",
+  "private": true,
+  "version": "0.1.1",
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint"
+  },
+  "devDependencies": {
+    "oxlint": "^1.89.0",
+    "typescript": "~5.9.3",
+    "vitest": "^4.0.0"
+  },
+  "dependencies": {
+    "fflate": "^0.8.4"
+  }
+}
