@@ -4,24 +4,30 @@ import { HTTPException } from 'hono/http-exception'
 import type { EngineRuntime } from '../context'
 import { getTmdbClient } from '../context'
 import { shortlist, titles, users, utcnowIso } from '../db'
-import { BirthYearSchema, ErrorSchema, requireAdult, requireTmdb, requireUser } from '../schemas'
+import {
+  BirthYearSchema,
+  ErrorSchema,
+  requireAdult,
+  requireParentUser,
+  requireTmdb,
+} from '../schemas'
 import { ensureTitle } from '../services/catalog'
 import { refreshChildLimit } from '../services/children'
 
 export const ChildOutSchema = z.object({
   id: z.number().int(),
   name: z.string(),
-  birth_year: z.number().int().nullable(),
-  max_certificate: z.string().nullable(),
+  birth_year: z.number().int(),
+  max_certificate: z.string(),
 })
 
 const ChildCreateSchema = z.object({
-  name: z.string().trim().min(1).max(64),
+  name: z.string().trim().min(1).max(128),
   birth_year: BirthYearSchema,
 })
 
 const ChildUpdateSchema = z.object({
-  name: z.string().trim().min(1).max(64).optional(),
+  name: z.string().trim().min(1).max(128).optional(),
   birth_year: BirthYearSchema.optional(),
 })
 
@@ -33,6 +39,15 @@ function childUsername(name: string): string {
     .slice(0, 32)
   const suffix = Math.random().toString(36).slice(2, 8)
   return `child-${slug || 'kid'}-${suffix}`
+}
+
+function childOut(r: typeof users.$inferSelect) {
+  return {
+    id: r.id,
+    name: r.display_name,
+    birth_year: r.birth_year ?? new Date().getUTCFullYear(),
+    max_certificate: r.max_certificate ?? '',
+  }
 }
 
 export function createChildrenRouter(runtime: EngineRuntime): OpenAPIHono {
@@ -50,22 +65,14 @@ export function createChildrenRouter(runtime: EngineRuntime): OpenAPIHono {
       },
     }),
     (c) => {
-      requireUser(runtime, c)
+      requireParentUser(runtime, c)
       const rows = runtime.db
         .select()
         .from(users)
         .where(eq(users.is_child, true))
-        .orderBy(asc(users.id))
+        .orderBy(asc(users.display_name))
         .all()
-      return c.json(
-        rows.map((r) => ({
-          id: r.id,
-          name: r.display_name,
-          birth_year: r.birth_year,
-          max_certificate: r.max_certificate,
-        })),
-        200,
-      )
+      return c.json(rows.map(childOut), 200)
     },
   )
 
@@ -76,11 +83,15 @@ export function createChildrenRouter(runtime: EngineRuntime): OpenAPIHono {
       request: { body: { content: { 'application/json': { schema: ChildCreateSchema } } } },
       responses: {
         201: { description: 'Created child profile', content: { 'application/json': { schema: ChildOutSchema } } },
+        422: { description: 'Invalid birth year', content: { 'application/json': { schema: ErrorSchema } } },
       },
     }),
     async (c) => {
       const adult = requireAdult(runtime, c)
       const body = c.req.valid('json')
+      if (body.birth_year > new Date().getUTCFullYear()) {
+        throw new HTTPException(422, { message: "That year hasn't happened yet" })
+      }
       const created = runtime.db
         .insert(users)
         .values({
@@ -92,6 +103,8 @@ export function createChildrenRouter(runtime: EngineRuntime): OpenAPIHono {
           region: adult.region,
           languages: adult.languages,
           subscriptions: adult.subscriptions,
+          show_rent_buy: adult.show_rent_buy,
+          show_continue_watching: adult.show_continue_watching,
           birth_year: body.birth_year,
           is_child: true,
           created_at: utcnowIso(),
@@ -101,15 +114,7 @@ export function createChildrenRouter(runtime: EngineRuntime): OpenAPIHono {
       await refreshChildLimit(runtime.db, created, getTmdbClient(runtime))
       const refreshed = runtime.db.select().from(users).where(eq(users.id, created.id)).get()!
       runtime.onFeedRefreshRequested?.(refreshed.id, 'build')
-      return c.json(
-        {
-          id: refreshed.id,
-          name: refreshed.display_name,
-          birth_year: refreshed.birth_year,
-          max_certificate: refreshed.max_certificate,
-        },
-        201,
-      )
+      return c.json(childOut(refreshed), 201)
     },
   )
 
@@ -124,12 +129,16 @@ export function createChildrenRouter(runtime: EngineRuntime): OpenAPIHono {
       responses: {
         200: { description: 'Updated child profile', content: { 'application/json': { schema: ChildOutSchema } } },
         404: { description: 'Child not found', content: { 'application/json': { schema: ErrorSchema } } },
+        422: { description: 'Invalid birth year', content: { 'application/json': { schema: ErrorSchema } } },
       },
     }),
     async (c) => {
       requireAdult(runtime, c)
       const { child_id } = c.req.valid('param')
       const body = c.req.valid('json')
+      if (body.birth_year !== undefined && body.birth_year > new Date().getUTCFullYear()) {
+        throw new HTTPException(422, { message: "That year hasn't happened yet" })
+      }
       const child = runtime.db
         .select()
         .from(users)
@@ -146,18 +155,10 @@ export function createChildrenRouter(runtime: EngineRuntime): OpenAPIHono {
       const updated = runtime.db.select().from(users).where(eq(users.id, child_id)).get()!
       if (body.birth_year !== undefined) {
         await refreshChildLimit(runtime.db, updated, getTmdbClient(runtime))
-        runtime.onFeedRefreshRequested?.(child_id, 'build')
+        runtime.onFeedRefreshRequested?.(child_id, 'rescore')
       }
       const finalRow = runtime.db.select().from(users).where(eq(users.id, child_id)).get()!
-      return c.json(
-        {
-          id: finalRow.id,
-          name: finalRow.display_name,
-          birth_year: finalRow.birth_year,
-          max_certificate: finalRow.max_certificate,
-        },
-        200,
-      )
+      return c.json(childOut(finalRow), 200)
     },
   )
 
@@ -168,7 +169,6 @@ export function createChildrenRouter(runtime: EngineRuntime): OpenAPIHono {
       request: { params: z.object({ child_id: z.coerce.number().int() }) },
       responses: {
         204: { description: 'Deleted child profile' },
-        404: { description: 'Child not found', content: { 'application/json': { schema: ErrorSchema } } },
       },
     }),
     (c) => {
@@ -179,8 +179,10 @@ export function createChildrenRouter(runtime: EngineRuntime): OpenAPIHono {
         .from(users)
         .where(and(eq(users.id, child_id), eq(users.is_child, true)))
         .get()
-      if (!child) throw new HTTPException(404, { message: 'Child profile not found' })
-      runtime.db.delete(users).where(eq(users.id, child_id)).run()
+      if (child) {
+        runtime.onChildDeleted?.(child.id, c)
+        runtime.db.delete(users).where(eq(users.id, child.id)).run()
+      }
       return c.body(null, 204)
     },
   )

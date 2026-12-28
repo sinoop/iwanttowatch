@@ -41,7 +41,8 @@ export interface AudienceReceptionData {
 
 export interface BallotEntry {
   tmdb_id: number
-  match: number
+  match: number | null
+  added?: boolean
 }
 
 export const users = sqliteTable('users', {

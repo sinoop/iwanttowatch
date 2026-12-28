@@ -421,10 +421,11 @@ describe('@iwanttowatch/engine end-to-end API', () => {
       new Request('http://local/api/v1/settings/tmdb', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ api_key: 'fake-tmdb-key' }),
+        body: JSON.stringify({ api_key: 'fake-tmdb-key-123456' }),
       }),
     )
     expect(tmdbRes.status).toBe(200)
+    expect((await tmdbRes.json()).tmdb_configured).toBe(true)
 
     const llmRes = await app.fetch(
       new Request('http://local/api/v1/settings/llm', {
@@ -433,11 +434,12 @@ describe('@iwanttowatch/engine end-to-end API', () => {
         body: JSON.stringify({
           provider: 'ollama',
           ollama_url: 'http://ollama.local:11434',
-          ollama_model: 'gemma4:latest',
+          model: 'gemma4:latest',
         }),
       }),
     )
     expect(llmRes.status).toBe(200)
+    expect((await llmRes.json()).llm.order).toEqual(['ollama'])
 
     const modelsRes = await app.request('/api/v1/settings/llm/models/fetch', {
       method: 'POST',
@@ -445,7 +447,10 @@ describe('@iwanttowatch/engine end-to-end API', () => {
       body: JSON.stringify({ provider: 'ollama' }),
     })
     expect(modelsRes.status).toBe(200)
-    expect(await modelsRes.json()).toEqual({ models: [{ id: 'gemma4:latest', tier: 'Medium' }] })
+    expect(await modelsRes.json()).toEqual({
+      models: ['gemma4:latest'],
+      details: [{ id: 'gemma4:latest', tier: 'Medium' }],
+    })
 
     // 2. Rate Drishyam (100) as disliked (to also exercise clash playground)
     const reactRes = await app.request('/api/v1/titles/100/reaction', {
@@ -526,7 +531,7 @@ describe('@iwanttowatch/engine end-to-end API', () => {
     await app.request('/api/v1/settings/tmdb', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ api_key: 'fake-tmdb-key' }),
+      body: JSON.stringify({ api_key: 'fake-tmdb-key-123456' }),
     })
 
     // IMDb CSV import
@@ -610,7 +615,7 @@ describe('@iwanttowatch/engine end-to-end API', () => {
     await app.request('/api/v1/settings/tmdb', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ api_key: 'fake-tmdb-key' }),
+      body: JSON.stringify({ api_key: 'fake-tmdb-key-123456' }),
     })
 
     // Streaming regions, providers, update prefs, availability
@@ -677,9 +682,10 @@ describe('@iwanttowatch/engine end-to-end API', () => {
       }),
     })
     expect(purpRes.status).toBe(200)
-    expect(await purpRes.json()).toEqual({
-      disabled_purposes: ['moods'],
-      purpose_models: { why: { provider: 'ollama', model: 'gemma4:latest' } },
+    const purpBody = await purpRes.json()
+    expect(purpBody.llm.disabled_purposes).toEqual(['moods'])
+    expect(purpBody.llm.purpose_models).toEqual({
+      why: { provider: 'ollama', model: 'gemma4:latest' },
     })
 
     const autoRes = await app.request('/api/v1/settings/llm/auto-analyze', {
@@ -687,6 +693,6 @@ describe('@iwanttowatch/engine end-to-end API', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ enabled: true }),
     })
-    expect(await autoRes.json()).toEqual({ ai_auto_analyze: true })
+    expect((await autoRes.json()).ai_auto_analyze).toBe(true)
   })
 })

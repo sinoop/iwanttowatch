@@ -39,6 +39,67 @@ export const LOCAL_CAPABILITIES: EngineCapabilities = {
   imdb_dataset: false,
 }
 
+export interface JellyfinSettingsData {
+  url: string | null
+  linked_users: number
+  library_movies: number
+  unmatched: string[]
+  unmatched_count: number
+  synced_at: string | null
+  error: string | null
+  webhook_at: string | null
+  webhook_path: string | null
+}
+
+export interface ImdbSettingsData {
+  enabled: boolean
+  updated_at: string | null
+  error: string | null
+  rated_films: number
+}
+
+export interface RadarrProfileData {
+  id: number
+  name: string
+}
+
+export interface RadarrRootFolderData {
+  id: number
+  path: string
+  free_space: number | null
+}
+
+export interface RadarrSettingsData {
+  configured: boolean
+  url: string | null
+  quality_profile_id: number | null
+  root_folder_path: string | null
+  minimum_availability: string
+  auto_sync_shortlist: boolean
+  profiles: RadarrProfileData[]
+  root_folders: RadarrRootFolderData[]
+  language_root_folders: Record<string, string>
+  error: string | null
+}
+
+export interface ServerSettingsExtras {
+  update_check_enabled?: boolean
+  latest_version?: string | null
+  latest_release_url?: string | null
+  update_available?: boolean
+  update_checked_at?: string | null
+  mcp_enabled?: boolean
+  home_assistant_enabled?: boolean
+  profiling_enabled?: boolean
+  db_compact_enabled?: boolean
+  db_compact_days?: number
+  db_compact_last_at?: string | null
+  db_size_bytes?: number
+  jellyfin?: JellyfinSettingsData
+  imdb?: ImdbSettingsData
+  radarr?: RadarrSettingsData
+}
+
 export interface EngineRuntime {
   db: EngineDb
   tmdbBaseUrl: string
@@ -49,8 +110,13 @@ export interface EngineRuntime {
   secrets: SecretCodec
   capabilities: EngineCapabilities
   resolveUser: (c: Context) => UserRow | null
+  /** Resolves the signed-in adult account even when viewing a child profile. Defaults to resolveUser. */
+  resolveParentUser?: (c: Context) => UserRow | null
   onFeedRefreshRequested?: (userId: number, mode: 'build' | 'rescore') => void
   onImportCreated?: (jobId: number) => void
+  onChildDeleted?: (childId: number, c: Context) => void
+  /** Optional hook providing server-only fields for GET/PUT /api/v1/settings responses. */
+  getServerSettingsExtras?: (isAdmin: boolean) => ServerSettingsExtras
   /** Optional IMDb lookup hook (provided by Node server when IMDb dataset is enabled). */
   lookupImdbRatings?: (imdbIds: readonly string[]) => Map<string, [number, number]>
 }
@@ -58,6 +124,7 @@ export interface EngineRuntime {
 export interface CreateRuntimeOptions {
   db: EngineDb
   resolveUser: (c: Context) => UserRow | null
+  resolveParentUser?: (c: Context) => UserRow | null
   tmdbBaseUrl?: string
   version?: string
   fetchFn?: typeof fetch
@@ -67,6 +134,8 @@ export interface CreateRuntimeOptions {
   capabilities?: Partial<EngineCapabilities>
   onFeedRefreshRequested?: (userId: number, mode: 'build' | 'rescore') => void
   onImportCreated?: (jobId: number) => void
+  onChildDeleted?: (childId: number, c: Context) => void
+  getServerSettingsExtras?: (isAdmin: boolean) => ServerSettingsExtras
   lookupImdbRatings?: (imdbIds: readonly string[]) => Map<string, [number, number]>
 }
 
@@ -81,8 +150,11 @@ export function createEngineRuntime(options: CreateRuntimeOptions): EngineRuntim
     secrets: options.secrets ?? noopSecretCodec,
     capabilities: { ...SERVER_CAPABILITIES, ...options.capabilities },
     resolveUser: options.resolveUser,
+    resolveParentUser: options.resolveParentUser,
     onFeedRefreshRequested: options.onFeedRefreshRequested,
     onImportCreated: options.onImportCreated,
+    onChildDeleted: options.onChildDeleted,
+    getServerSettingsExtras: options.getServerSettingsExtras,
     lookupImdbRatings: options.lookupImdbRatings,
   }
 }

@@ -115,10 +115,187 @@ export function audienceReceptionOut(raw: unknown) {
   return normalizeAudienceReception(raw)
 }
 
+export const MeSchema = z.object({
+  id: z.number().int(),
+  username: z.string(),
+  display_name: z.string(),
+  is_admin: z.boolean(),
+  region: z.string(),
+  languages: z.array(z.string()),
+  subscriptions: z.array(z.number().int()),
+  show_rent_buy: z.boolean(),
+  show_continue_watching: z.boolean(),
+  birth_year: z.number().int().nullable(),
+  is_child: z.boolean(),
+  max_certificate: z.string().nullable(),
+  default_content_type: z.string(),
+  recently_added_days: z.number().int(),
+})
+
+export type MeOut = z.infer<typeof MeSchema>
+
+export function userToMe(user: UserRow): MeOut {
+  return {
+    id: user.id,
+    username: user.username,
+    display_name: user.display_name,
+    is_admin: user.is_admin,
+    region: user.region,
+    languages: user.languages ?? [],
+    subscriptions: user.subscriptions ?? [],
+    show_rent_buy: user.show_rent_buy,
+    show_continue_watching: user.show_continue_watching,
+    birth_year: user.birth_year ?? null,
+    is_child: user.is_child,
+    max_certificate: user.max_certificate ?? null,
+    default_content_type: user.default_content_type,
+    recently_added_days: user.recently_added_days,
+  }
+}
+
+export const PurposeModelSchema = z.object({
+  provider: z.string().min(1).max(60),
+  model: z.string().min(1).max(200),
+})
+
+export const OpenAIEndpointOutSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  base_url: z.string(),
+  configured: z.boolean(),
+  model: z.string().nullable(),
+  models: z.array(z.string()),
+})
+
+export const LlmSettingsSchema = z.object({
+  order: z.array(z.string()),
+  ollama_url: z.string().nullable(),
+  ollama_model: z.string().nullable(),
+  ollama_models: z.array(z.string()),
+  ollama_web_search_configured: z.boolean(),
+  ollama_searxng_url: z.string().nullable(),
+  gemini_configured: z.boolean(),
+  gemini_model: z.string().nullable(),
+  gemini_models: z.array(z.string()),
+  default_gemini_model: z.string(),
+  openai_base_url: z.string().nullable(),
+  openai_configured: z.boolean(),
+  openai_model: z.string().nullable(),
+  openai_models: z.array(z.string()),
+  openai_endpoints: z.array(OpenAIEndpointOutSchema),
+  default_openai_url: z.string(),
+  default_openai_model: z.string(),
+  claude_configured: z.boolean(),
+  claude_model: z.string().nullable(),
+  claude_models: z.array(z.string()),
+  default_claude_model: z.string(),
+  disabled_purposes: z.array(z.string()),
+  purpose_models: z.record(z.string(), PurposeModelSchema),
+})
+
+export const JellyfinSettingsSchema = z.object({
+  url: z.string().nullable(),
+  linked_users: z.number().int(),
+  library_movies: z.number().int(),
+  unmatched: z.array(z.string()),
+  unmatched_count: z.number().int(),
+  synced_at: z.string().nullable(),
+  error: z.string().nullable(),
+  webhook_at: z.string().nullable(),
+  webhook_path: z.string().nullable(),
+})
+
+export const ImdbSettingsSchema = z.object({
+  enabled: z.boolean(),
+  updated_at: z.string().nullable(),
+  error: z.string().nullable(),
+  rated_films: z.number().int(),
+})
+
+export const RadarrProfileSchema = z.object({
+  id: z.number().int(),
+  name: z.string(),
+})
+
+export const RadarrRootFolderSchema = z.object({
+  id: z.number().int(),
+  path: z.string(),
+  free_space: z.number().nullable(),
+})
+
+export const RadarrSettingsSchema = z.object({
+  configured: z.boolean(),
+  url: z.string().nullable(),
+  quality_profile_id: z.number().int().nullable(),
+  root_folder_path: z.string().nullable(),
+  minimum_availability: z.string(),
+  auto_sync_shortlist: z.boolean(),
+  profiles: z.array(RadarrProfileSchema),
+  root_folders: z.array(RadarrRootFolderSchema),
+  language_root_folders: z.record(z.string(), z.string()),
+  error: z.string().nullable(),
+})
+
+export const ServerSettingsSchema = z.object({
+  version: z.string(),
+  update_check_enabled: z.boolean(),
+  latest_version: z.string().nullable(),
+  latest_release_url: z.string().nullable(),
+  update_available: z.boolean(),
+  update_checked_at: z.string().nullable(),
+  tmdb_configured: z.boolean(),
+  mcp_enabled: z.boolean(),
+  home_assistant_enabled: z.boolean(),
+  profiling_enabled: z.boolean(),
+  ai_auto_analyze: z.boolean(),
+  db_compact_enabled: z.boolean(),
+  db_compact_days: z.number().int(),
+  db_compact_last_at: z.string().nullable(),
+  db_size_bytes: z.number().int(),
+  llm: LlmSettingsSchema,
+  jellyfin: JellyfinSettingsSchema,
+  imdb: ImdbSettingsSchema,
+  radarr: RadarrSettingsSchema,
+})
+
+export type ServerSettingsOut = z.infer<typeof ServerSettingsSchema>
+
+export const LlmCallOutSchema = z.object({
+  id: z.number().int(),
+  created_at: z.string(),
+  purpose: z.string(),
+  provider: z.string(),
+  model: z.string(),
+  user: z.string().nullable(),
+  system: z.string(),
+  prompt: z.string(),
+  reply: z.string().nullable(),
+  error: z.string().nullable(),
+  duration_ms: z.number().int(),
+})
+
+export const LlmActivitySchema = z.object({
+  total: z.number().int(),
+  page: z.number().int(),
+  total_pages: z.number().int(),
+  last_hour: z.number().int(),
+  last_day: z.number().int(),
+  failed_last_day: z.number().int(),
+  calls: z.array(LlmCallOutSchema),
+})
+
+export function requireParentUser(runtime: EngineRuntime, c: Context): UserRow {
+  const user = (runtime.resolveParentUser ?? runtime.resolveUser)(c)
+  if (!user) {
+    throw new HTTPException(401, { message: 'Not signed in' })
+  }
+  return user
+}
+
 export function requireUser(runtime: EngineRuntime, c: Context): UserRow {
   const user = runtime.resolveUser(c)
   if (!user) {
-    throw new HTTPException(401, { message: 'Sign in required' })
+    throw new HTTPException(401, { message: 'Not signed in' })
   }
   return user
 }
@@ -126,7 +303,7 @@ export function requireUser(runtime: EngineRuntime, c: Context): UserRow {
 export function requireAdult(runtime: EngineRuntime, c: Context): UserRow {
   const user = requireUser(runtime, c)
   if (user.is_child) {
-    throw new HTTPException(403, { message: 'Only adult profiles can do this' })
+    throw new HTTPException(403, { message: 'Not allowed on a child profile' })
   }
   return user
 }
@@ -134,7 +311,7 @@ export function requireAdult(runtime: EngineRuntime, c: Context): UserRow {
 export function requireAdmin(runtime: EngineRuntime, c: Context): UserRow {
   const user = requireAdult(runtime, c)
   if (!user.is_admin) {
-    throw new HTTPException(403, { message: 'Admin access required' })
+    throw new HTTPException(403, { message: 'Only an admin can do this' })
   }
   return user
 }
@@ -142,7 +319,7 @@ export function requireAdmin(runtime: EngineRuntime, c: Context): UserRow {
 export function requireTmdb(runtime: EngineRuntime): TmdbClient {
   const tmdb = getTmdbClient(runtime)
   if (!tmdb) {
-    throw new HTTPException(503, { message: 'Add a TMDb API key in Settings first' })
+    throw new HTTPException(409, { message: 'Add a TMDb API key in Settings first' })
   }
   return tmdb
 }

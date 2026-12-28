@@ -10,6 +10,7 @@ COPY web/package.json web/
 COPY packages/api-client/package.json packages/api-client/
 COPY packages/core/package.json packages/core/
 COPY packages/engine/package.json packages/engine/
+COPY server-ts/package.json server-ts/
 RUN pnpm install --frozen-lockfile
 COPY packages/api-client packages/api-client
 COPY web web

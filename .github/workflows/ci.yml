@@ -44,6 +44,9 @@ jobs:
       - run: pnpm test:engine
       - run: pnpm typecheck:engine
       - run: pnpm lint:engine
+      - run: pnpm test:server
+      - run: pnpm typecheck:server
+      - run: pnpm lint:server
 
   docker:
     runs-on: ubuntu-latest

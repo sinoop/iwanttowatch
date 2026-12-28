@@ -188,6 +188,116 @@ export function purposeModels(db: EngineDb): Record<string, PurposeModelRoute> {
   }
 }
 
+export function setPurposeModels(
+  db: EngineDb,
+  routes: Record<string, PurposeModelRoute>,
+): void {
+  setSetting(
+    db,
+    PURPOSE_MODELS_SETTING,
+    Object.keys(routes).length > 0 ? JSON.stringify(routes) : null,
+  )
+}
+
+export function modelsFor(runtime: EngineRuntime, providerId: string): string[] {
+  if (isOpenAiProvider(providerId)) {
+    const ep = getOpenAiEndpoints(runtime).find((e) => e.id === providerId)
+    if (!ep) return []
+    const list = [...ep.models]
+    if (ep.model && !list.includes(ep.model)) list.unshift(ep.model)
+    return list
+  }
+  const modelsKey =
+    providerId === 'ollama'
+      ? OLLAMA_MODELS_SETTING
+      : providerId === 'gemini'
+        ? GEMINI_MODELS_SETTING
+        : providerId === 'claude'
+          ? CLAUDE_MODELS_SETTING
+          : null
+  const modelKey =
+    providerId === 'ollama'
+      ? OLLAMA_MODEL_SETTING
+      : providerId === 'gemini'
+        ? GEMINI_MODEL_SETTING
+        : providerId === 'claude'
+          ? CLAUDE_MODEL_SETTING
+          : null
+  if (!modelsKey || !modelKey) return []
+  let list: string[] = []
+  const raw = getSetting(runtime.db, modelsKey)
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw)
+      if (Array.isArray(parsed)) list = parsed.map(String).filter(Boolean)
+    } catch {
+      // ignore malformed
+    }
+  }
+  const current = getSetting(runtime.db, modelKey)
+  if (current && !list.includes(current)) list.unshift(current)
+  return list
+}
+
+export function setModelsFor(db: EngineDb, providerId: string, models: readonly string[]): void {
+  const key =
+    providerId === 'ollama'
+      ? OLLAMA_MODELS_SETTING
+      : providerId === 'gemini'
+        ? GEMINI_MODELS_SETTING
+        : providerId === 'claude'
+          ? CLAUDE_MODELS_SETTING
+          : null
+  if (!key) return
+  setSetting(db, key, models.length > 0 ? JSON.stringify([...models]) : null)
+}
+
+export function makeTestProvider(
+  runtime: EngineRuntime,
+  providerId: string,
+  model: string,
+  opts: {
+    ollamaUrl?: string | null
+    geminiApiKey?: string | null
+    openaiUrl?: string | null
+    openaiApiKey?: string | null
+    claudeApiKey?: string | null
+  },
+): LlmProvider {
+  const transport = { fetchFn: runtime.fetchFn, sleepFn: runtime.sleepFn }
+  let inner: LlmProvider
+  if (providerId === 'ollama') {
+    if (!opts.ollamaUrl) throw new LlmError('Enter the Ollama URL and a model name')
+    inner = new OllamaProvider({ baseUrl: opts.ollamaUrl, model, transport })
+  } else if (providerId === 'gemini') {
+    if (!opts.geminiApiKey) throw new LlmError('Enter a Gemini API key')
+    inner = new GeminiProvider({
+      apiKey: opts.geminiApiKey,
+      model,
+      baseUrl: GEMINI_BASE_URL,
+      transport,
+    })
+  } else if (providerId === 'claude') {
+    if (!opts.claudeApiKey) throw new LlmError('Enter an Anthropic API key')
+    inner = new ClaudeProvider({
+      apiKey: opts.claudeApiKey,
+      model,
+      baseUrl: CLAUDE_BASE_URL,
+      transport,
+    })
+  } else if (isOpenAiProvider(providerId)) {
+    inner = new OpenAICompatibleProvider({
+      apiKey: opts.openaiApiKey ?? '',
+      model,
+      baseUrl: opts.openaiUrl || DEFAULT_OPENAI_URL,
+      transport,
+    })
+  } else {
+    throw new LlmError(`Unknown provider '${providerId}'`)
+  }
+  return new LoggedProvider(inner, runtime.db, 'test', providerId, model, null)
+}
+
 export async function searchWebFromSettings(
   runtime: EngineRuntime,
   query: string,

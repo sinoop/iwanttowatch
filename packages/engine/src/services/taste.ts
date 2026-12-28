@@ -83,7 +83,7 @@ export function getEffectiveRatingEntries(
   for (const row of rows) {
     if (!best.has(row.tmdb_id)) best.set(row.tmdb_id, row)
   }
-  return [...best.values()]
+  return [...best.values()].sort((a, b) => a.tmdb_id - b.tmdb_id)
 }
 
 export function getEffectiveRatingsWithTitles(
