@@ -1,0 +1,1303 @@
+import { OpenAPIHono, createRoute, z } from '@hono/zod-openapi'
+import {
+  REACTION_FALLBACK,
+  allowedFor,
+  moodsFor,
+  ratingToReaction,
+  trailerUrlFor,
+  type ReactionKind,
+} from '@iwanttowatch/core'
+import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm'
+import { HTTPException } from 'hono/http-exception'
+import type { EngineRuntime } from '../context'
+import { getTmdbClient } from '../context'
+import {
+  addMsIso,
+  aiPicks,
+  availability as availabilityTable,
+  explanations,
+  feedBuilds,
+  feedback,
+  libraryItems,
+  opinionClashes,
+  recommendations,
+  scopedFeedItems,
+  shortlist,
+  titles,
+  userTitles,
+  users,
+  utcnowIso,
+} from '../db'
+import {
+  AudienceReceptionSchema,
+  ClashHypothesisSchema,
+  ErrorSchema,
+  FamilyWatchabilitySchema,
+  FeedbackKindSchema,
+  ImdbScoreSchema,
+  PersonRefSchema,
+  TitleAvailabilitySchema,
+  TitleCollectionSchema,
+  TmdbReviewSchema,
+  audienceReceptionOut,
+  familyWatchabilityOut,
+  imdbScoreOf,
+  requireTmdb,
+  requireUser,
+} from '../schemas'
+import {
+  getAvailability,
+  isAvailabilityStale,
+  otherOffers,
+  watchableOffers,
+} from '../services/availability'
+import {
+  backfillTitleMetadata,
+  ensureTitle,
+  ensureTitles,
+  fetchCollection,
+  rowToTitleRecord,
+} from '../services/catalog'
+import {
+  generateFamilyWatchability,
+  generateThemesNote,
+  libraryOwners,
+} from '../services/children'
+import {
+  SNOOZE_MS,
+  askFeed,
+  buildFeed,
+  buildScopedFeed,
+  getCachedSingleScore,
+  invalidateUserScoreCache,
+  scoreCandidateFilms,
+} from '../services/feed'
+import { providerFromSettings } from '../services/llm'
+import { fetchTmdbReviewsDetail, generateAudienceReception } from '../services/reception'
+import { getAiRelatedIds, getWikidataRelatedIds } from '../services/remakes'
+import { answerClashHypothesis, explainClash, explainTitle } from '../services/taste'
+
+const FeedItemSchema = z.object({
+  tmdb_id: z.number().int(),
+  title: z.string(),
+  original_title: z.string(),
+  original_language: z.string(),
+  year: z.number().int().nullable(),
+  release_date: z.string().nullable(),
+  status: z.string().nullable(),
+  runtime: z.number().int().nullable(),
+  certificate: z.string().nullable(),
+  poster_path: z.string().nullable(),
+  genres: z.array(z.string()),
+  moods: z.array(z.string()),
+  match: z.number(),
+  reasons: z.array(z.string()),
+  availability: TitleAvailabilitySchema,
+  thumbs_up: z.boolean(),
+  shortlisted: z.boolean(),
+  assigned_children: z.array(z.number().int()),
+  imdb: ImdbScoreSchema.nullable(),
+  is_theatrical: z.boolean(),
+  theatrical_release_date: z.string().nullable(),
+})
+
+const FeedPageSchema = z.object({
+  status: z.string(),
+  step: z.string().nullable(),
+  error: z.string().nullable(),
+  built_at: z.string().nullable(),
+  rescoring: z.boolean(),
+  total: z.number().int(),
+  items: z.array(FeedItemSchema),
+  languages: z.array(z.object({ code: z.string(), count: z.number().int() })),
+  genres: z.array(z.string()),
+  decades: z.array(z.number().int()),
+  certificates: z.array(z.string()),
+  platforms: z.array(z.object({ id: z.string(), name: z.string(), count: z.number().int() })),
+  shortlist_count: z.number().int(),
+})
+
+const SeenStatusSchema = z.object({
+  watched: z.boolean(),
+  rating: z.number().nullable(),
+  reaction: z.string().nullable(),
+  tags: z.array(z.string()),
+  note: z.string().nullable(),
+  favorite: z.boolean(),
+})
+
+const TitleDetailSchema = z.object({
+  tmdb_id: z.number().int(),
+  title: z.string(),
+  original_title: z.string(),
+  original_language: z.string(),
+  year: z.number().int().nullable(),
+  release_date: z.string().nullable(),
+  status: z.string().nullable(),
+  runtime: z.number().int().nullable(),
+  certificate: z.string().nullable(),
+  poster_path: z.string().nullable(),
+  backdrop_path: z.string().nullable(),
+  overview: z.string(),
+  tagline: z.string(),
+  genres: z.array(z.string()),
+  moods: z.array(z.string()),
+  directors: z.array(PersonRefSchema),
+  cast: z.array(PersonRefSchema),
+  match: z.number().nullable(),
+  reasons: z.array(z.string()),
+  seen: SeenStatusSchema.nullable(),
+  availability: TitleAvailabilitySchema,
+  jellyfin_url: z.string().nullable(),
+  trailer_url: z.string().nullable(),
+  collection: TitleCollectionSchema.nullable(),
+  imdb: ImdbScoreSchema.nullable(),
+  themes_note: z.string().nullable(),
+  family_watchability: FamilyWatchabilitySchema.nullable(),
+  audience_reception: AudienceReceptionSchema.nullable(),
+  shortlisted: z.boolean(),
+  assigned_children: z.array(z.number().int()),
+  explanation: z.string().nullable(),
+  clash: z.string().nullable(),
+  clash_hypotheses: z.array(ClashHypothesisSchema),
+  radarr: z.record(z.string(), z.unknown()).nullable(),
+})
+
+const RelatedFilmSchema = z.object({
+  tmdb_id: z.number().int(),
+  title: z.string(),
+  year: z.number().int().nullable(),
+  original_language: z.string(),
+  poster_path: z.string().nullable(),
+})
+
+const RelatedFilmsSchema = z.object({
+  originals: z.array(RelatedFilmSchema),
+  remakes: z.array(RelatedFilmSchema),
+  suggested_by_ai: z.boolean(),
+})
+
+const SeriesFilmSchema = z.object({
+  tmdb_id: z.number().int(),
+  title: z.string(),
+  original_title: z.string(),
+  original_language: z.string(),
+  year: z.number().int().nullable(),
+  release_date: z.string().nullable(),
+  poster_path: z.string().nullable(),
+  overview: z.string(),
+  vote_average: z.number().nullable(),
+  imdb: ImdbScoreSchema.nullable(),
+  match: z.number().nullable(),
+  seen: SeenStatusSchema.nullable(),
+  shortlisted: z.boolean(),
+  on_jellyfin: z.boolean(),
+  streaming_services: z.array(z.string()),
+  is_current: z.boolean(),
+})
+
+const MovieSeriesSchema = z.object({
+  collection_id: z.number().int(),
+  name: z.string(),
+  overview: z.string(),
+  poster_path: z.string().nullable(),
+  backdrop_path: z.string().nullable(),
+  parts: z.array(SeriesFilmSchema),
+})
+
+function seenStatusFor(runtime: EngineRuntime, userId: number, tmdbId: number) {
+  const rows = runtime.db
+    .select()
+    .from(userTitles)
+    .where(and(eq(userTitles.user_id, userId), eq(userTitles.tmdb_id, tmdbId)))
+    .all()
+  if (rows.length === 0) return null
+  const appRow = rows.find((r) => r.source === 'app')
+  const rated =
+    appRow && (appRow.rating !== null || appRow.reaction !== null)
+      ? appRow
+      : rows.find((r) => r.rating !== null || r.reaction !== null)
+  const watched = rows.some((r) => r.watched || r.rating !== null || r.reaction !== null)
+  const favorite = rows.some((r) => r.favorite)
+  if (!watched && !rated && !favorite) return null
+  const reaction =
+    rated?.reaction ?? (rated?.rating != null ? ratingToReaction(rated.rating) : null)
+  return {
+    watched,
+    rating: rated?.rating ?? null,
+    reaction,
+    tags: appRow?.tags ?? rated?.tags ?? [],
+    note: appRow?.note ?? rated?.note ?? null,
+    favorite,
+  }
+}
+
+export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
+  const app = new OpenAPIHono()
+
+  app.openapi(
+    createRoute({
+      method: 'get',
+      path: '/api/v1/feed',
+      request: {
+        query: z.object({
+          language: z.string().optional(),
+          genre: z.string().optional(),
+          decade: z.coerce.number().int().optional(),
+          year_min: z.coerce.number().int().optional(),
+          year_max: z.coerce.number().int().optional(),
+          certificate: z.string().optional(),
+          platform: z.string().optional(),
+          shortlisted: z.coerce.boolean().optional(),
+          theatrical: z.coerce.boolean().optional(),
+          sort: z.enum(['match', 'imdb', 'newest', 'oldest', 'runtime']).default('match'),
+          limit: z.coerce.number().int().min(1).max(200).default(24),
+          offset: z.coerce.number().int().min(0).default(0),
+        }),
+      },
+      responses: {
+        200: { description: 'Discovery feed page', content: { 'application/json': { schema: FeedPageSchema } } },
+      },
+    }),
+    async (c) => {
+      const user = requireUser(runtime, c)
+      const q = c.req.valid('query')
+      const { db } = runtime
+
+      const build = db.select().from(feedBuilds).where(eq(feedBuilds.user_id, user.id)).get()
+      let scoredRows: { tmdb_id: number; score: number; rank: number; reasons: string[] }[]
+      if (q.theatrical) {
+        let scoped = db
+          .select()
+          .from(scopedFeedItems)
+          .where(and(eq(scopedFeedItems.user_id, user.id), eq(scopedFeedItems.scope, 'theatrical')))
+          .orderBy(asc(scopedFeedItems.rank))
+          .all()
+        if (scoped.length === 0) {
+          await buildScopedFeed(runtime, user, 'theatrical')
+          scoped = db
+            .select()
+            .from(scopedFeedItems)
+            .where(and(eq(scopedFeedItems.user_id, user.id), eq(scopedFeedItems.scope, 'theatrical')))
+            .orderBy(asc(scopedFeedItems.rank))
+            .all()
+        }
+        scoredRows = scoped
+      } else {
+        scoredRows = db
+          .select()
+          .from(recommendations)
+          .where(eq(recommendations.user_id, user.id))
+          .orderBy(asc(recommendations.rank))
+          .all()
+      }
+
+      const ids = scoredRows.map((r) => r.tmdb_id)
+      const titleMap = new Map(
+        ids.length > 0
+          ? db
+              .select()
+              .from(titles)
+              .where(inArray(titles.tmdb_id, ids))
+              .all()
+              .map((t) => [t.tmdb_id, t])
+          : [],
+      )
+      const availMap = new Map(
+        ids.length > 0
+          ? db
+              .select()
+              .from(availabilityTable)
+              .where(
+                and(
+                  inArray(availabilityTable.tmdb_id, ids),
+                  eq(availabilityTable.region, user.region),
+                ),
+              )
+              .all()
+              .map((a) => [a.tmdb_id, a])
+          : [],
+      )
+      const owners = libraryOwners(db, user)
+      const onJellyfin = new Set(
+        ids.length > 0 && owners.length > 0
+          ? db
+              .select({ tmdb_id: libraryItems.tmdb_id })
+              .from(libraryItems)
+              .where(
+                and(
+                  inArray(libraryItems.user_id, owners),
+                  inArray(libraryItems.tmdb_id, ids),
+                  isNotNull(libraryItems.tmdb_id),
+                ),
+              )
+              .all()
+              .map((r) => r.tmdb_id!)
+          : [],
+      )
+      const savedSet = new Set(
+        db
+          .select({ tmdb_id: shortlist.tmdb_id })
+          .from(shortlist)
+          .where(eq(shortlist.user_id, user.id))
+          .all()
+          .map((r) => r.tmdb_id),
+      )
+      const thumbsUpSet = new Set(
+        db
+          .select({ tmdb_id: feedback.tmdb_id })
+          .from(feedback)
+          .where(and(eq(feedback.user_id, user.id), eq(feedback.kind, 'up')))
+          .all()
+          .map((r) => r.tmdb_id),
+      )
+      const aiWhyMap = new Map(
+        db
+          .select({ tmdb_id: aiPicks.tmdb_id, why: aiPicks.why })
+          .from(aiPicks)
+          .where(eq(aiPicks.user_id, user.id))
+          .all()
+          .map((r) => [r.tmdb_id, r.why]),
+      )
+
+      const childUsers = db.select({ id: users.id }).from(users).where(eq(users.is_child, true)).all()
+      const childAssignedMap = new Map<number, number[]>()
+      if (childUsers.length > 0 && ids.length > 0) {
+        const childIds = childUsers.map((u) => u.id)
+        for (const row of db
+          .select({ user_id: shortlist.user_id, tmdb_id: shortlist.tmdb_id })
+          .from(shortlist)
+          .where(and(inArray(shortlist.user_id, childIds), inArray(shortlist.tmdb_id, ids)))
+          .all()) {
+          const list = childAssignedMap.get(row.tmdb_id) ?? []
+          list.push(row.user_id)
+          childAssignedMap.set(row.tmdb_id, list)
+        }
+      }
+
+      const langCounts = new Map<string, number>()
+      const genresSet = new Set<string>()
+      const decadesSet = new Set<number>()
+      const certsSet = new Set<string>()
+      const platformCounts = new Map<string, { name: string; count: number }>()
+
+      const enriched = scoredRows
+        .map((rec) => {
+          const t = titleMap.get(rec.tmdb_id)
+          if (!t) return null
+          const av = availMap.get(rec.tmdb_id)
+          const allOffers = av?.offers ?? []
+          const playable = watchableOffers(allOffers, user.subscriptions)
+          const others = user.show_rent_buy
+            ? otherOffers(allOffers, user.subscriptions)
+            : otherOffers(allOffers, user.subscriptions).filter(
+                (o) => o.kind !== 'rent' && o.kind !== 'buy',
+              )
+          const jf = onJellyfin.has(rec.tmdb_id)
+          const cert = t.certifications[user.region] ?? null
+
+          if (t.original_language) {
+            langCounts.set(t.original_language, (langCounts.get(t.original_language) ?? 0) + 1)
+          }
+          for (const g of t.genres) genresSet.add(g)
+          if (t.year) decadesSet.add(Math.floor(t.year / 10) * 10)
+          if (cert) certsSet.add(cert)
+          if (jf) {
+            const p = platformCounts.get('jellyfin') ?? { name: 'Jellyfin', count: 0 }
+            p.count++
+            platformCounts.set('jellyfin', p)
+          }
+          for (const o of playable) {
+            const key = String(o.provider_id)
+            const p = platformCounts.get(key) ?? { name: o.name, count: 0 }
+            p.count++
+            platformCounts.set(key, p)
+          }
+
+          const aiWhy = aiWhyMap.get(rec.tmdb_id)
+          const reasons = aiWhy ? [aiWhy, ...rec.reasons].slice(0, 2) : rec.reasons
+          return {
+            rank: rec.rank,
+            item: {
+              tmdb_id: t.tmdb_id,
+              title: t.title,
+              original_title: t.original_title,
+              original_language: t.original_language,
+              year: t.year,
+              release_date: t.release_date,
+              status: t.status,
+              runtime: t.runtime,
+              certificate: cert,
+              poster_path: t.poster_path,
+              genres: t.genres,
+              moods: moodsFor(rowToTitleRecord(t)),
+              match: Math.round(rec.score * 100),
+              reasons,
+              availability: {
+                tmdb_id: t.tmdb_id,
+                on_jellyfin: jf,
+                offers: playable,
+                other_offers: others,
+                link: av?.link ?? null,
+                checked_at: av?.checked_at ?? null,
+                stale: av ? isAvailabilityStale(av.checked_at) : false,
+                in_theaters: Boolean(q.theatrical),
+              },
+              thumbs_up: thumbsUpSet.has(t.tmdb_id),
+              shortlisted: savedSet.has(t.tmdb_id),
+              assigned_children: childAssignedMap.get(t.tmdb_id) ?? [],
+              imdb: imdbScoreOf(t),
+              is_theatrical: Boolean(q.theatrical),
+              theatrical_release_date: q.theatrical ? t.release_date : null,
+            },
+          }
+        })
+        .filter((x): x is NonNullable<typeof x> => x !== null)
+
+      const filtered = enriched.filter(({ item }) => {
+        if (q.language && item.original_language !== q.language) return false
+        if (q.genre && !item.genres.includes(q.genre)) return false
+        if (q.decade != null && (!item.year || Math.floor(item.year / 10) * 10 !== q.decade)) {
+          return false
+        }
+        if (q.year_min != null && (!item.year || item.year < q.year_min)) return false
+        if (q.year_max != null && (!item.year || item.year > q.year_max)) return false
+        if (q.certificate && item.certificate !== q.certificate) return false
+        if (q.shortlisted && !item.shortlisted) return false
+        if (q.platform) {
+          if (q.platform === 'jellyfin' && !item.availability.on_jellyfin) return false
+          if (
+            q.platform !== 'jellyfin' &&
+            !item.availability.offers.some((o) => String(o.provider_id) === q.platform)
+          ) {
+            return false
+          }
+        }
+        return true
+      })
+
+      if (q.sort === 'imdb') {
+        filtered.sort((a, b) => (b.item.imdb?.rating ?? 0) - (a.item.imdb?.rating ?? 0))
+      } else if (q.sort === 'newest') {
+        filtered.sort((a, b) => (b.item.year ?? 0) - (a.item.year ?? 0))
+      } else if (q.sort === 'oldest') {
+        filtered.sort((a, b) => (a.item.year ?? 9999) - (b.item.year ?? 9999))
+      } else if (q.sort === 'runtime') {
+        filtered.sort((a, b) => (a.item.runtime ?? 9999) - (b.item.runtime ?? 9999))
+      }
+
+      const page = filtered.slice(q.offset, q.offset + q.limit).map((x) => x.item)
+
+      return c.json(
+        {
+          status: build?.status ?? (scoredRows.length > 0 ? 'ready' : 'empty'),
+          step: build?.step ?? null,
+          error: build?.error ?? null,
+          built_at: build?.built_at ?? null,
+          rescoring: false,
+          total: filtered.length,
+          items: page,
+          languages: [...langCounts.entries()]
+            .sort((a, b) => b[1] - a[1])
+            .map(([code, count]) => ({ code, count })),
+          genres: [...genresSet].sort(),
+          decades: [...decadesSet].sort((a, b) => b - a),
+          certificates: [...certsSet].sort(),
+          platforms: [...platformCounts.entries()]
+            .sort((a, b) => b[1].count - a[1].count)
+            .map(([id, info]) => ({ id, name: info.name, count: info.count })),
+          shortlist_count: savedSet.size,
+        },
+        200,
+      )
+    },
+  )
+
+  app.openapi(
+    createRoute({
+      method: 'post',
+      path: '/api/v1/feed/ask',
+      request: {
+        body: { content: { 'application/json': { schema: z.object({ prompt: z.string().min(1) }) } } },
+      },
+      responses: {
+        200: {
+          description: 'Ask AI picks from feed',
+          content: {
+            'application/json': {
+              schema: z.object({
+                picks: z.array(z.object({ tmdb_id: z.number().int(), why: z.string() })),
+              }),
+            },
+          },
+        },
+      },
+    }),
+    async (c) => {
+      const user = requireUser(runtime, c)
+      const { prompt } = c.req.valid('json')
+      const picks = await askFeed(runtime, user, prompt)
+      return c.json({ picks }, 200)
+    },
+  )
+
+  app.openapi(
+    createRoute({
+      method: 'post',
+      path: '/api/v1/feed/refresh',
+      responses: {
+        202: {
+          description: 'Feed rebuild requested',
+          content: { 'application/json': { schema: z.object({ status: z.string() }) } },
+        },
+      },
+    }),
+    async (c) => {
+      const user = requireUser(runtime, c)
+      if (runtime.onFeedRefreshRequested) {
+        runtime.onFeedRefreshRequested(user.id, 'build')
+        return c.json({ status: 'queued' }, 202)
+      }
+      await buildFeed(runtime, user.id)
+      return c.json({ status: 'ready' }, 202)
+    },
+  )
+
+  app.openapi(
+    createRoute({
+      method: 'put',
+      path: '/api/v1/titles/{tmdb_id}/feedback',
+      request: {
+        params: z.object({ tmdb_id: z.coerce.number().int() }),
+        body: { content: { 'application/json': { schema: z.object({ kind: FeedbackKindSchema }) } } },
+      },
+      responses: {
+        200: {
+          description: 'Saved feedback',
+          content: {
+            'application/json': {
+              schema: z.object({ kind: FeedbackKindSchema, until: z.string().nullable() }),
+            },
+          },
+        },
+      },
+    }),
+    async (c) => {
+      const user = requireUser(runtime, c)
+      const { tmdb_id } = c.req.valid('param')
+      const { kind } = c.req.valid('json')
+      const exists = runtime.db.select().from(titles).where(eq(titles.tmdb_id, tmdb_id)).get()
+      if (!exists) {
+        const tmdb = requireTmdb(runtime)
+        await ensureTitle(runtime.db, tmdb, tmdb_id)
+      }
+      const until = kind === 'snoozed' ? addMsIso(SNOOZE_MS) : null
+      const now = utcnowIso()
+      runtime.db
+        .insert(feedback)
+        .values({ user_id: user.id, tmdb_id, kind, until, created_at: now })
+        .onConflictDoUpdate({
+          target: [feedback.user_id, feedback.tmdb_id],
+          set: { kind, until, created_at: now },
+        })
+        .run()
+      if (kind === 'down' || kind === 'dismissed' || kind === 'snoozed') {
+        runtime.db
+          .delete(recommendations)
+          .where(and(eq(recommendations.user_id, user.id), eq(recommendations.tmdb_id, tmdb_id)))
+          .run()
+      }
+      invalidateUserScoreCache(user.id)
+      runtime.onFeedRefreshRequested?.(user.id, 'rescore')
+      return c.json({ kind, until }, 200)
+    },
+  )
+
+  app.openapi(
+    createRoute({
+      method: 'delete',
+      path: '/api/v1/titles/{tmdb_id}/feedback',
+      request: { params: z.object({ tmdb_id: z.coerce.number().int() }) },
+      responses: { 204: { description: 'Deleted feedback' } },
+    }),
+    (c) => {
+      const user = requireUser(runtime, c)
+      const { tmdb_id } = c.req.valid('param')
+      runtime.db
+        .delete(feedback)
+        .where(and(eq(feedback.user_id, user.id), eq(feedback.tmdb_id, tmdb_id)))
+        .run()
+      invalidateUserScoreCache(user.id)
+      runtime.onFeedRefreshRequested?.(user.id, 'rescore')
+      return c.body(null, 204)
+    },
+  )
+
+  app.openapi(
+    createRoute({
+      method: 'put',
+      path: '/api/v1/titles/{tmdb_id}/shortlist',
+      request: { params: z.object({ tmdb_id: z.coerce.number().int() }) },
+      responses: { 204: { description: 'Shortlisted film' } },
+    }),
+    async (c) => {
+      const user = requireUser(runtime, c)
+      const { tmdb_id } = c.req.valid('param')
+      const exists = runtime.db.select().from(titles).where(eq(titles.tmdb_id, tmdb_id)).get()
+      if (!exists) {
+        const tmdb = requireTmdb(runtime)
+        await ensureTitle(runtime.db, tmdb, tmdb_id)
+      }
+      runtime.db
+        .insert(shortlist)
+        .values({ user_id: user.id, tmdb_id, added_at: utcnowIso() })
+        .onConflictDoNothing()
+        .run()
+      return c.body(null, 204)
+    },
+  )
+
+  app.openapi(
+    createRoute({
+      method: 'delete',
+      path: '/api/v1/titles/{tmdb_id}/shortlist',
+      request: { params: z.object({ tmdb_id: z.coerce.number().int() }) },
+      responses: { 204: { description: 'Removed from shortlist' } },
+    }),
+    (c) => {
+      const user = requireUser(runtime, c)
+      const { tmdb_id } = c.req.valid('param')
+      runtime.db
+        .delete(shortlist)
+        .where(and(eq(shortlist.user_id, user.id), eq(shortlist.tmdb_id, tmdb_id)))
+        .run()
+      return c.body(null, 204)
+    },
+  )
+
+  app.openapi(
+    createRoute({
+      method: 'post',
+      path: '/api/v1/titles/batch/shortlist',
+      request: {
+        body: {
+          content: {
+            'application/json': {
+              schema: z.object({
+                tmdb_ids: z.array(z.number().int()).min(1).max(200),
+                save: z.boolean().default(true),
+              }),
+            },
+          },
+        },
+      },
+      responses: {
+        200: {
+          description: 'Batch shortlist result',
+          content: {
+            'application/json': { schema: z.object({ updated: z.number().int(), failed: z.number().int() }) },
+          },
+        },
+      },
+    }),
+    async (c) => {
+      const user = requireUser(runtime, c)
+      const { tmdb_ids, save } = c.req.valid('json')
+      if (!save) {
+        runtime.db
+          .delete(shortlist)
+          .where(and(eq(shortlist.user_id, user.id), inArray(shortlist.tmdb_id, tmdb_ids)))
+          .run()
+        return c.json({ updated: tmdb_ids.length, failed: 0 }, 200)
+      }
+      const tmdb = getTmdbClient(runtime)
+      const existing = new Set(
+        runtime.db
+          .select({ tmdb_id: titles.tmdb_id })
+          .from(titles)
+          .where(inArray(titles.tmdb_id, tmdb_ids))
+          .all()
+          .map((r) => r.tmdb_id),
+      )
+      const missing = tmdb_ids.filter((id) => !existing.has(id))
+      if (missing.length > 0 && tmdb) {
+        const ensured = await ensureTitles(runtime.db, tmdb, missing)
+        for (const id of ensured.keys()) existing.add(id)
+      }
+      let updated = 0
+      let failed = 0
+      const now = utcnowIso()
+      for (const id of tmdb_ids) {
+        if (!existing.has(id)) {
+          failed++
+          continue
+        }
+        runtime.db
+          .insert(shortlist)
+          .values({ user_id: user.id, tmdb_id: id, added_at: now })
+          .onConflictDoNothing()
+          .run()
+        updated++
+      }
+      return c.json({ updated, failed }, 200)
+    },
+  )
+
+  app.openapi(
+    createRoute({
+      method: 'get',
+      path: '/api/v1/titles/{tmdb_id}',
+      request: { params: z.object({ tmdb_id: z.coerce.number().int() }) },
+      responses: {
+        200: { description: 'Full film details', content: { 'application/json': { schema: TitleDetailSchema } } },
+        404: { description: 'Not found', content: { 'application/json': { schema: ErrorSchema } } },
+      },
+    }),
+    async (c) => {
+      const user = requireUser(runtime, c)
+      const { tmdb_id } = c.req.valid('param')
+      const { db } = runtime
+      const tmdb = getTmdbClient(runtime)
+
+      let title = db.select().from(titles).where(eq(titles.tmdb_id, tmdb_id)).get()
+      if (!title) {
+        if (!tmdb) throw new HTTPException(404, { message: 'Film not found' })
+        title = await ensureTitle(db, tmdb, tmdb_id)
+      } else if (tmdb) {
+        title = await backfillTitleMetadata(db, tmdb, title)
+      }
+
+      const rec = db
+        .select()
+        .from(recommendations)
+        .where(and(eq(recommendations.user_id, user.id), eq(recommendations.tmdb_id, tmdb_id)))
+        .get()
+
+      let match: number | null = rec ? Math.round(rec.score * 100) : null
+      let reasons: string[] = rec ? rec.reasons : []
+      if (match === null) {
+        const cachedScore = getCachedSingleScore(user.id, tmdb_id)
+        if (cachedScore !== undefined) {
+          match = Math.round(cachedScore * 100)
+        } else {
+          const scored = scoreCandidateFilms(db, user, [tmdb_id]).get(tmdb_id)
+          if (scored) {
+            match = Math.round(scored.score * 100)
+            reasons = scored.reasons
+          }
+        }
+      }
+
+      const av = tmdb
+        ? (await getAvailability(db, tmdb, [tmdb_id], user.region)).get(tmdb_id)
+        : db
+            .select()
+            .from(availabilityTable)
+            .where(and(eq(availabilityTable.tmdb_id, tmdb_id), eq(availabilityTable.region, user.region)))
+            .get()
+      const allOffers = av?.offers ?? []
+      const owners = libraryOwners(db, user)
+      const libItem =
+        owners.length > 0
+          ? db
+              .select()
+              .from(libraryItems)
+              .where(and(inArray(libraryItems.user_id, owners), eq(libraryItems.tmdb_id, tmdb_id)))
+              .get()
+          : undefined
+
+      const saved = Boolean(
+        db
+          .select({ tmdb_id: shortlist.tmdb_id })
+          .from(shortlist)
+          .where(and(eq(shortlist.user_id, user.id), eq(shortlist.tmdb_id, tmdb_id)))
+          .get(),
+      )
+      const expl = db
+        .select()
+        .from(explanations)
+        .where(and(eq(explanations.user_id, user.id), eq(explanations.tmdb_id, tmdb_id)))
+        .get()
+      const clash = db
+        .select()
+        .from(opinionClashes)
+        .where(and(eq(opinionClashes.user_id, user.id), eq(opinionClashes.tmdb_id, tmdb_id)))
+        .get()
+
+      return c.json(
+        {
+          tmdb_id: title.tmdb_id,
+          title: title.title,
+          original_title: title.original_title,
+          original_language: title.original_language,
+          year: title.year,
+          release_date: title.release_date,
+          status: title.status,
+          runtime: title.runtime,
+          certificate: title.certifications[user.region] ?? null,
+          poster_path: title.poster_path,
+          backdrop_path: title.backdrop_path || null,
+          overview: title.overview,
+          tagline: title.tagline,
+          genres: title.genres,
+          moods: moodsFor(rowToTitleRecord(title)),
+          directors: title.directors,
+          cast: title.cast,
+          match,
+          reasons,
+          seen: seenStatusFor(runtime, user.id, tmdb_id),
+          availability: {
+            tmdb_id: title.tmdb_id,
+            on_jellyfin: Boolean(libItem),
+            offers: watchableOffers(allOffers, user.subscriptions),
+            other_offers: user.show_rent_buy
+              ? otherOffers(allOffers, user.subscriptions)
+              : otherOffers(allOffers, user.subscriptions).filter(
+                  (o) => o.kind !== 'rent' && o.kind !== 'buy',
+                ),
+            link: av?.link ?? null,
+            checked_at: av?.checked_at ?? null,
+            stale: av ? isAvailabilityStale(av.checked_at) : false,
+            in_theaters: false,
+          },
+          jellyfin_url: null,
+          trailer_url: trailerUrlFor(title.trailer_key),
+          collection:
+            title.collection_id && title.collection_id > 0 && title.collection_name
+              ? { id: title.collection_id, name: title.collection_name }
+              : null,
+          imdb: imdbScoreOf(title),
+          themes_note: title.themes_note,
+          family_watchability: familyWatchabilityOut(title.family_watchability),
+          audience_reception: audienceReceptionOut(title.audience_reception),
+          shortlisted: saved,
+          assigned_children: [],
+          explanation: expl?.text ?? null,
+          clash: clash?.text ?? null,
+          clash_hypotheses: clash?.hypotheses ?? [],
+          radarr: null,
+        },
+        200,
+      )
+    },
+  )
+
+  app.openapi(
+    createRoute({
+      method: 'get',
+      path: '/api/v1/titles/{tmdb_id}/remakes',
+      request: { params: z.object({ tmdb_id: z.coerce.number().int() }) },
+      responses: {
+        200: { description: 'Cross-language remakes & originals', content: { 'application/json': { schema: RelatedFilmsSchema } } },
+      },
+    }),
+    async (c) => {
+      const user = requireUser(runtime, c)
+      const { tmdb_id } = c.req.valid('param')
+      const tmdb = getTmdbClient(runtime)
+      let related = await getWikidataRelatedIds(runtime, tmdb_id)
+      let suggestedByAi = false
+
+      if (related.originals.length === 0 && related.remakes.length === 0 && tmdb) {
+        const llm = providerFromSettings(runtime, 'remakes', user.id)
+        const film =
+          runtime.db.select().from(titles).where(eq(titles.tmdb_id, tmdb_id)).get() ??
+          (await ensureTitle(runtime.db, tmdb, tmdb_id))
+        if (llm && film) {
+          related = await getAiRelatedIds(runtime, tmdb, llm, film)
+          if (related.originals.length > 0 || related.remakes.length > 0) suggestedByAi = true
+        }
+      }
+
+      const allIds = [...related.originals, ...related.remakes]
+      const titleMap = tmdb && allIds.length > 0
+        ? await ensureTitles(runtime.db, tmdb, allIds)
+        : new Map(
+            allIds.length > 0
+              ? runtime.db
+                  .select()
+                  .from(titles)
+                  .where(inArray(titles.tmdb_id, allIds))
+                  .all()
+                  .map((t) => [t.tmdb_id, t])
+              : [],
+          )
+
+      const format = (ids: number[]) =>
+        ids
+          .map((id) => titleMap.get(id))
+          .filter(
+            (t): t is NonNullable<typeof t> =>
+              Boolean(t) && allowedFor(rowToTitleRecord(t!), user.region, user.allowed_certificates),
+          )
+          .map((t) => ({
+            tmdb_id: t.tmdb_id,
+            title: t.title,
+            year: t.year,
+            original_language: t.original_language,
+            poster_path: t.poster_path,
+          }))
+
+      return c.json(
+        {
+          originals: format(related.originals),
+          remakes: format(related.remakes),
+          suggested_by_ai: suggestedByAi,
+        },
+        200,
+      )
+    },
+  )
+
+  app.openapi(
+    createRoute({
+      method: 'get',
+      path: '/api/v1/titles/{tmdb_id}/series',
+      request: { params: z.object({ tmdb_id: z.coerce.number().int() }) },
+      responses: {
+        200: { description: 'Movie series collection', content: { 'application/json': { schema: MovieSeriesSchema.nullable() } } },
+      },
+    }),
+    async (c) => {
+      const user = requireUser(runtime, c)
+      const { tmdb_id } = c.req.valid('param')
+      const tmdb = requireTmdb(runtime)
+      let title = runtime.db.select().from(titles).where(eq(titles.tmdb_id, tmdb_id)).get()
+      if (!title) title = await ensureTitle(runtime.db, tmdb, tmdb_id)
+      else title = await backfillTitleMetadata(runtime.db, tmdb, title)
+
+      if (!title.collection_id || title.collection_id <= 0) {
+        return c.json(null, 200)
+      }
+      const coll = await fetchCollection(tmdb, title.collection_id)
+      const rawParts = Array.isArray(coll.parts) ? (coll.parts as Record<string, unknown>[]) : []
+      const partIds = rawParts
+        .map((p) => Number(p.id))
+        .filter((id) => Number.isInteger(id) && id > 0)
+      const ensured = await ensureTitles(runtime.db, tmdb, partIds)
+      const availMap = await getAvailability(runtime.db, tmdb, partIds, user.region)
+      const scoredMap = scoreCandidateFilms(runtime.db, user, partIds)
+      const savedSet = new Set(
+        runtime.db
+          .select({ tmdb_id: shortlist.tmdb_id })
+          .from(shortlist)
+          .where(eq(shortlist.user_id, user.id))
+          .all()
+          .map((r) => r.tmdb_id),
+      )
+      const owners = libraryOwners(runtime.db, user)
+      const onJellyfin = new Set(
+        owners.length > 0 && partIds.length > 0
+          ? runtime.db
+              .select({ tmdb_id: libraryItems.tmdb_id })
+              .from(libraryItems)
+              .where(and(inArray(libraryItems.user_id, owners), inArray(libraryItems.tmdb_id, partIds)))
+              .all()
+              .map((r) => r.tmdb_id!)
+          : [],
+      )
+
+      const parts = partIds
+        .map((id) => ensured.get(id))
+        .filter(
+          (t): t is NonNullable<typeof t> =>
+            Boolean(t) && allowedFor(rowToTitleRecord(t!), user.region, user.allowed_certificates),
+        )
+        .sort((a, b) => (a.release_date ?? '9999').localeCompare(b.release_date ?? '9999'))
+        .map((t) => {
+          const av = availMap.get(t.tmdb_id)
+          const playable = watchableOffers(av?.offers ?? [], user.subscriptions)
+          const scored = scoredMap.get(t.tmdb_id)
+          return {
+            tmdb_id: t.tmdb_id,
+            title: t.title,
+            original_title: t.original_title,
+            original_language: t.original_language,
+            year: t.year,
+            release_date: t.release_date,
+            poster_path: t.poster_path,
+            overview: t.overview,
+            vote_average: t.vote_average,
+            imdb: imdbScoreOf(t),
+            match: scored ? Math.round(scored.score * 100) : null,
+            seen: seenStatusFor(runtime, user.id, t.tmdb_id),
+            shortlisted: savedSet.has(t.tmdb_id),
+            on_jellyfin: onJellyfin.has(t.tmdb_id),
+            streaming_services: playable.map((o) => o.name),
+            is_current: t.tmdb_id === tmdb_id,
+          }
+        })
+
+      return c.json(
+        {
+          collection_id: title.collection_id,
+          name: String(coll.name ?? title.collection_name ?? ''),
+          overview: String(coll.overview ?? ''),
+          poster_path: typeof coll.poster_path === 'string' ? coll.poster_path : null,
+          backdrop_path: typeof coll.backdrop_path === 'string' ? coll.backdrop_path : null,
+          parts,
+        },
+        200,
+      )
+    },
+  )
+
+  app.openapi(
+    createRoute({
+      method: 'post',
+      path: '/api/v1/titles/{tmdb_id}/themes',
+      request: {
+        params: z.object({ tmdb_id: z.coerce.number().int() }),
+        query: z.object({ refresh: z.coerce.boolean().optional() }),
+      },
+      responses: {
+        200: { description: 'Generated themes note', content: { 'application/json': { schema: z.object({ themes_note: z.string() }) } } },
+        503: { description: 'AI not configured', content: { 'application/json': { schema: ErrorSchema } } },
+      },
+    }),
+    async (c) => {
+      const user = requireUser(runtime, c)
+      const { tmdb_id } = c.req.valid('param')
+      const { refresh } = c.req.valid('query')
+      const llm = providerFromSettings(runtime, 'themes', user.id)
+      if (!llm) throw new HTTPException(503, { message: 'Configure an AI provider in Settings first' })
+      let title = runtime.db.select().from(titles).where(eq(titles.tmdb_id, tmdb_id)).get()
+      if (!title) title = await ensureTitle(runtime.db, requireTmdb(runtime), tmdb_id)
+      const themes_note = await generateThemesNote(runtime.db, title, llm, {
+        userId: user.id,
+        force: Boolean(refresh),
+      })
+      return c.json({ themes_note }, 200)
+    },
+  )
+
+  app.openapi(
+    createRoute({
+      method: 'post',
+      path: '/api/v1/titles/{tmdb_id}/watchability',
+      request: {
+        params: z.object({ tmdb_id: z.coerce.number().int() }),
+        query: z.object({ refresh: z.coerce.boolean().optional() }),
+      },
+      responses: {
+        200: { description: 'Family watchability', content: { 'application/json': { schema: FamilyWatchabilitySchema } } },
+        503: { description: 'AI not configured', content: { 'application/json': { schema: ErrorSchema } } },
+      },
+    }),
+    async (c) => {
+      const user = requireUser(runtime, c)
+      const { tmdb_id } = c.req.valid('param')
+      const { refresh } = c.req.valid('query')
+      const llm = providerFromSettings(runtime, 'watchability', user.id)
+      if (!llm) throw new HTTPException(503, { message: 'Configure an AI provider in Settings first' })
+      let title = runtime.db.select().from(titles).where(eq(titles.tmdb_id, tmdb_id)).get()
+      if (!title) title = await ensureTitle(runtime.db, requireTmdb(runtime), tmdb_id)
+      return c.json(await generateFamilyWatchability(runtime.db, title, llm, { force: Boolean(refresh) }), 200)
+    },
+  )
+
+  app.openapi(
+    createRoute({
+      method: 'get',
+      path: '/api/v1/titles/{tmdb_id}/reviews',
+      request: { params: z.object({ tmdb_id: z.coerce.number().int() }) },
+      responses: {
+        200: {
+          description: 'TMDb audience reviews',
+          content: { 'application/json': { schema: z.object({ reviews: z.array(TmdbReviewSchema) }) } },
+        },
+      },
+    }),
+    async (c) => {
+      requireUser(runtime, c)
+      const { tmdb_id } = c.req.valid('param')
+      const reviews = await fetchTmdbReviewsDetail(getTmdbClient(runtime), tmdb_id)
+      return c.json({ reviews }, 200)
+    },
+  )
+
+  app.openapi(
+    createRoute({
+      method: 'post',
+      path: '/api/v1/titles/{tmdb_id}/reception',
+      request: {
+        params: z.object({ tmdb_id: z.coerce.number().int() }),
+        query: z.object({ refresh: z.coerce.boolean().optional() }),
+      },
+      responses: {
+        200: { description: 'Audience reception summary', content: { 'application/json': { schema: AudienceReceptionSchema } } },
+        503: { description: 'AI not configured', content: { 'application/json': { schema: ErrorSchema } } },
+      },
+    }),
+    async (c) => {
+      const user = requireUser(runtime, c)
+      const { tmdb_id } = c.req.valid('param')
+      const { refresh } = c.req.valid('query')
+      const llm = providerFromSettings(runtime, 'reception', user.id)
+      if (!llm) throw new HTTPException(503, { message: 'Configure an AI provider in Settings first' })
+      let title = runtime.db.select().from(titles).where(eq(titles.tmdb_id, tmdb_id)).get()
+      if (!title) title = await ensureTitle(runtime.db, requireTmdb(runtime), tmdb_id)
+      const reception = await generateAudienceReception(runtime, title, llm, {
+        tmdb: getTmdbClient(runtime),
+        force: Boolean(refresh),
+      })
+      return c.json(reception, 200)
+    },
+  )
+
+  app.openapi(
+    createRoute({
+      method: 'post',
+      path: '/api/v1/titles/{tmdb_id}/why',
+      request: {
+        params: z.object({ tmdb_id: z.coerce.number().int() }),
+        query: z.object({ refresh: z.coerce.boolean().optional() }),
+      },
+      responses: {
+        200: {
+          description: 'Personalized explanation, themes, and family watchability',
+          content: {
+            'application/json': {
+              schema: z.object({
+                explanation: z.string(),
+                themes_note: z.string().nullable(),
+                family_watchability: FamilyWatchabilitySchema.nullable(),
+              }),
+            },
+          },
+        },
+        503: { description: 'AI not configured', content: { 'application/json': { schema: ErrorSchema } } },
+      },
+    }),
+    async (c) => {
+      const user = requireUser(runtime, c)
+      const { tmdb_id } = c.req.valid('param')
+      const { refresh } = c.req.valid('query')
+      const llm = providerFromSettings(runtime, 'why', user.id)
+      if (!llm) throw new HTTPException(503, { message: 'Configure an AI provider in Settings first' })
+      let title = runtime.db.select().from(titles).where(eq(titles.tmdb_id, tmdb_id)).get()
+      if (!title) title = await ensureTitle(runtime.db, requireTmdb(runtime), tmdb_id)
+      const rec = runtime.db
+        .select()
+        .from(recommendations)
+        .where(and(eq(recommendations.user_id, user.id), eq(recommendations.tmdb_id, tmdb_id)))
+        .get()
+      const explanation = await explainTitle(runtime.db, user.id, title, llm, {
+        match: rec?.score ?? null,
+        reasons: rec?.reasons ?? [],
+        refresh: Boolean(refresh),
+      })
+      const updated = runtime.db.select().from(titles).where(eq(titles.tmdb_id, tmdb_id)).get()!
+      return c.json(
+        {
+          explanation,
+          themes_note: updated.themes_note,
+          family_watchability: familyWatchabilityOut(updated.family_watchability),
+        },
+        200,
+      )
+    },
+  )
+
+  app.openapi(
+    createRoute({
+      method: 'post',
+      path: '/api/v1/titles/{tmdb_id}/clash',
+      request: {
+        params: z.object({ tmdb_id: z.coerce.number().int() }),
+        query: z.object({ refresh: z.coerce.boolean().optional() }),
+      },
+      responses: {
+        200: {
+          description: 'Opinion clash analysis and hypotheses',
+          content: {
+            'application/json': {
+              schema: z.object({
+                clash: z.string(),
+                hypotheses: z.array(ClashHypothesisSchema),
+              }),
+            },
+          },
+        },
+        400: { description: 'Not rated', content: { 'application/json': { schema: ErrorSchema } } },
+        503: { description: 'AI not configured', content: { 'application/json': { schema: ErrorSchema } } },
+      },
+    }),
+    async (c) => {
+      const user = requireUser(runtime, c)
+      const { tmdb_id } = c.req.valid('param')
+      const { refresh } = c.req.valid('query')
+      const llm = providerFromSettings(runtime, 'clash', user.id)
+      if (!llm) throw new HTTPException(503, { message: 'Configure an AI provider in Settings first' })
+      let title = runtime.db.select().from(titles).where(eq(titles.tmdb_id, tmdb_id)).get()
+      if (!title) title = await ensureTitle(runtime.db, requireTmdb(runtime), tmdb_id)
+      const seen = seenStatusFor(runtime, user.id, tmdb_id)
+      if (!seen || (seen.rating === null && seen.reaction === null)) {
+        throw new HTTPException(400, { message: 'Rate this film first' })
+      }
+      const rating =
+        seen.rating ?? (seen.reaction ? (REACTION_FALLBACK[seen.reaction as ReactionKind] ?? 7.5) : 7.5)
+      const res = await explainClash(
+        runtime.db,
+        user.id,
+        title,
+        rating,
+        seen.reaction,
+        seen.tags,
+        seen.note,
+        llm,
+        { refresh: Boolean(refresh) },
+      )
+      return c.json({ clash: res.text, hypotheses: res.hypotheses }, 200)
+    },
+  )
+
+  app.openapi(
+    createRoute({
+      method: 'post',
+      path: '/api/v1/titles/{tmdb_id}/clash/{hypothesis_id}',
+      request: {
+        params: z.object({
+          tmdb_id: z.coerce.number().int(),
+          hypothesis_id: z.string(),
+        }),
+        body: {
+          content: {
+            'application/json': { schema: z.object({ answer: z.boolean().nullable() }) },
+          },
+        },
+      },
+      responses: {
+        200: {
+          description: 'Updated hypotheses and model effect',
+          content: {
+            'application/json': {
+              schema: z.object({
+                hypotheses: z.array(ClashHypothesisSchema),
+                effect: z.string().nullable(),
+              }),
+            },
+          },
+        },
+        404: { description: 'Not found', content: { 'application/json': { schema: ErrorSchema } } },
+      },
+    }),
+    (c) => {
+      const user = requireUser(runtime, c)
+      const { tmdb_id, hypothesis_id } = c.req.valid('param')
+      const { answer } = c.req.valid('json')
+      const title = runtime.db.select().from(titles).where(eq(titles.tmdb_id, tmdb_id)).get()
+      if (!title) throw new HTTPException(404, { message: 'Film not found' })
+      try {
+        const res = answerClashHypothesis(runtime.db, user.id, title, hypothesis_id, answer)
+        invalidateUserScoreCache(user.id)
+        runtime.onFeedRefreshRequested?.(user.id, 'rescore')
+        return c.json(res, 200)
+      } catch (err) {
+        throw new HTTPException(404, { message: err instanceof Error ? err.message : String(err) })
+      }
+    },
+  )
+
+  return app
+}

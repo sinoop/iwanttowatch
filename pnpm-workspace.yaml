@@ -3,3 +3,6 @@ packages:
   - mobile
   - tv
   - packages/*
+
+allowBuilds:
+  better-sqlite3: true

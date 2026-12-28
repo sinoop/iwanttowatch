@@ -1,0 +1,31 @@
+{
+  "name": "@iwanttowatch/engine",
+  "private": true,
+  "version": "0.1.1",
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./node": "./src/db/node.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint"
+  },
+  "dependencies": {
+    "@hono/zod-openapi": "^1.0.0",
+    "@iwanttowatch/core": "workspace:*",
+    "drizzle-orm": "^0.45.0",
+    "hono": "^4.10.0",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.13",
+    "better-sqlite3": "^12.0.0",
+    "oxlint": "^1.89.0",
+    "typescript": "~5.9.3",
+    "vitest": "^4.0.0"
+  }
+}
