@@ -1,25 +1,69 @@
 /**
- * Server-only admin settings routes: profiling toggle, server logs, compaction config,
- * and update-check toggle. Mirrors server/src/iwanttowatch/api/settings.py.
+ * Server-only admin settings routes: Jellyfin, Radarr, IMDb, compaction,
+ * profiling toggle, server logs, and GitHub release update check.
+ * Mirrors server/src/iwanttowatch/api/settings.py.
  */
 
 import { OpenAPIHono, createRoute, z } from '@hono/zod-openapi'
 import {
+  JellyfinAuthError,
+  JellyfinClient,
+  JellyfinError,
+  RadarrAuthError,
+  RadarrClient,
+  RadarrError,
+} from '@iwanttowatch/core'
+import {
+  ErrorSchema,
   ServerSettingsSchema,
   buildServerSettings,
+  connectorStatus,
   getSetting,
+  libraryItems,
   requireAdmin,
   setSetting,
+  users,
   type EngineRuntime,
 } from '@iwanttowatch/engine'
+import type Database from 'better-sqlite3'
+import { eq } from 'drizzle-orm'
+import { HTTPException } from 'hono/http-exception'
+import {
+  DB_COMPACT_DAYS_SETTING,
+  DB_COMPACT_ENABLED_SETTING,
+  DEFAULT_COMPACT_DAYS,
+  compactDatabase,
+} from '../backups'
+import { randomToken } from '../crypto'
+import type { FeedWorker } from '../feedWorker'
+import { IMDB_SETTING, forgetImdbRatings } from '../imdb'
+import {
+  JELLYFIN_STATUS_KEY,
+  JELLYFIN_WEBHOOK_TOKEN_SETTING,
+  type JellyfinWorker,
+} from '../jellyfinWorker'
 import type { RingBufferLogHandler } from '../logs'
+import {
+  DEFAULT_RADARR_MIN_AVAILABILITY,
+  RADARR_API_KEY_SETTING,
+  clearRadarrSettings,
+  saveRadarrSettings,
+} from '../radarrService'
+import {
+  UPDATE_CHECK_SETTING,
+  isUpdateCheckEnabled,
+  setUpdateCheckEnabled,
+  type UpdateChecker,
+} from '../updates'
+import { JELLYFIN_API_KEY_SETTING, JELLYFIN_URL_SETTING } from './auth'
 
 export const DEBUG_PROFILING_SETTING = 'debug_profiling'
-export const DB_COMPACT_ENABLED_SETTING = 'db_compact_enabled'
-export const DB_COMPACT_DAYS_SETTING = 'db_compact_days'
-export const DB_COMPACT_LAST_AT_SETTING = 'db_compact_last_at'
-export const DEFAULT_COMPACT_DAYS = 90
-export const UPDATE_CHECK_ENABLED_SETTING = 'update_check_enabled'
+export {
+  DB_COMPACT_DAYS_SETTING,
+  DB_COMPACT_ENABLED_SETTING,
+  DEFAULT_COMPACT_DAYS,
+  UPDATE_CHECK_SETTING,
+}
 
 const ServerLogEntryOutSchema = z.object({
   id: z.number().int(),
@@ -34,16 +78,255 @@ const ServerLogsOutSchema = z.object({
   entries: z.array(ServerLogEntryOutSchema),
 })
 
-export interface AdminSettingsHooks {
-  onCheckUpdates?: () => Promise<void> | void
+const CompactionResultOutSchema = z.object({
+  titles_removed: z.number().int(),
+  availability_removed: z.number().int(),
+  cache_removed: z.number().int(),
+  size_before: z.number().int(),
+  size_after: z.number().int(),
+})
+
+export interface AdminSettingsDeps {
+  sqlite: Database.Database
+  dataDir: string
+  logBuffer: RingBufferLogHandler
+  updateChecker: UpdateChecker
+  feedWorker: FeedWorker
+  jellyfinWorker: JellyfinWorker
 }
 
 export function createAdminSettingsRouter(
   runtime: EngineRuntime,
-  logBuffer: RingBufferLogHandler,
-  hooks: AdminSettingsHooks = {},
+  deps: AdminSettingsDeps,
 ): OpenAPIHono {
   const app = new OpenAPIHono()
+
+  app.openapi(
+    createRoute({
+      method: 'put',
+      path: '/api/v1/settings/jellyfin',
+      request: {
+        body: {
+          content: {
+            'application/json': {
+              schema: z.object({
+                url: z.string().min(1).max(500),
+                api_key: z.string().max(200).nullable().optional(),
+              }),
+            },
+          },
+        },
+      },
+      responses: {
+        200: {
+          description: 'Connected Jellyfin server and started full sync',
+          content: { 'application/json': { schema: ServerSettingsSchema } },
+        },
+        400: { description: 'Invalid Jellyfin credentials', content: { 'application/json': { schema: ErrorSchema } } },
+      },
+    }),
+    async (c) => {
+      requireAdmin(runtime, c)
+      const body = c.req.valid('json')
+      const url = body.url.trim().replace(/\/+$/, '')
+      const storedKey = getSetting(runtime.db, JELLYFIN_API_KEY_SETTING)
+      const apiKey =
+        (body.api_key ?? '').trim() || (storedKey ? runtime.secrets.decrypt(storedKey) : '')
+      if (!apiKey) {
+        throw new HTTPException(400, { message: 'Enter a Jellyfin API key' })
+      }
+      const client = new JellyfinClient({
+        baseUrl: url,
+        apiKey,
+        version: runtime.version,
+        fetchFn: runtime.fetchFn,
+      })
+      try {
+        await client.serverName()
+      } catch (err) {
+        if (err instanceof JellyfinAuthError) {
+          throw new HTTPException(400, { message: 'Jellyfin rejected this API key' })
+        }
+        throw new HTTPException(400, {
+          message: err instanceof JellyfinError ? err.message : String(err),
+        })
+      }
+      setSetting(runtime.db, JELLYFIN_URL_SETTING, url)
+      setSetting(runtime.db, JELLYFIN_API_KEY_SETTING, runtime.secrets.encrypt(apiKey))
+      if (getSetting(runtime.db, JELLYFIN_WEBHOOK_TOKEN_SETTING) === null) {
+        setSetting(runtime.db, JELLYFIN_WEBHOOK_TOKEN_SETTING, randomToken(24))
+      }
+      deps.jellyfinWorker.requestFullSync()
+      return c.json(buildServerSettings(runtime, true), 200)
+    },
+  )
+
+  app.openapi(
+    createRoute({
+      method: 'delete',
+      path: '/api/v1/settings/jellyfin',
+      responses: {
+        200: {
+          description: 'Disconnected Jellyfin server',
+          content: { 'application/json': { schema: ServerSettingsSchema } },
+        },
+      },
+    }),
+    (c) => {
+      requireAdmin(runtime, c)
+      for (const key of [
+        JELLYFIN_URL_SETTING,
+        JELLYFIN_API_KEY_SETTING,
+        JELLYFIN_WEBHOOK_TOKEN_SETTING,
+      ]) {
+        setSetting(runtime.db, key, null)
+      }
+      runtime.db.delete(libraryItems).run()
+      runtime.db
+        .delete(connectorStatus)
+        .where(eq(connectorStatus.connector, JELLYFIN_STATUS_KEY))
+        .run()
+      return c.json(buildServerSettings(runtime, true), 200)
+    },
+  )
+
+  app.openapi(
+    createRoute({
+      method: 'post',
+      path: '/api/v1/settings/jellyfin/sync',
+      responses: { 202: { description: 'Queued Jellyfin full sync' } },
+    }),
+    (c) => {
+      requireAdmin(runtime, c)
+      deps.jellyfinWorker.requestFullSync()
+      return c.body(null, 202)
+    },
+  )
+
+  app.openapi(
+    createRoute({
+      method: 'put',
+      path: '/api/v1/settings/radarr',
+      request: {
+        body: {
+          content: {
+            'application/json': {
+              schema: z.object({
+                url: z.string().min(1).max(500),
+                api_key: z.string().max(200).nullable().optional(),
+                quality_profile_id: z.number().int().nullable().optional(),
+                root_folder_path: z.string().nullable().optional(),
+                minimum_availability: z.string().default(DEFAULT_RADARR_MIN_AVAILABILITY),
+                language_root_folders: z.record(z.string(), z.string()).default({}),
+                auto_sync_shortlist: z.boolean().default(false),
+              }),
+            },
+          },
+        },
+      },
+      responses: {
+        200: {
+          description: 'Connected Radarr server',
+          content: { 'application/json': { schema: ServerSettingsSchema } },
+        },
+        400: { description: 'Invalid Radarr credentials', content: { 'application/json': { schema: ErrorSchema } } },
+      },
+    }),
+    async (c) => {
+      requireAdmin(runtime, c)
+      const body = c.req.valid('json')
+      const url = body.url.trim().replace(/\/+$/, '')
+      const storedKey = getSetting(runtime.db, RADARR_API_KEY_SETTING)
+      const apiKey =
+        (body.api_key ?? '').trim() || (storedKey ? runtime.secrets.decrypt(storedKey) : '')
+      if (!apiKey) {
+        throw new HTTPException(400, { message: 'An API key is required to connect to Radarr' })
+      }
+      const client = new RadarrClient({ baseUrl: url, apiKey, fetchFn: runtime.fetchFn })
+      let profiles: Record<string, unknown>[]
+      let folders: Record<string, unknown>[]
+      try {
+        await client.systemStatus()
+        profiles = await client.qualityProfiles()
+        folders = await client.rootFolders()
+      } catch (err) {
+        if (err instanceof RadarrAuthError) {
+          throw new HTTPException(400, { message: 'Radarr rejected this API key' })
+        }
+        throw new HTTPException(400, {
+          message: err instanceof RadarrError ? err.message : String(err),
+        })
+      }
+
+      const profileId =
+        body.quality_profile_id ??
+        (typeof profiles[0]?.id === 'number' ? profiles[0].id : null)
+      const rootFolder =
+        body.root_folder_path ??
+        (typeof folders[0]?.path === 'string' ? folders[0].path : null)
+
+      saveRadarrSettings(runtime, {
+        url,
+        apiKey,
+        qualityProfileId: profileId,
+        rootFolderPath: rootFolder,
+        minimumAvailability: body.minimum_availability,
+        languageRootFolders: body.language_root_folders,
+        autoSyncShortlist: body.auto_sync_shortlist,
+      })
+      return c.json(buildServerSettings(runtime, true), 200)
+    },
+  )
+
+  app.openapi(
+    createRoute({
+      method: 'delete',
+      path: '/api/v1/settings/radarr',
+      responses: {
+        200: {
+          description: 'Disconnected Radarr server',
+          content: { 'application/json': { schema: ServerSettingsSchema } },
+        },
+      },
+    }),
+    (c) => {
+      requireAdmin(runtime, c)
+      clearRadarrSettings(runtime.db)
+      return c.json(buildServerSettings(runtime, true), 200)
+    },
+  )
+
+  app.openapi(
+    createRoute({
+      method: 'put',
+      path: '/api/v1/settings/imdb',
+      request: { body: { content: { 'application/json': { schema: z.object({ enabled: z.boolean() }) } } } },
+      responses: {
+        200: {
+          description: 'Toggled IMDb non-commercial ratings dataset',
+          content: { 'application/json': { schema: ServerSettingsSchema } },
+        },
+      },
+    }),
+    (c) => {
+      requireAdmin(runtime, c)
+      const { enabled } = c.req.valid('json')
+      const userIds = runtime.db
+        .select({ id: users.id })
+        .from(users)
+        .all()
+        .map((u) => u.id)
+      if (enabled) {
+        setSetting(runtime.db, IMDB_SETTING, 'on')
+        for (const uid of userIds) deps.feedWorker.request(uid)
+      } else {
+        setSetting(runtime.db, IMDB_SETTING, null)
+        forgetImdbRatings(runtime.db, deps.dataDir)
+        for (const uid of userIds) deps.feedWorker.rescoreSoon(uid)
+      }
+      return c.json(buildServerSettings(runtime, true), 200)
+    },
+  )
 
   app.openapi(
     createRoute({
@@ -103,6 +386,26 @@ export function createAdminSettingsRouter(
 
   app.openapi(
     createRoute({
+      method: 'post',
+      path: '/api/v1/settings/compaction/run',
+      responses: {
+        200: {
+          description: 'Pruned unreferenced cached titles/availability/expired cache rows and ran VACUUM',
+          content: { 'application/json': { schema: CompactionResultOutSchema } },
+        },
+      },
+    }),
+    (c) => {
+      requireAdmin(runtime, c)
+      const rawDays = getSetting(runtime.db, DB_COMPACT_DAYS_SETTING)
+      const days =
+        rawDays && /^\d+$/.test(rawDays) ? Number.parseInt(rawDays, 10) : DEFAULT_COMPACT_DAYS
+      return c.json(compactDatabase(runtime.db, deps.sqlite, days), 200)
+    },
+  )
+
+  app.openapi(
+    createRoute({
       method: 'put',
       path: '/api/v1/settings/updates',
       request: { body: { content: { 'application/json': { schema: z.object({ enabled: z.boolean() }) } } } },
@@ -116,9 +419,9 @@ export function createAdminSettingsRouter(
     async (c) => {
       requireAdmin(runtime, c)
       const { enabled } = c.req.valid('json')
-      setSetting(runtime.db, UPDATE_CHECK_ENABLED_SETTING, enabled ? 'on' : 'off')
+      setUpdateCheckEnabled(runtime.db, enabled)
       if (enabled) {
-        await hooks.onCheckUpdates?.()
+        await deps.updateChecker.checkNow(runtime.version)
       }
       return c.json(buildServerSettings(runtime, true), 200)
     },
@@ -137,8 +440,8 @@ export function createAdminSettingsRouter(
     }),
     async (c) => {
       requireAdmin(runtime, c)
-      if (getSetting(runtime.db, UPDATE_CHECK_ENABLED_SETTING) !== 'off') {
-        await hooks.onCheckUpdates?.()
+      if (isUpdateCheckEnabled(runtime.db)) {
+        await deps.updateChecker.checkNow(runtime.version)
       }
       return c.json(buildServerSettings(runtime, true), 200)
     },
@@ -165,8 +468,7 @@ export function createAdminSettingsRouter(
     (c) => {
       requireAdmin(runtime, c)
       const { level, search, limit } = c.req.valid('query')
-      const res = logBuffer.entries({ level, search, limit })
-      return c.json(res, 200)
+      return c.json(deps.logBuffer.entries({ level, search, limit }), 200)
     },
   )
 
@@ -183,7 +485,7 @@ export function createAdminSettingsRouter(
     }),
     (c) => {
       requireAdmin(runtime, c)
-      logBuffer.clear()
+      deps.logBuffer.clear()
       return c.json({ total: 0, entries: [] }, 200)
     },
   )

@@ -85,6 +85,7 @@ function runOpenApi(): void {
   try {
     const handle = createServerApp({
       config: new ServerConfig({ dataDir: tmpDir, secretKey: 'openapi-export', staticDir: null }),
+      startWorkers: false,
     })
     try {
       process.stdout.write(`${JSON.stringify(handle.openApiDocument(), null, 2)}\n`)

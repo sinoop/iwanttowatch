@@ -1,7 +1,9 @@
 /**
  * Main Hono server factory composing @iwanttowatch/engine with Node-only
- * auth, invites, guest voting rooms, admin settings, signed cookies, GZip,
- * ring-buffer logs, /healthz, and static SPA serving.
+ * auth, invites, guest voting rooms, admin settings, backups, Jellyfin,
+ * IMDb dataset, Radarr/Acquisition Radar, Declutter Assistant, GitHub update
+ * checker, background workers, signed cookies, GZip, ring-buffer logs, /healthz,
+ * and static SPA serving.
  */
 
 import fs from 'node:fs'
@@ -14,6 +16,7 @@ import {
   createEngineRuntime,
   getEngineOpenApiDocument,
   getSetting,
+  getTmdbClient,
   libraryItems,
   titles,
   users,
@@ -27,38 +30,67 @@ import type Database from 'better-sqlite3'
 import { eq, isNotNull, isNull, sql } from 'drizzle-orm'
 import type { Context } from 'hono'
 import { HTTPException } from 'hono/http-exception'
-import { ServerConfig, type ServerConfigOptions } from './config'
-import { createNodeSecretCodec } from './crypto'
-import { RingBufferLogHandler, accessLogMiddleware } from './logs'
 import {
+  BackupWorker,
   DB_COMPACT_DAYS_SETTING,
   DB_COMPACT_ENABLED_SETTING,
   DB_COMPACT_LAST_AT_SETTING,
-  DEBUG_PROFILING_SETTING,
   DEFAULT_COMPACT_DAYS,
-  UPDATE_CHECK_ENABLED_SETTING,
-  createAdminSettingsRouter,
-  type AdminSettingsHooks,
-} from './routes/adminSettings'
+  dbSizeBytes,
+  type BackupWorkerOptions,
+} from './backups'
+import { ServerConfig, type ServerConfigOptions } from './config'
+import { createNodeSecretCodec } from './crypto'
+import { FeedWorker, type FeedWorkerOptions } from './feedWorker'
+import { IMDB_STATUS_KEY, isImdbEnabled, lookupImdbRatings } from './imdb'
+import { ImportWorker } from './importWorker'
+import {
+  JELLYFIN_STATUS_KEY,
+  JELLYFIN_WEBHOOK_TOKEN_SETTING,
+  JellyfinWorker,
+  type JellyfinWorkerOptions,
+} from './jellyfinWorker'
+import { RingBufferLogHandler, accessLogMiddleware } from './logs'
+import { isAutoDownloadEnabled, runAutoDownloader } from './radar'
+import {
+  DEFAULT_RADARR_MIN_AVAILABILITY,
+  RADARR_MIN_AVAILABILITY_SETTING,
+  RADARR_QUALITY_PROFILE_SETTING,
+  RADARR_ROOT_FOLDER_SETTING,
+  RADARR_URL_SETTING,
+  getLanguageRootFolders,
+  isRadarrAutoSyncEnabled,
+} from './radarrService'
+import { DEBUG_PROFILING_SETTING, createAdminSettingsRouter } from './routes/adminSettings'
 import {
   JELLYFIN_URL_SETTING,
   createAuthRouter,
   type AuthRouterHooks,
 } from './routes/auth'
+import { createBackupsRouter } from './routes/backups'
+import { createDeclutterRouter } from './routes/declutter'
 import { createInvitesRouter, type InvitesRouterOptions } from './routes/invites'
+import { createJellyfinRouter } from './routes/jellyfin'
+import { createRadarRouter } from './routes/radar'
 import { createVoteRouter, type VoteRouterOptions } from './routes/vote'
 import { getSession, sessionMiddleware } from './session'
 import { gzipMiddleware, mountStaticSpa } from './static'
+import { UpdateChecker, isUpdateCheckEnabled, type UpdateCheckerOptions } from './updates'
 
 export interface CreateServerAppOptions {
   config?: ServerConfig | ServerConfigOptions
   fetchFn?: typeof fetch
   sleepFn?: (ms: number) => Promise<void>
   rateLimitPerSecond?: number
+  /** Start background workers automatically. Defaults to true; set false for openapi/one-shot tools. */
+  startWorkers?: boolean
   authHooks?: AuthRouterHooks
   inviteOptions?: InvitesRouterOptions
   voteOptions?: VoteRouterOptions
-  adminSettingsHooks?: AdminSettingsHooks
+  feedWorkerOptions?: Omit<FeedWorkerOptions, 'dataDir'>
+  jellyfinWorkerOptions?: JellyfinWorkerOptions
+  backupWorkerOptions?: BackupWorkerOptions
+  updateCheckerOptions?: UpdateCheckerOptions
   onFeedRefreshRequested?: (userId: number, mode: 'build' | 'rescore') => void
   onImportCreated?: (jobId: number) => void
   lookupImdbRatings?: (imdbIds: readonly string[]) => Map<string, [number, number]>
@@ -71,26 +103,20 @@ export interface ServerAppHandle {
   runtime: EngineRuntime
   config: ServerConfig
   logBuffer: RingBufferLogHandler
+  updateChecker: UpdateChecker
+  feedWorker: FeedWorker
+  importWorker: ImportWorker
+  jellyfinWorker: JellyfinWorker
+  backupWorker: BackupWorker
   openApiDocument: () => ReturnType<typeof getEngineOpenApiDocument>
   close: () => void
 }
 
-function dbSizeBytes(dbPath: string): number {
-  let total = 0
-  for (const suffix of ['', '-wal', '-shm']) {
-    try {
-      const stat = fs.statSync(`${dbPath}${suffix}`)
-      total += stat.size
-    } catch {
-      // ignore missing sidecar files
-    }
-  }
-  return total
-}
-
 function buildServerExtras(
   db: EngineDb,
-  dbPath: string,
+  sqlite: Database.Database,
+  updateChecker: UpdateChecker,
+  version: string,
   isAdmin: boolean,
 ): ServerSettingsExtras {
   const rawDays = getSetting(db, DB_COMPACT_DAYS_SETTING)
@@ -100,9 +126,9 @@ function buildServerExtras(
   const jfSync = db
     .select()
     .from(connectorStatus)
-    .where(eq(connectorStatus.connector, 'jellyfin'))
+    .where(eq(connectorStatus.connector, JELLYFIN_STATUS_KEY))
     .get()
-  const jfWebhookToken = getSetting(db, 'jellyfin_webhook_token')
+  const jfWebhookToken = getSetting(db, JELLYFIN_WEBHOOK_TOKEN_SETTING)
   const linkedUsersRow = db
     .select({ c: sql<number>`count(*)` })
     .from(users)
@@ -122,7 +148,7 @@ function buildServerExtras(
   const imdbSync = db
     .select()
     .from(connectorStatus)
-    .where(eq(connectorStatus.connector, 'imdb'))
+    .where(eq(connectorStatus.connector, IMDB_STATUS_KEY))
     .get()
   const ratedFilmsRow = db
     .select({ c: sql<number>`count(*)` })
@@ -130,34 +156,24 @@ function buildServerExtras(
     .where(isNotNull(titles.imdb_votes))
     .get()
 
-  const radarrUrl = getSetting(db, 'radarr_url')
-  const radarrProfileRaw = getSetting(db, 'radarr_quality_profile_id')
-  let langFolders: Record<string, string> = {}
-  const rawLangFolders = getSetting(db, 'radarr_language_root_folders')
-  if (rawLangFolders) {
-    try {
-      const parsed = JSON.parse(rawLangFolders)
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        langFolders = parsed as Record<string, string>
-      }
-    } catch {
-      // ignore malformed JSON
-    }
-  }
+  const radarrUrl = getSetting(db, RADARR_URL_SETTING)
+  const radarrProfileRaw = getSetting(db, RADARR_QUALITY_PROFILE_SETTING)
+  const updateEnabled = isUpdateCheckEnabled(db)
+  const updateStatus = updateChecker.getStatus(updateEnabled, version)
 
   return {
-    update_check_enabled: getSetting(db, UPDATE_CHECK_ENABLED_SETTING) !== 'off',
-    latest_version: null,
-    latest_release_url: null,
-    update_available: false,
-    update_checked_at: null,
+    update_check_enabled: updateEnabled,
+    latest_version: updateStatus.latest_version,
+    latest_release_url: updateStatus.latest_release_url,
+    update_available: updateStatus.update_available,
+    update_checked_at: updateStatus.checked_at,
     mcp_enabled: getSetting(db, 'mcp_key_hash') !== null,
     home_assistant_enabled: getSetting(db, 'home_assistant_key_hash') !== null,
     profiling_enabled: getSetting(db, DEBUG_PROFILING_SETTING) === 'on',
     db_compact_enabled: getSetting(db, DB_COMPACT_ENABLED_SETTING) === 'on',
     db_compact_days: compactDays,
     db_compact_last_at: getSetting(db, DB_COMPACT_LAST_AT_SETTING),
-    db_size_bytes: dbSizeBytes(dbPath),
+    db_size_bytes: dbSizeBytes(sqlite),
     jellyfin: {
       url: jfUrl,
       linked_users: Number(linkedUsersRow?.c ?? 0),
@@ -173,7 +189,7 @@ function buildServerExtras(
         isAdmin && jfWebhookToken ? `/api/v1/webhooks/jellyfin?token=${jfWebhookToken}` : null,
     },
     imdb: {
-      enabled: getSetting(db, 'imdb_ratings') === 'on',
+      enabled: isImdbEnabled(db),
       updated_at: imdbSync?.synced_at ?? null,
       error: imdbSync?.error ?? null,
       rated_films: Number(ratedFilmsRow?.c ?? 0),
@@ -186,12 +202,13 @@ function buildServerExtras(
             radarrProfileRaw && /^\d+$/.test(radarrProfileRaw)
               ? Number.parseInt(radarrProfileRaw, 10)
               : null,
-          root_folder_path: getSetting(db, 'radarr_root_folder_path'),
-          minimum_availability: getSetting(db, 'radarr_min_availability') ?? 'released',
-          auto_sync_shortlist: getSetting(db, 'radarr_auto_sync_shortlist') === 'on',
+          root_folder_path: getSetting(db, RADARR_ROOT_FOLDER_SETTING),
+          minimum_availability:
+            getSetting(db, RADARR_MIN_AVAILABILITY_SETTING) ?? DEFAULT_RADARR_MIN_AVAILABILITY,
+          auto_sync_shortlist: isRadarrAutoSyncEnabled(db),
           profiles: [],
           root_folders: [],
-          language_root_folders: langFolders,
+          language_root_folders: getLanguageRootFolders(db),
           error: null,
         }
       : {
@@ -199,7 +216,7 @@ function buildServerExtras(
           url: null,
           quality_profile_id: null,
           root_folder_path: null,
-          minimum_availability: 'released',
+          minimum_availability: DEFAULT_RADARR_MIN_AVAILABILITY,
           auto_sync_shortlist: false,
           profiles: [],
           root_folders: [],
@@ -215,8 +232,15 @@ export function createServerApp(options: CreateServerAppOptions = {}): ServerApp
   fs.mkdirSync(config.dataDir, { recursive: true })
   const secretKey = config.resolveSecretKey()
   const secretCodec = createNodeSecretCodec(secretKey)
-  const { db, sqlite, close } = openNodeDatabase(config.databasePath)
+  const { db, sqlite, close: closeDb } = openNodeDatabase(config.databasePath)
   const logBuffer = new RingBufferLogHandler()
+
+  const updateChecker = new UpdateChecker({
+    apiUrl: config.updateCheckUrl,
+    currentVersion: config.version,
+    fetchFn: options.fetchFn,
+    ...options.updateCheckerOptions,
+  })
 
   const resolveParentUser = (c: Context): UserRow | null => {
     const userId = getSession(c).data.user_id
@@ -240,6 +264,10 @@ export function createServerApp(options: CreateServerAppOptions = {}): ServerApp
     return parent
   }
 
+  // Forward-declared workers wired into runtime hooks.
+  let feedWorker!: FeedWorker
+  let importWorker!: ImportWorker
+
   const runtime = createEngineRuntime({
     db,
     tmdbBaseUrl: config.tmdbBaseUrl,
@@ -257,11 +285,61 @@ export function createServerApp(options: CreateServerAppOptions = {}): ServerApp
         session.setChildId(undefined)
       }
     },
-    getServerSettingsExtras: (isAdmin) => buildServerExtras(db, config.databasePath, isAdmin),
-    onFeedRefreshRequested: options.onFeedRefreshRequested,
-    onImportCreated: options.onImportCreated,
-    lookupImdbRatings: options.lookupImdbRatings,
+    getServerSettingsExtras: (isAdmin) =>
+      buildServerExtras(db, sqlite, updateChecker, config.version, isAdmin),
+    onFeedRefreshRequested: (userId, mode) => {
+      options.onFeedRefreshRequested?.(userId, mode)
+      if (mode === 'build') feedWorker.request(userId)
+      else feedWorker.rescoreSoon(userId)
+    },
+    onImportCreated: (jobId) => {
+      options.onImportCreated?.(jobId)
+      importWorker.submit(jobId)
+    },
+    lookupImdbRatings:
+      options.lookupImdbRatings ??
+      ((imdbIds) => lookupImdbRatings(config.dataDir, imdbIds) ?? new Map()),
   })
+
+  feedWorker = new FeedWorker(runtime, {
+    dataDir: config.dataDir,
+    onError: (msg) => logBuffer.warn('iwanttowatch.feed', msg),
+    onFeedBuilt: async (userId) => {
+      if (!isAutoDownloadEnabled(db)) return
+      const user = db.select().from(users).where(eq(users.id, userId)).get()
+      const tmdb = getTmdbClient(runtime)
+      if (user?.is_admin && tmdb) {
+        try {
+          await runAutoDownloader(runtime, tmdb, user, false)
+        } catch (err) {
+          logBuffer.warn('iwanttowatch.radar', `Auto-downloader failed: ${String(err)}`)
+        }
+      }
+    },
+    ...options.feedWorkerOptions,
+  })
+
+  importWorker = new ImportWorker(runtime, {
+    onDone: (userId) => feedWorker.request(userId),
+    onError: (msg) => logBuffer.error('iwanttowatch.imports', msg),
+  })
+
+  const jellyfinWorker = new JellyfinWorker(runtime, {
+    onError: (msg) => logBuffer.error('iwanttowatch.jellyfin', msg),
+    ...options.jellyfinWorkerOptions,
+  })
+
+  const backupWorker = new BackupWorker(db, sqlite, config.backupDir, {
+    onError: (msg) => logBuffer.error('iwanttowatch.backups', msg),
+    ...options.backupWorkerOptions,
+  })
+
+  if (options.startWorkers !== false) {
+    feedWorker.start()
+    importWorker.start()
+    jellyfinWorker.start()
+    backupWorker.start()
+  }
 
   const app = new OpenAPIHono()
 
@@ -287,11 +365,33 @@ export function createServerApp(options: CreateServerAppOptions = {}): ServerApp
   app.use('*', accessLogMiddleware(logBuffer))
   app.use('*', sessionMiddleware(secretKey))
 
-  // Server-only household routes
-  app.route('/', createAuthRouter(runtime, options.authHooks))
+  // Server-only household, connector & worker routes
+  app.route(
+    '/',
+    createAuthRouter(runtime, {
+      onJellyfinSyncRequested: () => {
+        options.authHooks?.onJellyfinSyncRequested?.()
+        jellyfinWorker.requestFullSync()
+      },
+    }),
+  )
   app.route('/', createInvitesRouter(runtime, options.inviteOptions))
   app.route('/', createVoteRouter(runtime, options.voteOptions))
-  app.route('/', createAdminSettingsRouter(runtime, logBuffer, options.adminSettingsHooks))
+  app.route('/', createBackupsRouter(runtime, sqlite, config.backupDir))
+  app.route('/', createJellyfinRouter(runtime, jellyfinWorker))
+  app.route('/', createRadarRouter(runtime))
+  app.route('/', createDeclutterRouter(runtime))
+  app.route(
+    '/',
+    createAdminSettingsRouter(runtime, {
+      sqlite,
+      dataDir: config.dataDir,
+      logBuffer,
+      updateChecker,
+      feedWorker,
+      jellyfinWorker,
+    }),
+  )
 
   // Shared cross-platform engine routes
   app.route('/', createEngineApp(runtime))
@@ -313,7 +413,18 @@ export function createServerApp(options: CreateServerAppOptions = {}): ServerApp
     runtime,
     config,
     logBuffer,
+    updateChecker,
+    feedWorker,
+    importWorker,
+    jellyfinWorker,
+    backupWorker,
     openApiDocument: () => getEngineOpenApiDocument(app, config.version),
-    close,
+    close: () => {
+      feedWorker.stop()
+      importWorker.stop()
+      jellyfinWorker.stop()
+      backupWorker.stop()
+      closeDb()
+    },
   }
 }
