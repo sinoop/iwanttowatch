@@ -29,15 +29,21 @@ const FavoritePersonItemSchema = z.object({
   created_at: z.string(),
 })
 
-const LearnedPersonSchema = z.object({
-  person_id: z.number().int(),
-  name: z.string(),
-  profile_path: z.string().nullable(),
-  role: z.string(),
-  rated_count: z.number().int(),
-  avg_rating: z.number(),
-  is_favorite: z.boolean(),
-})
+const LearnedPersonSchema = z
+  .object({
+    id: z.number().int(),
+    name: z.string(),
+    role: z.string(),
+    rated_count: z.number().int(),
+    average_rating: z.number(),
+    loved_count: z.number().int().default(0),
+    liked_count: z.number().int().default(0),
+    okay_count: z.number().int().default(0),
+    disliked_count: z.number().int().default(0),
+    is_favorite: z.boolean().default(false),
+    profile_path: z.string().nullable(),
+  })
+  .openapi('LearnedPerson')
 
 const PeopleTasteOverviewSchema = z.object({
   favorites: z.array(FavoritePersonItemSchema),
@@ -45,50 +51,60 @@ const PeopleTasteOverviewSchema = z.object({
   top_actors: z.array(LearnedPersonSchema),
 })
 
-const PersonCreditSchema = z.object({
-  tmdb_id: z.number().int(),
-  title: z.string(),
-  original_title: z.string(),
-  year: z.number().int().nullable(),
-  poster_path: z.string().nullable(),
-  character: z.string().nullable(),
-  job: z.string().nullable(),
-  department: z.string(),
-  roles: z.array(z.string()),
-  vote_average: z.number().nullable(),
-  vote_count: z.number().int().nullable(),
-  imdb_rating: z.number().nullable(),
-  imdb_votes: z.number().int().nullable(),
-  match: z.number().nullable(),
-  popularity: z.number(),
-  popularity_score: z.number(),
-  user_rating: z.number().nullable(),
-  user_reaction: z.string().nullable(),
-  watched: z.boolean(),
-  in_library: z.boolean(),
-  streaming_services: z.array(z.string()),
-  streaming_offers: z.array(OfferSchema),
-})
+const PersonCreditSchema = z
+  .object({
+    tmdb_id: z.number().int(),
+    title: z.string(),
+    original_title: z.string(),
+    year: z.number().int().nullable(),
+    poster_path: z.string().nullable(),
+    character: z.string().nullable(),
+    job: z.string().nullable(),
+    department: z.string(),
+    roles: z.array(z.string()),
+    vote_average: z.number().nullable(),
+    vote_count: z.number().int().nullable(),
+    imdb_rating: z.number().nullable(),
+    imdb_votes: z.number().int().nullable(),
+    match: z.number().nullable(),
+    popularity: z.number(),
+    popularity_score: z.number(),
+    user_rating: z.number().nullable(),
+    user_reaction: z.string().nullable(),
+    watched: z.boolean(),
+    in_library: z.boolean(),
+    streaming_services: z.array(z.string()),
+    streaming_offers: z.array(OfferSchema),
+  })
+  .openapi('PersonCredit')
 
-const PersonDetailSchema = z.object({
-  id: z.number().int(),
-  name: z.string(),
-  biography: z.string(),
-  profile_path: z.string().nullable(),
-  birthday: z.string().nullable(),
-  deathday: z.string().nullable(),
-  place_of_birth: z.string().nullable(),
-  known_for_department: z.string().nullable(),
-  is_favorite: z.boolean(),
-  affinity: z.object({
+const PersonAffinitySchema = z
+  .object({
     rated_count: z.number().int(),
-    avg_rating: z.number().nullable(),
+    average_rating: z.number().nullable(),
     loved_count: z.number().int(),
     liked_count: z.number().int(),
+    okay_count: z.number().int(),
     disliked_count: z.number().int(),
-  }),
-  filmography: z.array(PersonCreditSchema),
-})
+    rated_films: z.array(PersonCreditSchema),
+  })
+  .openapi('PersonAffinity')
+
+const PersonDetailSchema = z
+  .object({
+    id: z.number().int(),
+    name: z.string(),
+    biography: z.string(),
+    profile_path: z.string().nullable(),
+    birthday: z.string().nullable(),
+    deathday: z.string().nullable(),
+    place_of_birth: z.string().nullable(),
+    known_for_department: z.string().nullable(),
+    is_favorite: z.boolean(),
+    affinity: PersonAffinitySchema,
+    filmography: z.array(PersonCreditSchema),
+  })
+  .openapi('PersonDetail')
 
 export function createPeopleRouter(runtime: EngineRuntime): OpenAPIHono {
   const app = new OpenAPIHono()
@@ -147,54 +163,64 @@ export function createPeopleRouter(runtime: EngineRuntime): OpenAPIHono {
       const favIds = new Set(favRows.map((f) => f.person_id))
 
       const rated = getEffectiveRatingsWithTitles(runtime.db, user.id)
-      const dirStats = new Map<
-        number,
-        { name: string; profile_path: string | null; ratings: number[] }
-      >()
-      const actStats = new Map<
-        number,
-        { name: string; profile_path: string | null; ratings: number[] }
-      >()
+      type Stat = {
+        name: string
+        profile_path: string | null
+        ratings: number[]
+        loved: number
+        liked: number
+        okay: number
+        disliked: number
+      }
+      const dirStats = new Map<number, Stat>()
+      const actStats = new Map<number, Stat>()
+      const recordStat = (
+        map: Map<number, Stat>,
+        person: { id: number; name: string; profile_path?: string | null },
+        rating: number,
+        reaction: string | null,
+      ) => {
+        const cur = map.get(person.id) ?? {
+          name: person.name,
+          profile_path: person.profile_path ?? null,
+          ratings: [],
+          loved: 0,
+          liked: 0,
+          okay: 0,
+          disliked: 0,
+        }
+        cur.ratings.push(rating)
+        if (reaction === 'loved' || (!reaction && rating >= 8.5)) cur.loved++
+        else if (reaction === 'liked' || (!reaction && rating >= 7)) cur.liked++
+        else if (reaction === 'okay' || (!reaction && rating >= 5)) cur.okay++
+        else cur.disliked++
+        map.set(person.id, cur)
+      }
 
       for (const { entry, title } of rated) {
         if (entry.rating === null) continue
-        for (const d of title.directors) {
-          const cur = dirStats.get(d.id) ?? {
-            name: d.name,
-            profile_path: d.profile_path ?? null,
-            ratings: [],
-          }
-          cur.ratings.push(entry.rating)
-          dirStats.set(d.id, cur)
-        }
-        for (const a of title.cast.slice(0, 5)) {
-          const cur = actStats.get(a.id) ?? {
-            name: a.name,
-            profile_path: a.profile_path ?? null,
-            ratings: [],
-          }
-          cur.ratings.push(entry.rating)
-          actStats.set(a.id, cur)
-        }
+        for (const d of title.directors) recordStat(dirStats, d, entry.rating, entry.reaction)
+        for (const a of title.cast.slice(0, 5)) recordStat(actStats, a, entry.rating, entry.reaction)
       }
 
-      const rank = (
-        map: Map<number, { name: string; profile_path: string | null; ratings: number[] }>,
-        role: string,
-      ) =>
+      const rank = (map: Map<number, Stat>, role: string) =>
         [...map.entries()]
           .filter(([, s]) => s.ratings.length >= 2)
-          .map(([person_id, s]) => ({
-            person_id,
+          .map(([id, s]) => ({
+            id,
             name: s.name,
-            profile_path: s.profile_path,
             role,
             rated_count: s.ratings.length,
-            avg_rating:
+            average_rating:
               Math.round((s.ratings.reduce((a, b) => a + b, 0) / s.ratings.length) * 10) / 10,
-            is_favorite: favIds.has(person_id),
+            loved_count: s.loved,
+            liked_count: s.liked,
+            okay_count: s.okay,
+            disliked_count: s.disliked,
+            is_favorite: favIds.has(id),
+            profile_path: s.profile_path,
           }))
-          .sort((a, b) => b.avg_rating - a.avg_rating || b.rated_count - a.rated_count)
+          .sort((a, b) => b.average_rating - a.average_rating || b.rated_count - a.rated_count)
           .slice(0, 15)
 
       return c.json(
@@ -364,6 +390,7 @@ export function createPeopleRouter(runtime: EngineRuntime): OpenAPIHono {
       const ratingsForAffinity: number[] = []
       let lovedCount = 0
       let likedCount = 0
+      let okayCount = 0
       let dislikedCount = 0
 
       const filmography = [...merged.values()].map((c) => {
@@ -372,6 +399,7 @@ export function createPeopleRouter(runtime: EngineRuntime): OpenAPIHono {
         if (ut?.rating != null) ratingsForAffinity.push(ut.rating)
         if (ut?.reaction === 'loved') lovedCount++
         else if (ut?.reaction === 'liked') likedCount++
+        else if (ut?.reaction === 'okay') okayCount++
         else if (ut?.reaction === 'disliked') dislikedCount++
 
         const av = availMap.get(c.tmdb_id)
@@ -411,6 +439,7 @@ export function createPeopleRouter(runtime: EngineRuntime): OpenAPIHono {
       })
 
       filmography.sort((a, b) => b.popularity_score - a.popularity_score)
+      const ratedFilms = filmography.filter((f) => f.user_rating !== null || f.user_reaction !== null)
       const isFavorite = Boolean(
         runtime.db
           .select({ id: favoritePeople.id })
@@ -433,7 +462,7 @@ export function createPeopleRouter(runtime: EngineRuntime): OpenAPIHono {
           is_favorite: isFavorite,
           affinity: {
             rated_count: ratingsForAffinity.length,
-            avg_rating:
+            average_rating:
               ratingsForAffinity.length > 0
                 ? Math.round(
                     (ratingsForAffinity.reduce((a, b) => a + b, 0) / ratingsForAffinity.length) * 10,
@@ -441,7 +470,9 @@ export function createPeopleRouter(runtime: EngineRuntime): OpenAPIHono {
                 : null,
             loved_count: lovedCount,
             liked_count: likedCount,
+            okay_count: okayCount,
             disliked_count: dislikedCount,
+            rated_films: ratedFilms,
           },
           filmography,
         },
@@ -471,7 +502,12 @@ export function createPeopleRouter(runtime: EngineRuntime): OpenAPIHono {
             'application/json': {
               schema: z.object({
                 matches: z.array(
-                  z.object({ tmdb_id: z.number().int(), match: z.number().nullable() }),
+                  z.object({
+                    tmdb_id: z.number().int(),
+                    match: z.number().nullable(),
+                    imdb_rating: z.number().nullable(),
+                    imdb_votes: z.number().int().nullable(),
+                  }),
                 ),
               }),
             },
@@ -483,13 +519,19 @@ export function createPeopleRouter(runtime: EngineRuntime): OpenAPIHono {
       const user = requireUser(runtime, c)
       const { tmdb_ids } = c.req.valid('json')
       const tmdb = requireTmdb(runtime)
-      await ensureTitles(runtime.db, tmdb, tmdb_ids)
+      const ensured = await ensureTitles(runtime.db, tmdb, tmdb_ids)
       const scored = scoreCandidateFilms(runtime.db, user, tmdb_ids)
       return c.json(
         {
           matches: tmdb_ids.map((id) => {
             const s = scored.get(id)
-            return { tmdb_id: id, match: s ? Math.round(s.score * 100) : null }
+            const t = ensured.get(id)
+            return {
+              tmdb_id: id,
+              match: s ? Math.round(s.score * 100) : null,
+              imdb_rating: t?.imdb_rating ?? null,
+              imdb_votes: t?.imdb_votes ?? null,
+            }
           }),
         },
         200,
@@ -507,7 +549,7 @@ export function createPeopleRouter(runtime: EngineRuntime): OpenAPIHono {
           content: {
             'application/json': {
               schema: z.object({
-                name: z.string().min(1).max(128),
+                name: z.string().max(128).nullable().optional(),
                 role: z.string().max(32).nullable().optional(),
                 profile_path: z.string().max(128).nullable().optional(),
               }),
@@ -524,12 +566,13 @@ export function createPeopleRouter(runtime: EngineRuntime): OpenAPIHono {
       const { person_id } = c.req.valid('param')
       const body = c.req.valid('json')
       const now = utcnowIso()
+      const personName = body.name?.trim() || `Person ${person_id}`
       runtime.db
         .insert(favoritePeople)
         .values({
           user_id: user.id,
           person_id,
-          name: body.name,
+          name: personName,
           role: body.role ?? null,
           profile_path: body.profile_path ?? null,
           created_at: now,
@@ -537,7 +580,7 @@ export function createPeopleRouter(runtime: EngineRuntime): OpenAPIHono {
         .onConflictDoUpdate({
           target: [favoritePeople.user_id, favoritePeople.person_id],
           set: {
-            name: body.name,
+            name: personName,
             role: body.role ?? null,
             profile_path: body.profile_path ?? null,
           },

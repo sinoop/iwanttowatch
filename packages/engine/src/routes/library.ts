@@ -1,7 +1,9 @@
 import { OpenAPIHono, createRoute, z } from '@hono/zod-openapi'
 import {
   MIN_RATINGS_FOR_PERSONA,
+  REACTION_FALLBACK,
   REACTION_PERCENTILES,
+  TAGS,
   ratingToReaction,
   scoreRated,
   type ReactionKind,
@@ -17,7 +19,14 @@ import {
   titles,
   utcnowIso,
 } from '../db'
-import { ClashHypothesisSchema, ErrorSchema, requireTmdb, requireUser } from '../schemas'
+import {
+  CandidateSchema,
+  ClashHypothesisSchema,
+  ErrorSchema,
+  LanguageCountSchema,
+  requireTmdb,
+  requireUser,
+} from '../schemas'
 import {
   rowToTitleRecord,
   searchCatalogAi,
@@ -34,54 +43,68 @@ import {
   ratingCount,
 } from '../services/taste'
 
-const RatedTitleSchema = z.object({
-  tmdb_id: z.number().int(),
-  title: z.string(),
-  original_title: z.string(),
-  original_language: z.string(),
-  year: z.number().int().nullable(),
-  poster_path: z.string().nullable(),
-  rating: z.number().nullable(),
-  rated_at: z.string().nullable(),
-  source: z.string(),
-  favorite: z.boolean(),
-  reaction: z.string().nullable(),
-  tags: z.array(z.string()),
-  note: z.string().nullable(),
-  match: z.number().nullable(),
-})
+const TagOptionSchema = z
+  .object({
+    id: z.string(),
+    label: z.string(),
+    positive: z.boolean(),
+  })
+  .openapi('TagOption')
 
-const RatingsPageSchema = z.object({
-  total: z.number().int(),
-  total_unfiltered: z.number().int(),
-  items: z.array(RatedTitleSchema),
-  languages: z.array(z.object({ code: z.string(), count: z.number().int() })),
-  genres: z.array(z.string()),
-  decades: z.array(z.number().int()),
-  tags: z.array(z.string()),
-  reactions: z.record(z.string(), z.number().int()),
-  top_people: z.array(z.object({ id: z.number().int(), name: z.string(), count: z.number().int() })),
-  has_notes_count: z.number().int(),
-  marked_count: z.number().int(),
-})
+const RatedTitleSchema = z
+  .object({
+    tmdb_id: z.number().int(),
+    title: z.string(),
+    original_title: z.string(),
+    original_language: z.string(),
+    year: z.number().int().nullable(),
+    poster_path: z.string().nullable(),
+    rating: z.number().nullable(),
+    rated_at: z.string().nullable(),
+    source: z.string(),
+    favorite: z.boolean(),
+    reaction: z.string().nullable(),
+    tags: z.array(z.string()),
+    note: z.string().nullable(),
+    match: z.number().nullable(),
+  })
+  .openapi('RatedTitle')
 
-const DivergentTitleSchema = z.object({
-  tmdb_id: z.number().int(),
-  title: z.string(),
-  original_title: z.string(),
-  original_language: z.string(),
-  year: z.number().int().nullable(),
-  poster_path: z.string().nullable(),
-  user_rating: z.number(),
-  consensus_rating: z.number(),
-  vote_count: z.number().int(),
-  divergence: z.number(),
-  reaction: z.string().nullable(),
-  tags: z.array(z.string()),
-  note: z.string().nullable(),
-  clash: z.string().nullable(),
-  hypotheses: z.array(ClashHypothesisSchema),
-})
+const RatingsPageSchema = z
+  .object({
+    total: z.number().int(),
+    total_unfiltered: z.number().int(),
+    items: z.array(RatedTitleSchema),
+    languages: z.array(LanguageCountSchema),
+    genres: z.array(z.string()),
+    decades: z.array(z.number().int()),
+    tags: z.array(z.string()),
+    reactions: z.record(z.string(), z.number().int()),
+    top_people: z.array(z.string()),
+    has_notes_count: z.number().int(),
+    marked_count: z.number().int(),
+  })
+  .openapi('RatingsPage')
+
+const DivergentTitleSchema = z
+  .object({
+    tmdb_id: z.number().int(),
+    title: z.string(),
+    original_title: z.string(),
+    original_language: z.string(),
+    year: z.number().int().nullable(),
+    poster_path: z.string().nullable(),
+    user_rating: z.number(),
+    consensus_rating: z.number(),
+    vote_count: z.number().int(),
+    divergence: z.number(),
+    reaction: z.string().nullable(),
+    tags: z.array(z.string()),
+    note: z.string().nullable(),
+    clash: z.string().nullable(),
+    clash_hypotheses: z.array(ClashHypothesisSchema),
+  })
+  .openapi('DivergentTitle')
 
 const AgainstTheGrainResponseSchema = z.object({
   score: z.number().int(),
@@ -92,36 +115,30 @@ const AgainstTheGrainResponseSchema = z.object({
   items: z.array(DivergentTitleSchema),
 })
 
-const OutlierTitleSchema = z.object({
-  tmdb_id: z.number().int(),
-  title: z.string(),
-  original_title: z.string(),
-  original_language: z.string(),
-  year: z.number().int().nullable(),
-  poster_path: z.string().nullable(),
-  reaction: z.string().nullable(),
-  rating: z.number().nullable(),
-  predicted_match: z.number(),
-  actual_percentile: z.number(),
-  gap: z.number(),
-  tags: z.array(z.string()),
-  note: z.string().nullable(),
-})
+const OutlierTitleSchema = z
+  .object({
+    tmdb_id: z.number().int(),
+    title: z.string(),
+    original_title: z.string(),
+    original_language: z.string(),
+    year: z.number().int().nullable(),
+    poster_path: z.string().nullable(),
+    genres: z.array(z.string()),
+    user_rating: z.number(),
+    reaction: z.string(),
+    tags: z.array(z.string()),
+    note: z.string().nullable(),
+    predicted_match: z.number().int(),
+    divergence: z.number().int(),
+    outlier_type: z.string(),
+    liked_tags: z.array(TagOptionSchema),
+    disliked_tags: z.array(TagOptionSchema),
+  })
+  .openapi('OutlierTitle')
 
 const OutliersOutSchema = z.object({
   total: z.number().int(),
   items: z.array(OutlierTitleSchema),
-})
-
-const SearchMovieSchema = z.object({
-  tmdb_id: z.number().int(),
-  title: z.string(),
-  original_title: z.string(),
-  original_language: z.string(),
-  year: z.number().int().nullable(),
-  poster_path: z.string().nullable(),
-  votes: z.number().int(),
-  why: z.string().optional(),
 })
 
 const SearchPersonSchema = z.object({
@@ -129,24 +146,26 @@ const SearchPersonSchema = z.object({
   name: z.string(),
   profile_path: z.string().nullable(),
   known_for_department: z.string().nullable(),
-  known_for: z.array(SearchMovieSchema),
+  known_for: z.array(CandidateSchema),
   why: z.string().optional(),
 })
 
 const SearchCatalogOutSchema = z.object({
-  movies: z.array(SearchMovieSchema),
+  movies: z.array(CandidateSchema),
   people: z.array(SearchPersonSchema),
 })
 
-const PersonaOutSchema = z.object({
-  text: z.string().nullable(),
-  generated_at: z.string().nullable(),
-  based_on_ratings: z.number().int(),
-  current_ratings: z.number().int(),
-  min_ratings: z.number().int(),
-  llm_configured: z.boolean(),
-  refreshing: z.boolean(),
-})
+const PersonaOutSchema = z
+  .object({
+    text: z.string().nullable(),
+    generated_at: z.string().nullable(),
+    based_on_ratings: z.number().int(),
+    current_ratings: z.number().int(),
+    min_ratings: z.number().int(),
+    llm_configured: z.boolean(),
+    refreshing: z.boolean(),
+  })
+  .openapi('PersonaOut')
 
 export function createLibraryRouter(runtime: EngineRuntime): OpenAPIHono {
   const app = new OpenAPIHono()
@@ -157,17 +176,22 @@ export function createLibraryRouter(runtime: EngineRuntime): OpenAPIHono {
       path: '/api/v1/ratings',
       request: {
         query: z.object({
+          query: z.string().optional(),
           q: z.string().optional(),
           language: z.string().optional(),
           genre: z.string().optional(),
+          person: z.string().optional(),
           decade: z.coerce.number().int().optional(),
           year_min: z.coerce.number().int().optional(),
           year_max: z.coerce.number().int().optional(),
           reaction: z.string().optional(),
           tag: z.string().optional(),
+          watch_on: z.string().optional(),
+          has_note: z.coerce.boolean().optional(),
           has_notes: z.coerce.boolean().optional(),
+          favorite: z.coerce.boolean().optional(),
           marked: z.coerce.boolean().optional(),
-          sort: z.enum(['recent', 'highest', 'lowest', 'title', 'year']).default('recent'),
+          sort: z.string().default('recent'),
           limit: z.coerce.number().int().min(1).max(200).default(48),
           offset: z.coerce.number().int().min(0).default(0),
         }),
@@ -216,11 +240,16 @@ export function createLibraryRouter(runtime: EngineRuntime): OpenAPIHono {
         }
       }
 
-      const needle = q.q?.trim().toLowerCase() ?? ''
+      const needle = (q.query ?? q.q)?.trim().toLowerCase() ?? ''
+      const personNeedle = q.person?.trim().toLowerCase() ?? ''
       const filtered = all.filter(({ entry, title }) => {
         if (needle) {
           const hay = `${title.title} ${title.original_title} ${entry.note ?? ''}`.toLowerCase()
           if (!hay.includes(needle)) return false
+        }
+        if (personNeedle) {
+          const names = [...title.directors, ...title.cast].map((p) => p.name.toLowerCase())
+          if (!names.some((n) => n.includes(personNeedle))) return false
         }
         if (q.language && title.original_language !== q.language) return false
         if (q.genre && !title.genres.includes(q.genre)) return false
@@ -234,7 +263,8 @@ export function createLibraryRouter(runtime: EngineRuntime): OpenAPIHono {
           if (rx !== q.reaction) return false
         }
         if (q.tag && !entry.tags.includes(q.tag)) return false
-        if (q.has_notes && !(entry.note && entry.note.trim())) return false
+        if ((q.has_note || q.has_notes) && !(entry.note && entry.note.trim())) return false
+        if (q.favorite && !entry.favorite) return false
         if (q.marked && !markedSet.has(title.tmdb_id)) return false
         return true
       })
@@ -250,30 +280,49 @@ export function createLibraryRouter(runtime: EngineRuntime): OpenAPIHono {
       })
 
       const page = filtered.slice(q.offset, q.offset + q.limit)
+      const labels = userLabels(runtime.db, user.id)
+      const ratedTitleMap = new Map(all.map(({ title }) => [title.tmdb_id, rowToTitleRecord(title)]))
+      const favIds = runtime.db
+        .select({ person_id: favoritePeople.person_id })
+        .from(favoritePeople)
+        .where(eq(favoritePeople.user_id, user.id))
+        .all()
+        .map((r) => r.person_id)
+      const predictedMap =
+        page.length > 0 && labels.length > 0
+          ? scoreRated(ratedTitleMap, labels, {
+              birthYear: user.birth_year,
+              favoritePeople: favIds,
+            })
+          : new Map<number, number>()
       return c.json(
         {
           total: filtered.length,
           total_unfiltered: all.length,
-          items: page.map(({ entry, title }) => ({
-            tmdb_id: title.tmdb_id,
-            title: title.title,
-            original_title: title.original_title,
-            original_language: title.original_language,
-            year: title.year,
-            poster_path: title.poster_path,
-            rating: entry.rating,
-            rated_at: entry.rated_at,
-            source: entry.source,
-            favorite: entry.favorite,
-            reaction:
-              entry.reaction ?? (entry.rating !== null ? ratingToReaction(entry.rating) : null),
-            tags: entry.tags,
-            note: entry.note,
-            match: null,
-          })),
+          items: page.map(({ entry, title }) => {
+            const pred = predictedMap.get(title.tmdb_id)
+            return {
+              tmdb_id: title.tmdb_id,
+              title: title.title,
+              original_title: title.original_title,
+              original_language: title.original_language,
+              year: title.year,
+              poster_path: title.poster_path,
+              rating: entry.rating,
+              rated_at: entry.rated_at,
+              source: entry.source,
+              favorite: entry.favorite,
+              reaction:
+                entry.reaction ?? (entry.rating !== null ? ratingToReaction(entry.rating) : null),
+              tags: entry.tags,
+              note: entry.note,
+              match:
+                pred !== undefined ? Math.min(Math.max(Math.round(pred * 100), 1), 99) : null,
+            }
+          }),
           languages: [...langCounts.entries()]
             .sort((a, b) => b[1] - a[1])
-            .map(([code, count]) => ({ code, count })),
+            .map(([language, count]) => ({ language, count })),
           genres: [...genresSet].sort(),
           decades: [...decadesSet].sort((a, b) => b - a),
           tags: [...tagsSet].sort(),
@@ -281,7 +330,7 @@ export function createLibraryRouter(runtime: EngineRuntime): OpenAPIHono {
           top_people: [...peopleMap.entries()]
             .sort((a, b) => b[1].count - a[1].count)
             .slice(0, 12)
-            .map(([id, info]) => ({ id, name: info.name, count: info.count })),
+            .map(([, info]) => info.name),
           has_notes_count: hasNotesCount,
           marked_count: markedCount,
         },
@@ -390,7 +439,15 @@ export function createLibraryRouter(runtime: EngineRuntime): OpenAPIHono {
             (entry.rating !== null ? ratingToReaction(entry.rating) : 'liked')) as ReactionKind
           const actual = REACTION_PERCENTILES[rx] ?? 0.7
           const pred = predicted.get(entry.tmdb_id)!
-          const gap = Math.abs(pred - actual)
+          const diffPct = Math.round((actual - pred) * 100)
+          const gap = Math.abs(diffPct)
+          const userRating = entry.rating ?? REACTION_FALLBACK[rx] ?? 7.5
+          const outlierType =
+            diffPct > 0
+              ? 'loved_low_match'
+              : rx === 'disliked'
+                ? 'disliked_high_match'
+                : 'mixed_high_match'
           return {
             tmdb_id: title.tmdb_id,
             title: title.title,
@@ -398,17 +455,20 @@ export function createLibraryRouter(runtime: EngineRuntime): OpenAPIHono {
             original_language: title.original_language,
             year: title.year,
             poster_path: title.poster_path,
+            genres: title.genres,
+            user_rating: userRating,
             reaction: rx,
-            rating: entry.rating,
-            predicted_match: Math.round(pred * 100),
-            actual_percentile: Math.round(actual * 100),
-            gap: Math.round(gap * 100),
             tags: entry.tags,
             note: entry.note,
+            predicted_match: Math.round(pred * 100),
+            divergence: gap,
+            outlier_type: outlierType,
+            liked_tags: TAGS.filter((t) => t.positive),
+            disliked_tags: TAGS.filter((t) => !t.positive),
           }
         })
-        .filter((o) => o.gap >= 25)
-        .sort((a, b) => b.gap - a.gap)
+        .filter((o) => o.divergence >= 25)
+        .sort((a, b) => b.divergence - a.divergence)
 
       return c.json({ total: outliers.length, items: outliers.slice(0, limit) }, 200)
     },
@@ -441,22 +501,25 @@ export function createLibraryRouter(runtime: EngineRuntime): OpenAPIHono {
       path: '/api/v1/catalog/search',
       request: {
         query: z.object({
-          q: z.string().min(1),
+          query: z.string().min(1).optional(),
+          q: z.string().min(1).optional(),
           year: z.coerce.number().int().optional(),
         }),
       },
       responses: {
         200: {
           description: 'Movie search results',
-          content: { 'application/json': { schema: z.array(SearchMovieSchema) } },
+          content: { 'application/json': { schema: z.array(CandidateSchema) } },
         },
       },
     }),
     async (c) => {
       requireUser(runtime, c)
       const tmdb = requireTmdb(runtime)
-      const { q, year } = c.req.valid('query')
-      return c.json(await searchMovies(tmdb, q, year ?? null), 200)
+      const { query, q, year } = c.req.valid('query')
+      const text = (query ?? q ?? '').trim()
+      if (!text) return c.json([], 200)
+      return c.json(await searchMovies(tmdb, text, year ?? null), 200)
     },
   )
 
@@ -466,7 +529,8 @@ export function createLibraryRouter(runtime: EngineRuntime): OpenAPIHono {
       path: '/api/v1/catalog/search-all',
       request: {
         query: z.object({
-          q: z.string().min(1),
+          query: z.string().min(1).optional(),
+          q: z.string().min(1).optional(),
           year: z.coerce.number().int().optional(),
         }),
       },
@@ -480,8 +544,10 @@ export function createLibraryRouter(runtime: EngineRuntime): OpenAPIHono {
     async (c) => {
       requireUser(runtime, c)
       const tmdb = requireTmdb(runtime)
-      const { q, year } = c.req.valid('query')
-      return c.json(await searchCatalogAll(tmdb, q, year ?? null), 200)
+      const { query, q, year } = c.req.valid('query')
+      const text = (query ?? q ?? '').trim()
+      if (!text) return c.json({ movies: [], people: [] }, 200)
+      return c.json(await searchCatalogAll(tmdb, text, year ?? null), 200)
     },
   )
 

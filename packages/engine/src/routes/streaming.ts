@@ -34,11 +34,13 @@ const StreamingRegionSchema = z.object({
   name: z.string(),
 })
 
-const ProviderSchema = z.object({
-  provider_id: z.number().int(),
-  name: z.string(),
-  logo_path: z.string().nullable(),
-})
+const ProviderSchema = z
+  .object({
+    provider_id: z.number().int(),
+    name: z.string(),
+    logo_path: z.string().nullable(),
+  })
+  .openapi('Provider')
 
 const StreamingUpdateSchema = z.object({
   region: RegionCodeSchema,
@@ -46,26 +48,30 @@ const StreamingUpdateSchema = z.object({
   show_rent_buy: z.boolean().optional(),
 })
 
-const RecentlyAddedItemSchema = z.object({
-  tmdb_id: z.number().int(),
-  title: z.string(),
-  original_title: z.string(),
-  original_language: z.string(),
-  year: z.number().int().nullable(),
-  release_date: z.string().nullable(),
-  poster_path: z.string().nullable(),
-  genres: z.array(z.string()),
-  match: z.number().nullable(),
-  imdb: ImdbScoreSchema.nullable(),
-  offers: z.array(OfferSchema),
-  shortlisted: z.boolean(),
-})
+const RecentlyAddedItemSchema = z
+  .object({
+    tmdb_id: z.number().int(),
+    title: z.string(),
+    original_title: z.string(),
+    original_language: z.string(),
+    year: z.number().int().nullable(),
+    release_date: z.string().nullable(),
+    poster_path: z.string().nullable(),
+    genres: z.array(z.string()),
+    match: z.number().nullable(),
+    imdb: ImdbScoreSchema.nullable(),
+    offers: z.array(OfferSchema),
+    shortlisted: z.boolean(),
+  })
+  .openapi('RecentlyAddedItem')
 
-const RecentlyAddedResponseSchema = z.object({
-  items: z.array(RecentlyAddedItemSchema),
-  days: z.number().int(),
-  total: z.number().int(),
-})
+const RecentlyAddedResponseSchema = z
+  .object({
+    items: z.array(RecentlyAddedItemSchema),
+    days: z.number().int(),
+    total: z.number().int(),
+  })
+  .openapi('RecentlyAddedResponse')
 
 export function createStreamingRouter(runtime: EngineRuntime): OpenAPIHono {
   const app = new OpenAPIHono()
@@ -152,7 +158,12 @@ export function createStreamingRouter(runtime: EngineRuntime): OpenAPIHono {
       method: 'get',
       path: '/api/v1/availability',
       request: {
-        query: z.object({ tmdb_ids: z.string().min(1) }),
+        query: z.object({
+          ids: z
+            .union([z.array(z.coerce.number().int()), z.coerce.number().int(), z.string()])
+            .optional(),
+          tmdb_ids: z.string().optional(),
+        }),
       },
       responses: {
         200: {
@@ -164,12 +175,24 @@ export function createStreamingRouter(runtime: EngineRuntime): OpenAPIHono {
     async (c) => {
       const user = requireUser(runtime, c)
       const tmdb = requireTmdb(runtime)
-      const ids = c.req
-        .valid('query')
-        .tmdb_ids.split(',')
-        .map((s) => Number.parseInt(s.trim(), 10))
-        .filter((n) => Number.isInteger(n) && n > 0)
-        .slice(0, 100)
+      const q = c.req.valid('query')
+      const rawIds: number[] = []
+      const pushRaw = (val: unknown) => {
+        if (Array.isArray(val)) {
+          for (const v of val) pushRaw(v)
+        } else if (typeof val === 'number') {
+          if (Number.isInteger(val) && val > 0) rawIds.push(val)
+        } else if (typeof val === 'string') {
+          for (const s of val.split(',')) {
+            const n = Number.parseInt(s.trim(), 10)
+            if (Number.isInteger(n) && n > 0) rawIds.push(n)
+          }
+        }
+      }
+      pushRaw(q.ids)
+      pushRaw(q.tmdb_ids)
+      for (const s of c.req.queries('ids') ?? []) pushRaw(s)
+      const ids = [...new Set(rawIds)].slice(0, 100)
       if (ids.length === 0) return c.json([], 200)
 
       const availMap = await getAvailability(runtime.db, tmdb, ids, user.region)
@@ -218,7 +241,11 @@ export function createStreamingRouter(runtime: EngineRuntime): OpenAPIHono {
       method: 'get',
       path: '/api/v1/streaming/recently-added',
       request: {
-        query: z.object({ refresh: z.coerce.boolean().optional() }),
+        query: z.object({
+          days: z.coerce.number().int().min(1).max(30).optional(),
+          limit: z.coerce.number().int().min(1).max(50).optional(),
+          refresh: z.coerce.boolean().optional(),
+        }),
       },
       responses: {
         200: {

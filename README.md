@@ -114,7 +114,9 @@ Database backups run daily and automatically before each upgrade.
 
 | Path | Description |
 | --- | --- |
-| `server/` | Python API server (FastAPI, SQLAlchemy 2, Alembic, SQLite) |
+| `server/` | TypeScript API server (Node 26, Hono, Drizzle ORM, SQLite) |
+| `packages/core/` | Shared recommendation math, importers, and API clients |
+| `packages/engine/` | Shared SQLite schema, core services, and Hono routes |
 | `web/` | Web app (React 19, TypeScript, Vite, Tailwind CSS) |
 | `mobile/` | Android & iOS app (React Native, Expo, `@iwanttowatch/native`) |
 | `tv/` | Android TV / Google TV app (React Native, Expo, `@iwanttowatch/native`) |

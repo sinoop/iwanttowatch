@@ -11,14 +11,72 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Setup Status */
-        get: operations["setup_status_api_v1_setup_get"];
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Whether initial admin setup is complete and Jellyfin sign-in is enabled */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            complete: boolean;
+                            jellyfin_login: boolean;
+                        };
+                    };
+                };
+            };
+        };
         put?: never;
-        /**
-         * Complete Setup
-         * @description Create the first (admin) account. Only allowed while no account exists.
-         */
-        post: operations["complete_setup_api_v1_setup_post"];
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        username: string;
+                        display_name: string;
+                        password: string;
+                        region: string;
+                        /** @default [] */
+                        languages?: string[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Created initial admin account */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Me"];
+                    };
+                };
+                /** @description Setup already completed */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -34,8 +92,55 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Login */
-        post: operations["login_api_v1_auth_login_post"];
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        username: string;
+                        password: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Signed in user */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Me"];
+                    };
+                };
+                /** @description Wrong username or password */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+                /** @description Could not reach Jellyfin to verify password */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -51,8 +156,24 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Logout */
-        post: operations["logout_api_v1_auth_logout_post"];
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Signed out */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -66,1769 +187,40 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Me */
-        get: operations["me_api_v1_me_get"];
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Current active user profile */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Me"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
         put?: never;
         post?: never;
         delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/me/profile": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Update Profile */
-        put: operations["update_profile_api_v1_me_profile_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/settings": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Read Settings */
-        get: operations["read_settings_api_v1_settings_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/settings/tmdb": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Set Tmdb Key */
-        put: operations["set_tmdb_key_api_v1_settings_tmdb_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/settings/jellyfin": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Set Jellyfin
-         * @description Connect a Jellyfin server; the API key is checked first, then a full sync starts.
-         */
-        put: operations["set_jellyfin_api_v1_settings_jellyfin_put"];
-        post?: never;
-        /**
-         * Disconnect Jellyfin
-         * @description Stop syncing. Watch history already synced stays; the library listing goes.
-         */
-        delete: operations["disconnect_jellyfin_api_v1_settings_jellyfin_delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/settings/jellyfin/sync": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Sync Jellyfin */
-        post: operations["sync_jellyfin_api_v1_settings_jellyfin_sync_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/settings/radarr": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Set Radarr
-         * @description Connect a Radarr server; verifies credentials and discovers profiles and folders.
-         */
-        put: operations["set_radarr_api_v1_settings_radarr_put"];
-        post?: never;
-        /**
-         * Disconnect Radarr
-         * @description Disconnect and clear Radarr configuration.
-         */
-        delete: operations["disconnect_radarr_api_v1_settings_radarr_delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/settings/llm/models/fetch": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Fetch Llm Models
-         * @description Query the provider's live models endpoint using entered or saved credentials.
-         */
-        post: operations["fetch_llm_models_api_v1_settings_llm_models_fetch_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/settings/llm/order": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Order Llms
-         * @description Which provider is asked first; the next answers when it fails.
-         */
-        put: operations["order_llms_api_v1_settings_llm_order_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/settings/llm/{provider}/default-model": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Set Llm Default Model
-         * @description Choose which saved model is this provider's default in the fallback order.
-         */
-        put: operations["set_llm_default_model_api_v1_settings_llm__provider__default_model_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/settings/llm/{provider}/models": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /**
-         * Remove Llm Model
-         * @description Remove a saved model from a provider and clear any per-feature overrides using it.
-         */
-        delete: operations["remove_llm_model_api_v1_settings_llm__provider__models_delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/settings/llm/openai-endpoints/{endpoint_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /**
-         * Delete Openai Endpoint
-         * @description Permanently delete a saved OpenAI-compatible endpoint and clear any references to it.
-         */
-        delete: operations["delete_openai_endpoint_api_v1_settings_llm_openai_endpoints__endpoint_id__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/settings/llm/{provider}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /**
-         * Remove Llm
-         * @description Stop using a provider; its settings stay for turning it back on.
-         */
-        delete: operations["remove_llm_api_v1_settings_llm__provider__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/settings/llm": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Set Llm
-         * @description Set up an LLM provider after a short test prompt. A new provider is asked after
-         *     the ones already in use.
-         */
-        put: operations["set_llm_api_v1_settings_llm_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/settings/imdb": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Set Imdb
-         * @description Use IMDb's ratings for films' quality, under IMDb's non-commercial terms. Turning
-         *     them on rebuilds every feed, which downloads them; turning them off removes them.
-         */
-        put: operations["set_imdb_api_v1_settings_imdb_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/settings/updates": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Set Updates
-         * @description Toggle periodic checks against GitHub Releases for newer versions.
-         */
-        put: operations["set_updates_api_v1_settings_updates_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/settings/updates/check": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Check Updates
-         * @description Force an immediate check against GitHub Releases when enabled.
-         */
-        post: operations["check_updates_api_v1_settings_updates_check_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/settings/profiling": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Set Profiling
-         * @description Toggle per-request timing logs for movie popup profiling.
-         */
-        put: operations["set_profiling_api_v1_settings_profiling_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/settings/llm/auto-analyze": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Set Ai Auto Analyze
-         * @description Toggle automatic AI movie analysis when opening a film popup.
-         */
-        put: operations["set_ai_auto_analyze_api_v1_settings_llm_auto_analyze_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/settings/llm/purposes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Set Llm Purposes
-         * @description Enable or disable individual AI call types and optionally choose a model per feature.
-         */
-        put: operations["set_llm_purposes_api_v1_settings_llm_purposes_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/settings/compaction": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Set Compaction
-         * @description Configure daily automatic orphan-pruning and SQLite VACUUM.
-         */
-        put: operations["set_compaction_api_v1_settings_compaction_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/settings/compaction/run": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Run Compaction
-         * @description Prune unreferenced cached titles/availability/expired cache rows and VACUUM now.
-         */
-        post: operations["run_compaction_api_v1_settings_compaction_run_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/settings/mcp": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Create Mcp Key
-         * @description A key for the debugging MCP server, replacing any earlier one.
-         */
-        post: operations["create_mcp_key_api_v1_settings_mcp_post"];
-        /**
-         * Remove Mcp Key
-         * @description Turn the MCP server off by forgetting its key.
-         */
-        delete: operations["remove_mcp_key_api_v1_settings_mcp_delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/settings/home-assistant": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Create Home Assistant Key
-         * @description A key for the Home Assistant integration, replacing any earlier one.
-         */
-        post: operations["create_home_assistant_key_api_v1_settings_home_assistant_post"];
-        /**
-         * Remove Home Assistant Key
-         * @description Disconnect Home Assistant by forgetting its key.
-         */
-        delete: operations["remove_home_assistant_key_api_v1_settings_home_assistant_delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/settings/llm/calls": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Read Llm Calls
-         * @description Recent calls to the LLM in the last 24 hours with their prompts and replies.
-         */
-        get: operations["read_llm_calls_api_v1_settings_llm_calls_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/settings/logs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Read Server Logs
-         * @description Recent in-memory application and server logs for admin troubleshooting.
-         */
-        get: operations["read_server_logs_api_v1_settings_logs_get"];
-        put?: never;
-        post?: never;
-        /**
-         * Clear Server Logs
-         * @description Clear the in-memory server log buffer.
-         */
-        delete: operations["clear_server_logs_api_v1_settings_logs_delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/imports": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Imports */
-        get: operations["list_imports_api_v1_imports_get"];
-        put?: never;
-        /**
-         * Upload Export
-         * @description Upload an IMDb ratings.csv, a Letterboxd export ZIP or CSV, or NetflixViewingHistory.csv.
-         */
-        post: operations["upload_export_api_v1_imports_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/imports/{job_id}/rows": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Rows */
-        get: operations["list_rows_api_v1_imports__job_id__rows_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/imports/{job_id}/retry": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Retry Import */
-        post: operations["retry_import_api_v1_imports__job_id__retry_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/imports/{job_id}/rows/{row_id}/resolve": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Resolve Row
-         * @description Pick the right movie for a row the importer couldn't match, or skip it.
-         */
-        post: operations["resolve_row_api_v1_imports__job_id__rows__row_id__resolve_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/ratings": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List Ratings
-         * @description The user's ratings with rich filtering and sorting.
-         */
-        get: operations["list_ratings_api_v1_ratings_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/me/divergent-ratings": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List Divergent Ratings
-         * @description Films the user rated where their rating strongly differed from the general audience.
-         */
-        get: operations["list_divergent_ratings_api_v1_me_divergent_ratings_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/me/against-the-grain": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Against The Grain
-         * @description Return the user's Against-the-Grain score, taste archetype, and divergent films.
-         */
-        get: operations["get_against_the_grain_api_v1_me_against_the_grain_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/ratings/outliers": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List Outliers
-         * @description Films where the user's rating strongly diverged from the recommender's predicted match.
-         */
-        get: operations["list_outliers_api_v1_ratings_outliers_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/ratings/outliers/{tmdb_id}/confirm": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Confirm Outlier
-         * @description Mark an outlier film as reviewed and confirmed so it leaves the outlier queue.
-         */
-        post: operations["confirm_outlier_api_v1_ratings_outliers__tmdb_id__confirm_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/catalog/search": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Search Catalog */
-        get: operations["search_catalog_api_v1_catalog_search_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/catalog/search-all": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Search Catalog All Endpoint */
-        get: operations["search_catalog_all_endpoint_api_v1_catalog_search_all_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/catalog/search-ai": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Search Catalog Ai Endpoint */
-        post: operations["search_catalog_ai_endpoint_api_v1_catalog_search_ai_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/me/persona": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Read Persona */
-        get: operations["read_persona_api_v1_me_persona_get"];
-        put?: never;
-        /**
-         * Regenerate Persona
-         * @description Ask the configured LLM to write a fresh persona from the user's ratings.
-         */
-        post: operations["regenerate_persona_api_v1_me_persona_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/titles/batch/reaction": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Set Reactions Batch
-         * @description Apply a reaction or watched state to multiple films at once.
-         */
-        post: operations["set_reactions_batch_api_v1_titles_batch_reaction_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/titles/{tmdb_id}/reaction": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Read Reaction */
-        get: operations["read_reaction_api_v1_titles__tmdb_id__reaction_get"];
-        /** Set Reaction */
-        put: operations["set_reaction_api_v1_titles__tmdb_id__reaction_put"];
-        post?: never;
-        /** Clear Reaction */
-        delete: operations["clear_reaction_api_v1_titles__tmdb_id__reaction_delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/titles/{tmdb_id}/clear-rating": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Clear Rating Keep Watched
-         * @description Clear any rating on the film across sources, but keep it marked as watched.
-         */
-        post: operations["clear_rating_keep_watched_api_v1_titles__tmdb_id__clear_rating_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/me/jellyfin": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Read Jellyfin Account */
-        get: operations["read_jellyfin_account_api_v1_me_jellyfin_get"];
-        /**
-         * Link Jellyfin Account
-         * @description Link the signed-in account to a Jellyfin user, proven by their Jellyfin password.
-         */
-        put: operations["link_jellyfin_account_api_v1_me_jellyfin_put"];
-        post?: never;
-        /**
-         * Unlink Jellyfin Account
-         * @description Unlink Jellyfin and forget everything synced from it.
-         */
-        delete: operations["unlink_jellyfin_account_api_v1_me_jellyfin_delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/me/in-progress": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List In Progress
-         * @description Movies the user is currently watching on Jellyfin (in progress / resume).
-         */
-        get: operations["list_in_progress_api_v1_me_in_progress_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/me/rating-prompts": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List Rating Prompts
-         * @description Active prompts to rate movies recently finished on Jellyfin.
-         */
-        get: operations["list_rating_prompts_api_v1_me_rating_prompts_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/me/rating-prompts/{tmdb_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /**
-         * Dismiss Rating Prompt
-         * @description Dismiss a rating prompt without rating the film.
-         */
-        delete: operations["dismiss_rating_prompt_api_v1_me_rating_prompts__tmdb_id__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/me/rating-prompts/{tmdb_id}/dismiss": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Dismiss Rating Prompt
-         * @description Dismiss a rating prompt without rating the film.
-         */
-        post: operations["dismiss_rating_prompt_api_v1_me_rating_prompts__tmdb_id__dismiss_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/jellyfin/sync-shortlist": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Sync Shortlist To Jellyfin
-         * @description Sync the user's shortlisted movies that are in Jellyfin into a Jellyfin playlist.
-         */
-        post: operations["sync_shortlist_to_jellyfin_api_v1_jellyfin_sync_shortlist_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/webhooks/jellyfin": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Jellyfin Webhook
-         * @description Receive Jellyfin Webhook plugin notifications (Generic destination).
-         *
-         *     Only the user and item IDs are used: the item is then re-read from Jellyfin.
-         */
-        post: operations["jellyfin_webhook_api_v1_webhooks_jellyfin_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/streaming/regions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Regions */
-        get: operations["list_regions_api_v1_streaming_regions_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/streaming/providers": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List Providers
-         * @description The movie streaming services in a region (the user's by default).
-         */
-        get: operations["list_providers_api_v1_streaming_providers_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/me/streaming": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Set Streaming */
-        put: operations["set_streaming_api_v1_me_streaming_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/availability": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Read Availability
-         * @description Where the user can watch each title: their Jellyfin libraries or streaming services.
-         */
-        get: operations["read_availability_api_v1_availability_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/streaming/recently-added": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Recently Added Streaming
-         * @description Films recently added to streaming services in the user's region within the past N days.
-         */
-        get: operations["get_recently_added_streaming_api_v1_streaming_recently_added_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/feed": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Read Feed
-         * @description The user's recommendations, best first. Films they have since watched or rated
-         *     drop out at once; the first visit starts building the feed.
-         */
-        get: operations["read_feed_api_v1_feed_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/feed/ask": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Ask Feed
-         * @description Ask the configured LLM which films near the top of the feed, with the same
-         *     filters, fit a request such as "a light Malayalam comedy under 2 hours".
-         */
-        post: operations["ask_feed_api_v1_feed_ask_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/feed/refresh": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Refresh Feed */
-        post: operations["refresh_feed_api_v1_feed_refresh_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/titles/{tmdb_id}/feedback": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Give Feedback
-         * @description Thumbs up or down, not interested, not now (for 30 days), or seen it. Only the
-         *     latest applies; the feed is rescored shortly after.
-         */
-        put: operations["give_feedback_api_v1_titles__tmdb_id__feedback_put"];
-        post?: never;
-        /**
-         * Undo Feedback
-         * @description Take back feedback, including "seen it" as long as the film wasn't rated.
-         */
-        delete: operations["undo_feedback_api_v1_titles__tmdb_id__feedback_delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/titles/{tmdb_id}/shortlist": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Add To Shortlist
-         * @description Save a film to choose from later; it stays in the feed with its match.
-         */
-        put: operations["add_to_shortlist_api_v1_titles__tmdb_id__shortlist_put"];
-        post?: never;
-        /** Remove From Shortlist */
-        delete: operations["remove_from_shortlist_api_v1_titles__tmdb_id__shortlist_delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/titles/shortlist/radarr": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Read Shortlist Radarr Status
-         * @description Inspect shortlisted films and their streaming availability and Radarr status.
-         */
-        get: operations["read_shortlist_radarr_status_api_v1_titles_shortlist_radarr_get"];
-        put?: never;
-        /**
-         * Batch Request Shortlist Radarr
-         * @description Batch request unstreamable shortlisted films into Radarr.
-         */
-        post: operations["batch_request_shortlist_radarr_api_v1_titles_shortlist_radarr_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/titles/{tmdb_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Read Title */
-        get: operations["read_title_api_v1_titles__tmdb_id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/titles/{tmdb_id}/remakes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Read Title Remakes
-         * @description The films this one remakes and its remakes, in any language.
-         */
-        get: operations["read_title_remakes_api_v1_titles__tmdb_id__remakes_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/titles/{tmdb_id}/series": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Read Title Series
-         * @description Other movies in the same TMDb collection / movie series, in release order.
-         */
-        get: operations["read_title_series_api_v1_titles__tmdb_id__series_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/titles/{tmdb_id}/radarr": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Read Title Radarr
-         * @description Query Radarr for this movie's current download/monitoring status.
-         */
-        get: operations["read_title_radarr_api_v1_titles__tmdb_id__radarr_get"];
-        put?: never;
-        /**
-         * Download Via Radarr
-         * @description Queue a movie for download via Radarr and start an automatic search.
-         */
-        post: operations["download_via_radarr_api_v1_titles__tmdb_id__radarr_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/titles/{tmdb_id}/themes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Write Title Themes
-         * @description Ask the configured LLM to write a 'themes and values' note for this film.
-         */
-        post: operations["write_title_themes_api_v1_titles__tmdb_id__themes_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/titles/{tmdb_id}/watchability": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Analyze Title Watchability
-         * @description Ask the configured LLM to assess family watchability and content advisories.
-         */
-        post: operations["analyze_title_watchability_api_v1_titles__tmdb_id__watchability_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/titles/{tmdb_id}/reviews": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Read Title Reviews
-         * @description Return cached TMDb audience reviews for this film without calling an LLM.
-         */
-        get: operations["read_title_reviews_api_v1_titles__tmdb_id__reviews_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/titles/{tmdb_id}/reception": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Analyze Title Reception
-         * @description Ask the configured LLM for a spoiler-free 'What People Say' audience summary.
-         */
-        post: operations["analyze_title_reception_api_v1_titles__tmdb_id__reception_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/titles/{tmdb_id}/why": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Explain Title
-         * @description Ask the configured LLM how well this film fits the user's taste; asked once.
-         */
-        post: operations["explain_title_api_v1_titles__tmdb_id__why_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/titles/{tmdb_id}/clash": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Explain Title Clash
-         * @description Ask the configured LLM to propose hypotheses for why the user's opinion conflicts.
-         */
-        post: operations["explain_title_clash_api_v1_titles__tmdb_id__clash_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/titles/{tmdb_id}/clash/{hypothesis_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Answer Title Clash Hypothesis
-         * @description Record a Yes/No answer on a clash hypothesis and update the user's taste signals.
-         */
-        post: operations["answer_title_clash_hypothesis_api_v1_titles__tmdb_id__clash__hypothesis_id__post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/titles/batch/shortlist": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Batch Shortlist
-         * @description Add or remove multiple films on the user's or household group's shortlist.
-         */
-        post: operations["batch_shortlist_api_v1_titles_batch_shortlist_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/titles/batch/radarr": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Batch Download Via Radarr
-         * @description Queue multiple movies for download via Radarr and start automatic searches.
-         */
-        post: operations["batch_download_via_radarr_api_v1_titles_batch_radarr_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/me/export": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Export Data
-         * @description Download everything you've told iWantToWatch as a JSON file.
-         */
-        get: operations["export_data_api_v1_me_export_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/me/import": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Restore Data
-         * @description Restore an iWantToWatch export into your account, merging with what's there.
-         */
-        post: operations["restore_data_api_v1_me_import_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/backups": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Read Backups
-         * @description The database backups, newest first, taken every day and before each upgrade.
-         */
-        get: operations["read_backups_api_v1_backups_get"];
-        put?: never;
-        /**
-         * Create Backup
-         * @description Back up the database now; the oldest backup beyond the kept number is deleted.
-         */
-        post: operations["create_backup_api_v1_backups_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/backups/{name}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Download Backup
-         * @description Download one backup. It holds every user's data, including password hashes.
-         */
-        get: operations["download_backup_api_v1_backups__name__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/together": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Together Options
-         * @description Everyone on this server, the friends you've added, and your share link.
-         */
-        get: operations["together_options_api_v1_together_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/together/picks": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Together Picks
-         * @description Films for everyone chosen, from the household members' feeds; where to watch
-         *     them is worked out for you, the host.
-         */
-        get: operations["together_picks_api_v1_together_picks_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/together/shortlist/{tmdb_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Add To Group Shortlist
-         * @description Save a film for everyone on this server to choose from on Watch together.
-         */
-        put: operations["add_to_group_shortlist_api_v1_together_shortlist__tmdb_id__put"];
-        post?: never;
-        /**
-         * Remove From Group Shortlist
-         * @description Take a film off the household's group shortlist.
-         */
-        delete: operations["remove_from_group_shortlist_api_v1_together_shortlist__tmdb_id__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/guests": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Add Guest
-         * @description Add a friend from another server by the share link they sent you.
-         */
-        post: operations["add_guest_api_v1_guests_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/guests/card": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Add Guest From Card
-         * @description Add a friend by the taste card file they sent you, for when your server can't
-         *     reach theirs. A card doesn't update itself; they can send you a new one.
-         */
-        post: operations["add_guest_from_card_api_v1_guests_card_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/guests/{guest_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** Remove Guest */
-        delete: operations["remove_guest_api_v1_guests__guest_id__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/me/share": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Create Share
-         * @description Make a new share link; any earlier link stops working.
-         */
-        post: operations["create_share_api_v1_me_share_post"];
-        /** Revoke Share */
-        delete: operations["revoke_share_api_v1_me_share_delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/me/taste-card": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Download Taste Card
-         * @description Your shared taste as a file, for friends whose server can't reach yours. It holds
-         *     the same as a share link: films and how much you liked them, without your name.
-         */
-        get: operations["download_taste_card_api_v1_me_taste_card_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/shared/{token}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Read Share
-         * @description A user's shared taste, for friends' servers; no sign-in, only the secret link.
-         */
-        get: operations["read_share_api_v1_shared__token__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/children": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List Children
-         * @description The household's child profiles, available to any signed-in adult.
-         */
-        get: operations["list_children_api_v1_children_get"];
-        put?: never;
-        /**
-         * Create Child
-         * @description Create a household child profile; its age limit comes from its birth year.
-         */
-        post: operations["create_child_api_v1_children_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/children/{child_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Update Child */
-        put: operations["update_child_api_v1_children__child_id__put"];
-        post?: never;
-        /** Delete Child */
-        delete: operations["delete_child_api_v1_children__child_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1843,11 +235,39 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Switch To Child
-         * @description Switch to any household child profile.
-         */
-        post: operations["switch_to_child_api_v1_children__child_id__switch_post"];
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    child_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Switched active session to child profile */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Me"];
+                    };
+                };
+                /** @description Child profile not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -1863,152 +283,26 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Exit Child
-         * @description Switch back from a child profile to your adult account.
-         */
-        post: operations["exit_child_api_v1_children_exit_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/children/{child_id}/shortlist/{tmdb_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Returned from child profile to adult account */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Me"];
+                    };
+                };
+            };
         };
-        get?: never;
-        /**
-         * Assign To Child
-         * @description Assign a film to a child profile's shortlist so it shows up in their picks.
-         */
-        put: operations["assign_to_child_api_v1_children__child_id__shortlist__tmdb_id__put"];
-        post?: never;
-        /** Unassign From Child */
-        delete: operations["unassign_from_child_api_v1_children__child_id__shortlist__tmdb_id__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/together/vote": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Read Vote
-         * @description The host's running vote with everyone's votes so far, or nothing.
-         */
-        get: operations["read_vote_api_v1_together_vote_get"];
-        put?: never;
-        /**
-         * Start Vote
-         * @description Start a guest vote on the group picks for these household members, replacing
-         *     the host's previous vote.
-         */
-        post: operations["start_vote_api_v1_together_vote_post"];
-        /**
-         * Close Vote
-         * @description End the vote; guests' names and votes are deleted with it.
-         */
-        delete: operations["close_vote_api_v1_together_vote_delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/vote/{token}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Read Ballot */
-        get: operations["read_ballot_api_v1_vote__token__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/vote/{token}/join": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Join Vote */
-        post: operations["join_vote_api_v1_vote__token__join_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/vote/{token}/votes/{tmdb_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Cast Vote */
-        put: operations["cast_vote_api_v1_vote__token__votes__tmdb_id__put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/vote/{token}/search": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Search For Ballot
-         * @description Films matching the query that the host can play, within any child's age limit.
-         */
-        get: operations["search_for_ballot_api_v1_vote__token__search_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/vote/{token}/films/{tmdb_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Add To Ballot
-         * @description A guest adds a film they found; it must pass the same checks as search.
-         */
-        post: operations["add_to_ballot_api_v1_vote__token__films__tmdb_id__post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2022,17 +316,53 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * List Invites
-         * @description Invites not yet used or expired, newest first.
-         */
-        get: operations["list_invites_api_v1_invites_get"];
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Active unused invites, newest first */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["InviteOut"][];
+                    };
+                };
+            };
+        };
         put?: never;
-        /**
-         * Create Invite
-         * @description A link that sets up one new account within a week.
-         */
-        post: operations["create_invite_api_v1_invites_post"];
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        name?: string | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Created one-time household invite link */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["InviteOut"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -2049,8 +379,26 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Revoke Invite */
-        delete: operations["revoke_invite_api_v1_invites__invite_id__delete"];
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    invite_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Revoked invite */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -2063,11 +411,43 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Preview Invite
-         * @description What the invite page shows before anyone signs in.
-         */
-        get: operations["preview_invite_api_v1_invites__token__get"];
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    token: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Public invite preview before sign-in */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            name: string | null;
+                            invited_by: string;
+                            jellyfin_login: boolean;
+                        };
+                    };
+                };
+                /** @description Expired or used invite */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
         put?: never;
         post?: never;
         delete?: never;
@@ -2085,29 +465,205 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Accept Invite
-         * @description Create the new member's account, use up the invite, and sign them in.
-         */
-        post: operations["accept_invite_api_v1_invites__token__accept_post"];
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    token: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        username: string;
+                        display_name: string;
+                        password: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Accepted invite and signed in new member */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Me"];
+                    };
+                };
+                /** @description Expired or already used invite */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+                /** @description Username already taken */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/library/declutter": {
+    "/api/v1/together/vote": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /**
-         * Get Declutter Candidates
-         * @description Inspect the library and Radarr to identify safe prune candidates.
-         */
-        get: operations["get_declutter_candidates_api_v1_library_declutter_get"];
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Active host voting session or null */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["VoteSessionOut"] | null;
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        users: number[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Started guest voting room */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["VoteSessionOut"];
+                    };
+                };
+                /** @description No household members selected */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+                /** @description No playable group picks available */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Closed voting room and deleted guest data */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vote/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "x-voter"?: string | null;
+                };
+                path: {
+                    token: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Public guest ballot */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Ballot"];
+                    };
+                };
+                /** @description Vote ended or unknown link */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
         put?: never;
         post?: never;
         delete?: never;
@@ -2116,7 +672,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/library/declutter/delete": {
+    "/api/v1/vote/{token}/join": {
         parameters: {
             query?: never;
             header?: never;
@@ -2125,18 +681,76 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Delete Candidates
-         * @description Delete candidate movies from Radarr and reclaim storage.
-         */
-        post: operations["delete_candidates_api_v1_library_declutter_delete_post"];
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    token: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        name: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Joined vote as guest */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            voter_token: string;
+                        };
+                    };
+                };
+                /** @description Empty name */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+                /** @description Vote ended */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+                /** @description Vote full */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/library/declutter/upgrade": {
+    "/api/v1/vote/{token}/votes/{tmdb_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -2144,50 +758,113 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put?: never;
-        /**
-         * Upgrade Candidates
-         * @description Trigger Radarr upgrade searches for low-quality movies instead of deleting them.
-         */
-        post: operations["upgrade_candidates_api_v1_library_declutter_upgrade_post"];
+        put: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "x-voter"?: string | null;
+                };
+                path: {
+                    token: string;
+                    tmdb_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        choice: "yes" | "maybe" | "no" | "seen";
+                    };
+                };
+            };
+            responses: {
+                /** @description Recorded guest vote */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Voter token required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+                /** @description Vote ended or film not on ballot */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/library/declutter/ignore": {
+    "/api/v1/vote/{token}/search": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
-        put?: never;
-        /**
-         * Ignore Candidate
-         * @description Whitelist/ignore a movie so it is not suggested for pruning.
-         */
-        post: operations["ignore_candidate_api_v1_library_declutter_ignore_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/library/declutter/marked": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
+        get: {
+            parameters: {
+                query: {
+                    query: string;
+                };
+                header?: never;
+                path: {
+                    token: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Playable films matching guest search query */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            tmdb_id: number;
+                            title: string;
+                            year: number | null;
+                            poster_path: string | null;
+                            on_ballot: boolean;
+                        }[];
+                    };
+                };
+                /** @description Vote ended */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
         };
-        /**
-         * Read Marked
-         * @description Films you marked for deletion, for an admin to review in Declutter.
-         */
-        get: operations["read_marked_api_v1_library_declutter_marked_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2196,7 +873,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/library/declutter/mark": {
+    "/api/v1/vote/{token}/films/{tmdb_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -2205,18 +882,397 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Mark Candidate
-         * @description Mark or unmark a film for deletion; an admin reviews marked films in Declutter.
-         */
-        post: operations["mark_candidate_api_v1_library_declutter_mark_post"];
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "x-voter"?: string | null;
+                };
+                path: {
+                    token: string;
+                    tmdb_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Added film to ballot */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Voter token required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+                /** @description Film unavailable or disallowed */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+                /** @description Ballot full */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/library/declutter/mark-batch": {
+    "/api/v1/backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description List available database backups, newest first */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Backups"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Created a fresh online database backup */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Backups"];
+                    };
+                };
+                /** @description Could not write backup */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backups/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    name: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Download SQLite database backup file */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/vnd.sqlite3": string;
+                    };
+                };
+                /** @description Backup not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/jellyfin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Current user Jellyfin link status and counts */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            server_configured: boolean;
+                            linked: boolean;
+                            can_unlink: boolean;
+                            library_movies: number;
+                            watched: number;
+                            favorites: number;
+                        };
+                    };
+                };
+            };
+        };
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        username: string;
+                        password: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Linked Jellyfin account */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            server_configured: boolean;
+                            linked: boolean;
+                            can_unlink: boolean;
+                            library_movies: number;
+                            watched: number;
+                            favorites: number;
+                        };
+                    };
+                };
+                /** @description Wrong Jellyfin credentials */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+                /** @description Jellyfin not configured or already linked */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+                /** @description Jellyfin unreachable */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Unlinked Jellyfin account */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            server_configured: boolean;
+                            linked: boolean;
+                            can_unlink: boolean;
+                            library_movies: number;
+                            watched: number;
+                            favorites: number;
+                        };
+                    };
+                };
+                /** @description Jellyfin-only account cannot unlink */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/in-progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description In-progress Jellyfin movies (Continue Watching) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["InProgressItem"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/rating-prompts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Active rating prompts for recently finished Jellyfin films */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RatingPromptItem"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/rating-prompts/{tmdb_id}/dismiss": {
         parameters: {
             query?: never;
             header?: never;
@@ -2225,11 +1281,179 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Mark Candidates Batch
-         * @description Mark or unmark multiple films for deletion in one request.
-         */
-        post: operations["mark_candidates_batch_api_v1_library_declutter_mark_batch_post"];
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    tmdb_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Dismissed rating prompt */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/rating-prompts/{tmdb_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    tmdb_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Dismissed rating prompt */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jellyfin/sync-shortlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Synced shortlisted library movies to Jellyfin playlist */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            synced_count: number;
+                            skipped_count: number;
+                            playlist_name: string;
+                        };
+                    };
+                };
+                /** @description Jellyfin not configured or unlinked */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+                /** @description Jellyfin error */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/webhooks/jellyfin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: {
+                    token?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Accepted Jellyfin webhook notification */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Invalid JSON body */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+                /** @description Invalid webhook token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -2243,11 +1467,29 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Get Missing Candidates
-         * @description Inspect unwatched high-match recommendations not available on streaming or Jellyfin.
-         */
-        get: operations["get_missing_candidates_api_v1_library_radar_missing_get"];
+        get: {
+            parameters: {
+                query?: {
+                    min_match?: number;
+                    scope?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Unwatched high-match picks missing from streaming and Jellyfin */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MissingCandidatesResponse"];
+                    };
+                };
+            };
+        };
         put?: never;
         post?: never;
         delete?: never;
@@ -2263,11 +1505,29 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Get Theatrical Candidates
-         * @description Discover high-taste theatrical releases and check Radarr monitoring status.
-         */
-        get: operations["get_theatrical_candidates_api_v1_library_radar_theatrical_get"];
+        get: {
+            parameters: {
+                query?: {
+                    min_match?: number;
+                    region?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description High-taste theatrical releases and Radarr tracking status */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TheatricalRadarResponse"];
+                    };
+                };
+            };
+        };
         put?: never;
         post?: never;
         delete?: never;
@@ -2285,11 +1545,44 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Queue Candidates
-         * @description Queue or track radar candidate titles in Radarr.
-         */
-        post: operations["queue_candidates_api_v1_library_radar_queue_post"];
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        tmdb_ids: number[];
+                        minimum_availability?: string | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Queued radar candidates in Radarr */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RadarQueueResponse"];
+                    };
+                };
+                /** @description Radarr error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -2303,16 +1596,50 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Get Auto Download Settings
-         * @description Inspect background auto-downloader settings, remaining HDD space, and weekly quota.
-         */
-        get: operations["get_auto_download_settings_api_v1_library_radar_auto_download_get"];
-        /**
-         * Update Auto Download Settings
-         * @description Update background auto-downloader settings (match %, min free space GB, weekly cap).
-         */
-        put: operations["update_auto_download_settings_api_v1_library_radar_auto_download_put"];
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Auto-downloader settings, HDD free space, weekly quota, and history */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AutoDownloadStatusResponse"];
+                    };
+                };
+            };
+        };
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["AutoDownloadConfig"];
+                };
+            };
+            responses: {
+                /** @description Updated auto-downloader configuration */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AutoDownloadStatusResponse"];
+                    };
+                };
+            };
+        };
         post?: never;
         delete?: never;
         options?: never;
@@ -2329,78 +1656,119 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Trigger Auto Downloader
-         * @description Execute the background auto-downloader immediately on demand.
-         */
-        post: operations["trigger_auto_downloader_api_v1_library_radar_auto_download_run_post"];
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Executed auto-downloader immediately */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AutoDownloadRunResponse"];
+                    };
+                };
+                /** @description Radarr error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/people/favorites": {
+    "/api/v1/titles/shortlist/radarr": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /**
-         * Get Favorites
-         * @description List all people favorited by the current user.
-         */
-        get: operations["get_favorites_api_v1_people_favorites_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/people/taste": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
+        get: {
+            parameters: {
+                query?: {
+                    scope?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Inspect shortlist streaming and Radarr status */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RadarrShortlistStatus"];
+                    };
+                };
+            };
         };
-        /**
-         * Get People Taste
-         * @description The user's favorite people and top learned directors and actors from rating history.
-         */
-        get: operations["get_people_taste_api_v1_people_taste_get"];
         put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/people/{person_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /** @default user */
+                        scope?: string;
+                        tmdb_ids?: number[] | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Queued unstreamable shortlisted films in Radarr */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RadarrShortlistSyncResponse"];
+                    };
+                };
+                /** @description Radarr error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
         };
-        /**
-         * Get Person
-         * @description Person biography, credits, and the user's personal taste affinity.
-         */
-        get: operations["get_person_api_v1_people__person_id__get"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/people/{person_id}/matches": {
+    "/api/v1/titles/batch/radarr": {
         parameters: {
             query?: never;
             header?: never;
@@ -2409,18 +1777,163 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Compute Person Matches
-         * @description Calculate match percentages (and IMDb ratings if enabled) for up to 5 popular credits.
-         */
-        post: operations["compute_person_matches_api_v1_people__person_id__matches_post"];
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        tmdb_ids: number[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Batch queued movies in Radarr */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            queued_count: number;
+                            failed_count: number;
+                            errors: string[];
+                        };
+                    };
+                };
+                /** @description Radarr error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/people/{person_id}/favorite": {
+    "/api/v1/titles/{tmdb_id}/radarr": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    tmdb_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Current Radarr status for a movie */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RadarrMovieStatus"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    tmdb_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Queued movie in Radarr and returned updated status */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RadarrMovieStatus"];
+                    };
+                };
+                /** @description Radarr error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/declutter": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    category?: string;
+                    categories_mode?: string;
+                    include_ignored?: boolean | null;
+                    whitelist?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Library declutter prune candidates with household guardrails */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DeclutterInspection"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/declutter/delete": {
         parameters: {
             query?: never;
             header?: never;
@@ -2428,17 +1941,306 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /**
-         * Add Favorite
-         * @description Add a person to the user's favorites.
-         */
-        put: operations["add_favorite_api_v1_people__person_id__favorite_put"];
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        tmdb_ids: number[];
+                        /** @default true */
+                        delete_files?: boolean;
+                        /** @default false */
+                        add_import_exclusion?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Deleted selected movies from Radarr */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DeclutterDeleteResponse"];
+                    };
+                };
+                /** @description Radarr error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/declutter/upgrade": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        tmdb_ids: number[];
+                        /** @default true */
+                        use_configured_profile?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Triggered Radarr upgrade searches */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            success: boolean;
+                            upgraded_count: number;
+                            updated_profile_count: number;
+                            failed_count: number;
+                            errors: string[];
+                        };
+                    };
+                };
+                /** @description Radarr error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/declutter/ignore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        tmdb_id: number;
+                        /** @default true */
+                        ignored?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Updated declutter whitelist status */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            tmdb_id: number;
+                            ignored: boolean;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/declutter/marked": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Films marked for deletion by the signed-in adult */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            tmdb_ids: number[];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
         post?: never;
-        /**
-         * Remove Favorite
-         * @description Remove a person from the user's favorites.
-         */
-        delete: operations["remove_favorite_api_v1_people__person_id__favorite_delete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/declutter/mark": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        tmdb_id: number;
+                        /** @default true */
+                        marked?: boolean;
+                        /** @default false */
+                        for_everyone?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Updated deletion mark */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            tmdb_ids: number[];
+                        };
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+                /** @description Admin required for for_everyone */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/declutter/mark-batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        tmdb_ids: number[];
+                        /** @default true */
+                        marked?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Batch updated deletion marks */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            tmdb_ids: number[];
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2451,11 +2253,98 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Home Assistant Feed
-         * @description High-match recommendations and shortlisted movies for Home Assistant sensors.
-         */
-        get: operations["home_assistant_feed_api_v1_integrations_home_assistant_get"];
+        get: {
+            parameters: {
+                query?: {
+                    username?: string;
+                    limit?: number;
+                    min_match?: number | null;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description High-match recommendations and shortlisted movies for Home Assistant */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            user: string;
+                            generated_at: string;
+                            server_version: string;
+                            radarr_configured: boolean;
+                            llm_configured: boolean;
+                            high_rated_recommendations: {
+                                tmdb_id: number;
+                                title: string;
+                                /** @default null */
+                                year: number | null;
+                                /** @default null */
+                                match: number | null;
+                                /** @default null */
+                                imdb_rating: number | null;
+                                /** @default null */
+                                poster_url: string | null;
+                                /** @default null */
+                                overview: string | null;
+                                /** @default false */
+                                in_jellyfin: boolean;
+                                /** @default false */
+                                in_shortlist: boolean;
+                                /** @default [] */
+                                streaming_services: string[];
+                            }[];
+                            shortlisted: {
+                                tmdb_id: number;
+                                title: string;
+                                /** @default null */
+                                year: number | null;
+                                /** @default null */
+                                match: number | null;
+                                /** @default null */
+                                imdb_rating: number | null;
+                                /** @default null */
+                                poster_url: string | null;
+                                /** @default null */
+                                overview: string | null;
+                                /** @default false */
+                                in_jellyfin: boolean;
+                                /** @default false */
+                                in_shortlist: boolean;
+                                /** @default [] */
+                                streaming_services: string[];
+                            }[];
+                        };
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+                /** @description Unknown user */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
         put?: never;
         post?: never;
         delete?: never;
@@ -2471,11 +2360,50 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Home Assistant Search
-         * @description Search TMDb for movies and enrich with match scores, shortlist, and availability.
-         */
-        get: operations["home_assistant_search_api_v1_integrations_home_assistant_search_get"];
+        get: {
+            parameters: {
+                query: {
+                    query: string;
+                    year?: number | null;
+                    username?: string;
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Search TMDb movies enriched with match, shortlist, and availability */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            tmdb_id: number;
+                            title: string;
+                            /** @default null */
+                            year: number | null;
+                            /** @default null */
+                            match: number | null;
+                            /** @default null */
+                            imdb_rating: number | null;
+                            /** @default null */
+                            poster_url: string | null;
+                            /** @default null */
+                            overview: string | null;
+                            /** @default false */
+                            in_jellyfin: boolean;
+                            /** @default false */
+                            in_shortlist: boolean;
+                            /** @default [] */
+                            streaming_services: string[];
+                        }[];
+                    };
+                };
+            };
+        };
         put?: never;
         post?: never;
         delete?: never;
@@ -2493,11 +2421,26 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Home Assistant Batch Reaction
-         * @description Rate multiple movies from Home Assistant.
-         */
-        post: operations["home_assistant_batch_reaction_api_v1_integrations_home_assistant_titles_batch_reaction_post"];
+        post: {
+            parameters: {
+                query?: {
+                    username?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Batch reaction result */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -2513,11 +2456,26 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Home Assistant Batch Shortlist
-         * @description Add or remove multiple movies on the shortlist from Home Assistant.
-         */
-        post: operations["home_assistant_batch_shortlist_api_v1_integrations_home_assistant_titles_batch_shortlist_post"];
+        post: {
+            parameters: {
+                query?: {
+                    username?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Batch shortlist result */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -2533,11 +2491,37 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Home Assistant Batch Radarr
-         * @description Queue multiple movies in Radarr from Home Assistant.
-         */
-        post: operations["home_assistant_batch_radarr_api_v1_integrations_home_assistant_titles_batch_radarr_post"];
+        post: {
+            parameters: {
+                query?: {
+                    username?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Batch Radarr queue result */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Forbidden for child profiles */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -2551,11 +2535,30 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Home Assistant Read Marked
-         * @description Return TMDb IDs marked for deletion for this Home Assistant user.
-         */
-        get: operations["home_assistant_read_marked_api_v1_integrations_home_assistant_declutter_marked_get"];
+        get: {
+            parameters: {
+                query?: {
+                    username?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description TMDb IDs marked for deletion */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            tmdb_ids: number[];
+                        };
+                    };
+                };
+            };
+        };
         put?: never;
         post?: never;
         delete?: never;
@@ -2573,11 +2576,41 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Home Assistant Mark Batch
-         * @description Mark or unmark multiple films for deletion from Home Assistant.
-         */
-        post: operations["home_assistant_mark_batch_api_v1_integrations_home_assistant_declutter_mark_batch_post"];
+        post: {
+            parameters: {
+                query?: {
+                    username?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Updated marked TMDb IDs */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            tmdb_ids: number[];
+                        };
+                    };
+                };
+                /** @description Forbidden for child profiles */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -2592,17 +2625,51 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /**
-         * Home Assistant Add Shortlist
-         * @description Add a movie to the user's shortlist from Home Assistant.
-         */
-        put: operations["home_assistant_add_shortlist_api_v1_integrations_home_assistant_titles__tmdb_id__shortlist_put"];
+        put: {
+            parameters: {
+                query?: {
+                    username?: string;
+                };
+                header?: never;
+                path: {
+                    tmdb_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Added to shortlist */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         post?: never;
-        /**
-         * Home Assistant Remove Shortlist
-         * @description Remove a movie from the user's shortlist from Home Assistant.
-         */
-        delete: operations["home_assistant_remove_shortlist_api_v1_integrations_home_assistant_titles__tmdb_id__shortlist_delete"];
+        delete: {
+            parameters: {
+                query?: {
+                    username?: string;
+                };
+                header?: never;
+                path: {
+                    tmdb_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Removed from shortlist */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -2615,17 +2682,73 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Home Assistant Radarr Status
-         * @description Check whether a movie is already in Radarr.
-         */
-        get: operations["home_assistant_radarr_status_api_v1_integrations_home_assistant_titles__tmdb_id__radarr_get"];
+        get: {
+            parameters: {
+                query?: {
+                    username?: string;
+                };
+                header?: never;
+                path: {
+                    tmdb_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Radarr movie status */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         put?: never;
-        /**
-         * Home Assistant Request Radarr
-         * @description Queue a movie in Radarr from Home Assistant.
-         */
-        post: operations["home_assistant_request_radarr_api_v1_integrations_home_assistant_titles__tmdb_id__radarr_post"];
+        post: {
+            parameters: {
+                query?: {
+                    username?: string;
+                };
+                header?: never;
+                path: {
+                    tmdb_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Queued in Radarr */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Forbidden for child profiles */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+                /** @description Radarr error */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -2639,11 +2762,28 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Home Assistant Title Detail
-         * @description Full movie details (genres, runtime, cast, match reasons, availability, Radarr).
-         */
-        get: operations["home_assistant_title_detail_api_v1_integrations_home_assistant_titles__tmdb_id__get"];
+        get: {
+            parameters: {
+                query?: {
+                    username?: string;
+                };
+                header?: never;
+                path: {
+                    tmdb_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Full movie details */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         put?: never;
         post?: never;
         delete?: never;
@@ -2659,11 +2799,28 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Home Assistant Title Remakes
-         * @description Remakes and originals for a movie, in any language.
-         */
-        get: operations["home_assistant_title_remakes_api_v1_integrations_home_assistant_titles__tmdb_id__remakes_get"];
+        get: {
+            parameters: {
+                query?: {
+                    username?: string;
+                };
+                header?: never;
+                path: {
+                    tmdb_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Remakes and originals */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         put?: never;
         post?: never;
         delete?: never;
@@ -2679,11 +2836,28 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Home Assistant Title Series
-         * @description Movies in the same TMDb collection / series, in release order.
-         */
-        get: operations["home_assistant_title_series_api_v1_integrations_home_assistant_titles__tmdb_id__series_get"];
+        get: {
+            parameters: {
+                query?: {
+                    username?: string;
+                };
+                header?: never;
+                path: {
+                    tmdb_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Movies in the same collection / series */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         put?: never;
         post?: never;
         delete?: never;
@@ -2701,11 +2875,29 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Home Assistant Title Reception
-         * @description Generate or refresh the spoiler-free 'What People Say' audience summary.
-         */
-        post: operations["home_assistant_title_reception_api_v1_integrations_home_assistant_titles__tmdb_id__reception_post"];
+        post: {
+            parameters: {
+                query?: {
+                    username?: string;
+                    force?: boolean | null;
+                };
+                header?: never;
+                path: {
+                    tmdb_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Updated TitleDetail with audience reception */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -2719,11 +2911,28 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Home Assistant Person Detail
-         * @description Person biography, credits, and personal taste affinity for Home Assistant.
-         */
-        get: operations["home_assistant_person_detail_api_v1_integrations_home_assistant_people__person_id__get"];
+        get: {
+            parameters: {
+                query?: {
+                    username?: string;
+                };
+                header?: never;
+                path: {
+                    person_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Person biography, affinity, and filmography */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         put?: never;
         post?: never;
         delete?: never;
@@ -2740,17 +2949,51 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /**
-         * Home Assistant Set Reaction
-         * @description Rate or mark a movie watched from Home Assistant.
-         */
-        put: operations["home_assistant_set_reaction_api_v1_integrations_home_assistant_titles__tmdb_id__reaction_put"];
+        put: {
+            parameters: {
+                query?: {
+                    username?: string;
+                };
+                header?: never;
+                path: {
+                    tmdb_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Updated movie reaction */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         post?: never;
-        /**
-         * Home Assistant Clear Reaction
-         * @description Clear a movie's rating/watched status from Home Assistant.
-         */
-        delete: operations["home_assistant_clear_reaction_api_v1_integrations_home_assistant_titles__tmdb_id__reaction_delete"];
+        delete: {
+            parameters: {
+                query?: {
+                    username?: string;
+                };
+                header?: never;
+                path: {
+                    tmdb_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Cleared movie reaction */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -2765,11 +3008,4333 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Home Assistant Ask
-         * @description Natural-language Ask AI movie search for Home Assistant.
-         */
-        post: operations["home_assistant_ask_api_v1_integrations_home_assistant_ask_post"];
+        post: {
+            parameters: {
+                query?: {
+                    username?: string;
+                    available_only?: boolean | null;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        text?: string;
+                        prompt?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Natural-language Ask AI movie picks enriched for Home Assistant */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            picks: {
+                                tmdb_id: number;
+                                title: string;
+                                /** @default null */
+                                year: number | null;
+                                /** @default null */
+                                match: number | null;
+                                /** @default null */
+                                imdb_rating: number | null;
+                                /** @default null */
+                                poster_url: string | null;
+                                /** @default null */
+                                overview: string | null;
+                                /** @default false */
+                                in_jellyfin: boolean;
+                                /** @default false */
+                                in_shortlist: boolean;
+                                /** @default [] */
+                                streaming_services: string[];
+                                why: string;
+                            }[];
+                            considered: number;
+                        };
+                    };
+                };
+                /** @description Missing prompt */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+                /** @description LLM error */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/jellyfin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        url: string;
+                        api_key?: string | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Connected Jellyfin server and started full sync */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ServerSettings"];
+                    };
+                };
+                /** @description Invalid Jellyfin credentials */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Disconnected Jellyfin server */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ServerSettings"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/jellyfin/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Queued Jellyfin full sync */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/radarr": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        url: string;
+                        api_key?: string | null;
+                        quality_profile_id?: number | null;
+                        root_folder_path?: string | null;
+                        /** @default announced */
+                        minimum_availability?: string;
+                        /** @default {} */
+                        language_root_folders?: {
+                            [key: string]: string;
+                        };
+                        /** @default false */
+                        auto_sync_shortlist?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Connected Radarr server */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ServerSettings"];
+                    };
+                };
+                /** @description Invalid Radarr credentials */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Disconnected Radarr server */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ServerSettings"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/imdb": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        enabled: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Toggled IMDb non-commercial ratings dataset */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ServerSettings"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/profiling": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        enabled: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Updated profiling log toggle */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ServerSettings"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/compaction": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        enabled?: boolean | null;
+                        retention_days?: number | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Updated database compaction settings */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ServerSettings"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/compaction/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Pruned unreferenced cached titles/availability/expired cache rows and ran VACUUM */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CompactionResultOut"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/updates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        enabled: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Updated GitHub release update-check toggle */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ServerSettings"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/updates/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Triggered GitHub release update check */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ServerSettings"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    level?: "ALL" | "INFO" | "WARNING" | "ERROR";
+                    search?: string;
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Recent in-memory application and server logs */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            total: number;
+                            entries: {
+                                id: number;
+                                timestamp: string;
+                                level: string;
+                                logger: string;
+                                message: string;
+                            }[];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Cleared in-memory server log buffer */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            total: number;
+                            entries: {
+                                id: number;
+                                timestamp: string;
+                                level: string;
+                                logger: string;
+                                message: string;
+                            }[];
+                        };
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/mcp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Generated MCP bearer API key (shown once) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            key: string;
+                        };
+                    };
+                };
+            };
+        };
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Disabled MCP server by clearing its key */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ServerSettings"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/home-assistant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Generated Home Assistant bearer API key (shown once) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            key: string;
+                        };
+                    };
+                };
+            };
+        };
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Disconnected Home Assistant by clearing its key */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ServerSettings"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/feed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    available_only?: boolean | null;
+                    unavailable_only?: boolean | null;
+                    theatrical?: boolean | null;
+                    recently_added?: boolean | null;
+                    platforms?: string[] | string;
+                    platform?: string;
+                    language?: string | null;
+                    genre?: string | null;
+                    decade?: number | null;
+                    year_min?: number | null;
+                    year_max?: number | null;
+                    max_certificate?: string | null;
+                    certificate?: string | null;
+                    shortlist?: boolean | null;
+                    shortlisted?: boolean | null;
+                    hide_shortlisted?: boolean | null;
+                    age_limit?: boolean | null;
+                    sort?: "recommended" | "match" | "rating" | "newest" | "oldest" | "shortest";
+                    only?: (number | null)[] | (number | null) | null;
+                    content_type?: string | null;
+                    limit?: number;
+                    offset?: number | null;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Discovery feed page */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FeedPage"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/feed/ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: {
+                    available_only?: boolean | null;
+                    unavailable_only?: boolean | null;
+                    platforms?: string[] | string;
+                    language?: string | null;
+                    genre?: string | null;
+                    decade?: number | null;
+                    year_min?: number | null;
+                    year_max?: number | null;
+                    max_certificate?: string | null;
+                    shortlist?: boolean | null;
+                    hide_shortlisted?: boolean | null;
+                    age_limit?: boolean | null;
+                    content_type?: string | null;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        text?: string;
+                        prompt?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Ask AI picks from feed */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AskAnswer"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/feed/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: {
+                    language?: string | null;
+                    genre?: string | null;
+                    content_type?: string | null;
+                    theatrical?: boolean | null;
+                    recently_added?: boolean | null;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Feed rebuild requested */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: string;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/titles/{tmdb_id}/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    tmdb_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["FeedbackUpdate"];
+                };
+            };
+            responses: {
+                /** @description Saved feedback */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            kind: "up" | "down" | "dismissed" | "snoozed" | "seen";
+                            until: string | null;
+                        };
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    tmdb_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted feedback */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/titles/{tmdb_id}/shortlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    tmdb_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Shortlisted film */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    tmdb_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Removed from shortlist */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/titles/batch/shortlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        tmdb_ids: number[];
+                        /** @default true */
+                        save?: boolean;
+                        /**
+                         * @default user
+                         * @enum {string}
+                         */
+                        scope?: "user" | "group";
+                    };
+                };
+            };
+            responses: {
+                /** @description Batch shortlist result */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            updated_count: number;
+                            failed_count: number;
+                            errors: string[];
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/titles/{tmdb_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    include_radarr?: boolean | null;
+                };
+                header?: never;
+                path: {
+                    tmdb_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Full film details */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TitleDetail"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/titles/{tmdb_id}/remakes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    tmdb_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Cross-language remakes & originals */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RelatedFilms"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/titles/{tmdb_id}/series": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    tmdb_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Movie series collection */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MovieSeries"];
+                    };
+                };
+                /** @description Not part of a collection */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/titles/{tmdb_id}/themes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: {
+                    force?: boolean | null;
+                    refresh?: boolean | null;
+                };
+                header?: never;
+                path: {
+                    tmdb_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Updated TitleDetail with themes note */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TitleDetail"];
+                    };
+                };
+                /** @description AI not configured */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/titles/{tmdb_id}/watchability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: {
+                    force?: boolean | null;
+                    refresh?: boolean | null;
+                };
+                header?: never;
+                path: {
+                    tmdb_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Updated TitleDetail with family watchability */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TitleDetail"];
+                    };
+                };
+                /** @description AI not configured */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/titles/{tmdb_id}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    tmdb_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description TMDb audience reviews */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            reviews: {
+                                id: string;
+                                author: string;
+                                rating: number | null;
+                                content: string;
+                                created_at: string | null;
+                                url: string | null;
+                            }[];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/titles/{tmdb_id}/reception": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: {
+                    force?: boolean | null;
+                    refresh?: boolean | null;
+                };
+                header?: never;
+                path: {
+                    tmdb_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Updated TitleDetail with audience reception summary */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TitleDetail"];
+                    };
+                };
+                /** @description AI not configured */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/titles/{tmdb_id}/why": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: {
+                    force?: boolean | null;
+                    refresh?: boolean | null;
+                };
+                header?: never;
+                path: {
+                    tmdb_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Updated TitleDetail with personalized explanation, themes, and family watchability */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TitleDetail"];
+                    };
+                };
+                /** @description AI not configured */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/titles/{tmdb_id}/clash": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: {
+                    refresh?: boolean | null;
+                };
+                header?: never;
+                path: {
+                    tmdb_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Updated TitleDetail with opinion clash analysis and hypotheses */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TitleDetail"];
+                    };
+                };
+                /** @description Not rated */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+                /** @description AI not configured */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/titles/{tmdb_id}/clash/{hypothesis_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    tmdb_id: number | null;
+                    hypothesis_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        answer: boolean | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Updated hypotheses, model effect, and rating tags */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ClashHypothesisAnswerResponse"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/titles/{tmdb_id}/reaction": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    tmdb_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Current reaction & tag options */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TitleReaction"];
+                    };
+                };
+                /** @description Title not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    tmdb_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /** @enum {string|null} */
+                        reaction?: "disliked" | "okay" | "liked" | "loved" | null;
+                        watched?: boolean;
+                        /** @default [] */
+                        tags?: string[];
+                        note?: string | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Updated reaction */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TitleReaction"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    tmdb_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted reaction */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/titles/{tmdb_id}/clear-rating": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    tmdb_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Cleared rating across all sources */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/titles/batch/reaction": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        tmdb_ids: number[];
+                        /** @enum {string|null} */
+                        reaction?: "disliked" | "okay" | "liked" | "loved" | null;
+                        watched?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Batch reaction result */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            updated_count: number;
+                            failed_count: number;
+                            errors: string[];
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ratings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    query?: string;
+                    q?: string;
+                    language?: string;
+                    genre?: string;
+                    person?: string;
+                    decade?: number | null;
+                    year_min?: number | null;
+                    year_max?: number | null;
+                    reaction?: string;
+                    tag?: string;
+                    watch_on?: string;
+                    has_note?: boolean | null;
+                    has_notes?: boolean | null;
+                    favorite?: boolean | null;
+                    marked?: boolean | null;
+                    sort?: string;
+                    limit?: number;
+                    offset?: number | null;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Paginated user ratings */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RatingsPage"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/divergent-ratings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    threshold?: number | null;
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Divergent ratings */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DivergentTitle"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/against-the-grain": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    threshold?: number | null;
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Against the grain profile */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            score: number;
+                            archetype: string;
+                            summary: string;
+                            total_compared: number;
+                            divergent_count: number;
+                            items: components["schemas"]["DivergentTitle"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ratings/outliers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Outlier ratings */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            total: number;
+                            items: components["schemas"]["OutlierTitle"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ratings/outliers/{tmdb_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    tmdb_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Confirmed outlier rating */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    query?: string;
+                    q?: string;
+                    year?: number | null;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Movie search results */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Candidate"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/search-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    query?: string;
+                    q?: string;
+                    year?: number | null;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Combined movies and people search */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            movies: components["schemas"]["Candidate"][];
+                            people: {
+                                id: number;
+                                name: string;
+                                profile_path: string | null;
+                                known_for_department: string | null;
+                                known_for: components["schemas"]["Candidate"][];
+                                why?: string;
+                            }[];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/search-ai": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        query: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description AI-resolved movies and people search */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            movies: components["schemas"]["Candidate"][];
+                            people: {
+                                id: number;
+                                name: string;
+                                profile_path: string | null;
+                                known_for_department: string | null;
+                                known_for: components["schemas"]["Candidate"][];
+                                why?: string;
+                            }[];
+                        };
+                    };
+                };
+                /** @description AI not configured */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/persona": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description User taste persona */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PersonaOut"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Regenerated persona */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PersonaOut"];
+                    };
+                };
+                /** @description Too few ratings */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+                /** @description AI not configured */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/people/favorites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Favorited people */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            person_id: number;
+                            name: string;
+                            role: string | null;
+                            profile_path: string | null;
+                            created_at: string;
+                        }[];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/people/taste": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Favorite and top-rated directors & actors */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            favorites: {
+                                person_id: number;
+                                name: string;
+                                role: string | null;
+                                profile_path: string | null;
+                                created_at: string;
+                            }[];
+                            top_directors: components["schemas"]["LearnedPerson"][];
+                            top_actors: components["schemas"]["LearnedPerson"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/people/{person_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    person_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Person details and enriched filmography */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PersonDetail"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/people/{person_id}/matches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    person_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        tmdb_ids: number[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Computed personal match scores for filmography entries */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            matches: {
+                                tmdb_id: number;
+                                match: number | null;
+                                imdb_rating: number | null;
+                                imdb_votes: number | null;
+                            }[];
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/people/{person_id}/favorite": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    person_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        name?: string | null;
+                        role?: string | null;
+                        profile_path?: string | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Favorited person */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            person_id: number;
+                            name: string;
+                            role: string | null;
+                            profile_path: string | null;
+                            created_at: string;
+                        };
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    person_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Unfavorited person */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/streaming/regions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Supported streaming regions */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            code: string;
+                            name: string;
+                        }[];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/streaming/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    region?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Movie streaming providers in the region */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Provider"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/streaming": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        region: string;
+                        subscriptions: number[];
+                        show_rent_buy?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Updated streaming settings */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            region: string;
+                            subscriptions: number[];
+                            show_rent_buy: boolean;
+                        };
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    ids?: (number | null)[] | (number | null) | string | null;
+                    tmdb_ids?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Availability for requested TMDb IDs */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TitleAvailability"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/streaming/recently-added": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    days?: number;
+                    limit?: number;
+                    refresh?: boolean | null;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Recently added to streaming shelf */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RecentlyAddedResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description List user import jobs */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ImportJobOut"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "multipart/form-data": {
+                        /** Format: binary */
+                        file?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Created import job */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ImportJobOut"];
+                    };
+                };
+                /** @description Unrecognised export file */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+                /** @description File too large */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/imports/{job_id}/rows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    status?: string;
+                };
+                header?: never;
+                path: {
+                    job_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Import job rows */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ImportRowOut"][];
+                    };
+                };
+                /** @description Job not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/imports/{job_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    job_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Retried import job */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ImportJobOut"];
+                    };
+                };
+                /** @description Job not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/imports/{job_id}/rows/{row_id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    job_id: number | null;
+                    row_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        tmdb_id: number | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Resolved row */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ImportRowOut"];
+                    };
+                };
+                /** @description Row not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/children": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description List household child profiles */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ChildOut"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        name: string;
+                        birth_year: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Created child profile */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ChildOut"];
+                    };
+                };
+                /** @description Invalid birth year */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/children/{child_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    child_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        name?: string;
+                        birth_year?: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Updated child profile */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ChildOut"];
+                    };
+                };
+                /** @description Child not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+                /** @description Invalid birth year */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    child_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted child profile */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/children/{child_id}/shortlist/{tmdb_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    child_id: number | null;
+                    tmdb_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Added film to child shortlist */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Child not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    child_id: number | null;
+                    tmdb_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Removed film from child shortlist */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/together": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Household members, guests, and share link status */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TogetherOptions"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/together/picks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    users?: (number | null)[] | (number | null) | string | null;
+                    guests?: (number | null)[] | (number | null) | string | null;
+                    user_ids?: string;
+                    guest_ids?: string;
+                    available_only?: boolean | null;
+                    unavailable_only?: boolean | null;
+                    platforms?: string[] | string;
+                    shortlist?: boolean | null;
+                    shortlisted?: boolean | null;
+                    limit?: number;
+                    offset?: number | null;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Group picks */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GroupPage"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/together/shortlist/{tmdb_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    tmdb_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Added to group shortlist */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    tmdb_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Removed from group shortlist */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/guests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        name: string;
+                        /** Format: uri */
+                        link: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Added guest from link */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GuestOut"];
+                    };
+                };
+                /** @description Invalid share link */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/guests/card": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "multipart/form-data": {
+                        name: string;
+                        /** Format: binary */
+                        file?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Added guest from taste card */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GuestOut"];
+                    };
+                };
+                /** @description Invalid taste card */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/guests/{guest_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    guest_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted guest */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/share": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Created or rotated taste share token */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ShareOut"];
+                    };
+                };
+            };
+        };
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Revoked taste share link */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/taste-card": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Downloadable anonymous taste card JSON */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            format: "iwanttowatch-taste";
+                            /** @enum {number} */
+                            version: 1;
+                            labels: {
+                                tmdb_id: number;
+                                value: number;
+                                weight: number;
+                                explicit: boolean;
+                            }[];
+                            seen: number[];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/shared/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    token: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Public anonymous taste profile by share token */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            format: "iwanttowatch-taste";
+                            /** @enum {number} */
+                            version: 1;
+                            labels: {
+                                tmdb_id: number;
+                                value: number;
+                                weight: number;
+                                explicit: boolean;
+                            }[];
+                            seen: number[];
+                        };
+                    };
+                };
+                /** @description Share token not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Full JSON export of user profile, ratings, feedback, shortlist, and favourites */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DataExport"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "multipart/form-data": {
+                        /** Format: binary */
+                        file?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Restore summary */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RestoreSummary"];
+                    };
+                };
+                /** @description Invalid export file */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+                /** @description File too large */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Runtime capabilities (server vs standalone local mode) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            multi_user: boolean;
+                            jellyfin: boolean;
+                            radarr: boolean;
+                            declutter: boolean;
+                            guest_vote_links: boolean;
+                            server_backups: boolean;
+                            home_assistant: boolean;
+                            mcp: boolean;
+                            imdb_dataset: boolean;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        birth_year?: number | null;
+                        default_content_type?: string | null;
+                        show_continue_watching?: boolean | null;
+                        recently_added_days?: number | null;
+                        languages?: string[] | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Updated profile preferences */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Me"];
+                    };
+                };
+                /** @description Invalid profile field */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Current server and AI settings (without secrets) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ServerSettings"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/tmdb": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        api_key: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Saved TMDb key */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ServerSettings"];
+                    };
+                };
+                /** @description Invalid TMDb key */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+                /** @description Could not reach TMDb */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/llm/models/fetch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        provider: string;
+                        ollama_url?: string | null;
+                        gemini_api_key?: string | null;
+                        openai_base_url?: string | null;
+                        openai_api_key?: string | null;
+                        /** @default false */
+                        create_new_openai?: boolean;
+                        claude_api_key?: string | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Fetched available models */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            models: string[];
+                            details: {
+                                id: string;
+                                /** @enum {string} */
+                                tier: "Light" | "Medium" | "Heavy";
+                            }[];
+                        };
+                    };
+                };
+                /** @description Failed to fetch models */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/llm/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        order: string[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Updated provider order */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ServerSettings"];
+                    };
+                };
+                /** @description Invalid provider order */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/llm/auto-analyze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        enabled: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Updated auto-analyze toggle */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ServerSettings"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/llm/purposes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        disabled_purposes?: string[] | null;
+                        purpose_models?: {
+                            [key: string]: {
+                                provider: string;
+                                model: string;
+                            } | null;
+                        } | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Updated AI feature routing */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ServerSettings"];
+                    };
+                };
+                /** @description Invalid purpose model choice */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/llm/calls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    page?: number;
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Recent LLM call log (last 24 hours) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            total: number;
+                            page: number;
+                            total_pages: number;
+                            last_hour: number;
+                            last_day: number;
+                            failed_last_day: number;
+                            calls: components["schemas"]["LlmCallOut"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/llm/{provider}/default-model": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    provider: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        model: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Updated default model for provider */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ServerSettings"];
+                    };
+                };
+                /** @description Unknown provider or unsaved model */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/llm/{provider}/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query: {
+                    model: string;
+                };
+                header?: never;
+                path: {
+                    provider: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Removed saved model */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ServerSettings"];
+                    };
+                };
+                /** @description Cannot remove last active model */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+                /** @description Model not saved */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/llm/openai-endpoints/{endpoint_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    endpoint_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted OpenAI-compatible endpoint */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ServerSettings"];
+                    };
+                };
+                /** @description Invalid endpoint ID */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+                /** @description Endpoint not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/llm/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    provider: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Stopped using LLM provider (settings retained) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ServerSettings"];
+                    };
+                };
+                /** @description Unknown provider */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/llm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        provider: string;
+                        model?: string | null;
+                        /** @default true */
+                        set_as_default?: boolean;
+                        ollama_url?: string | null;
+                        ollama_model?: string | null;
+                        ollama_web_search_api_key?: string | null;
+                        /** @default false */
+                        clear_ollama_web_search_api_key?: boolean;
+                        ollama_searxng_url?: string | null;
+                        gemini_api_key?: string | null;
+                        gemini_model?: string | null;
+                        openai_name?: string | null;
+                        openai_base_url?: string | null;
+                        openai_api_key?: string | null;
+                        openai_model?: string | null;
+                        /** @default false */
+                        create_new_openai?: boolean;
+                        claude_api_key?: string | null;
+                        claude_model?: string | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Updated LLM provider settings */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ServerSettings"];
+                    };
+                };
+                /** @description Invalid provider settings or test prompt failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2780,828 +7345,561 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** AgainstTheGrainResponse */
-        AgainstTheGrainResponse: {
-            /** Score */
-            score: number;
-            /** Archetype */
-            archetype: string;
-            /** Summary */
-            summary: string;
-            /** Total Compared */
-            total_compared: number;
-            /** Divergent Count */
-            divergent_count: number;
-            /** Items */
-            items: components["schemas"]["DivergentTitle"][];
+        Me: {
+            id: number;
+            username: string;
+            display_name: string;
+            is_admin: boolean;
+            region: string;
+            languages: string[];
+            subscriptions: number[];
+            show_rent_buy: boolean;
+            show_continue_watching: boolean;
+            birth_year: number | null;
+            is_child: boolean;
+            max_certificate: string | null;
+            default_content_type: string;
+            recently_added_days: number;
         };
-        /** AskAnswer */
-        AskAnswer: {
-            /** Picks */
-            picks: components["schemas"]["AskPick"][];
-            /** Considered */
-            considered: number;
-        };
-        /** AskBody */
-        AskBody: {
-            /** Text */
-            text: string;
-        };
-        /** AskPick */
-        AskPick: {
-            /** Tmdb Id */
-            tmdb_id: number;
-            /** Why */
-            why: string;
-        };
-        /** AudienceReception */
-        AudienceReception: {
-            /**
-             * Consensus
-             * @enum {string}
-             */
-            consensus: "acclaimed" | "positive" | "mixed" | "divisive" | "negative" | "insufficient";
-            /** Summary */
-            summary: string;
-            /** Praised */
-            praised?: string[];
-            /** Criticisms */
-            criticisms?: string[];
-            /**
-             * Best For
-             * @default
-             */
-            best_for: string;
-            /**
-             * Review Count
-             * @default 0
-             */
-            review_count: number;
-            /**
-             * Web Grounded
-             * @default false
-             */
-            web_grounded: boolean;
-        };
-        /** AutoAnalyzeUpdate */
-        AutoAnalyzeUpdate: {
-            /** Enabled */
-            enabled: boolean;
-        };
-        /** AutoDownloadConfig */
-        AutoDownloadConfig: {
-            /**
-             * Enabled
-             * @default false
-             */
-            enabled: boolean;
-            /**
-             * Min Match
-             * @default 85
-             */
-            min_match: number;
-            /**
-             * Min Free Space Gb
-             * @default 20
-             */
-            min_free_space_gb: number;
-            /**
-             * Weekly Limit
-             * @default 3
-             */
-            weekly_limit: number;
-            /**
-             * Min Votes
-             * @default 500
-             */
-            min_votes: number;
-            /**
-             * Released Only
-             * @default true
-             */
-            released_only: boolean;
-        };
-        /** AutoDownloadHistoryItem */
-        AutoDownloadHistoryItem: {
-            /** Tmdb Id */
-            tmdb_id: number;
-            /** Title */
-            title: string;
-            /** Year */
-            year?: number | null;
-            /** Match Pct */
-            match_pct: number;
-            /** Root Folder */
-            root_folder?: string | null;
-            /** Queued At */
-            queued_at: string;
-        };
-        /** AutoDownloadLastRun */
-        AutoDownloadLastRun: {
-            /** Ran At */
-            ran_at: string;
-            /** Queued Count */
-            queued_count: number;
-            /**
-             * Skipped Low Space
-             * @default 0
-             */
-            skipped_low_space: number;
-            /**
-             * Skipped Weekly Cap
-             * @default 0
-             */
-            skipped_weekly_cap: number;
-            /**
-             * Skipped Votes
-             * @default 0
-             */
-            skipped_votes: number;
-            /**
-             * Skipped Unreleased
-             * @default 0
-             */
-            skipped_unreleased: number;
-            /** Detail */
-            detail: string;
-        };
-        /** AutoDownloadRunResponse */
-        AutoDownloadRunResponse: {
-            /** Queued Count */
-            queued_count: number;
-            /** Queued Items */
-            queued_items?: components["schemas"]["AutoDownloadHistoryItem"][];
-            /**
-             * Skipped Low Space
-             * @default 0
-             */
-            skipped_low_space: number;
-            /**
-             * Skipped Weekly Cap
-             * @default 0
-             */
-            skipped_weekly_cap: number;
-            /**
-             * Skipped Votes
-             * @default 0
-             */
-            skipped_votes: number;
-            /**
-             * Skipped Unreleased
-             * @default 0
-             */
-            skipped_unreleased: number;
-            /** Detail */
-            detail: string;
-            status: components["schemas"]["AutoDownloadStatusResponse"];
-        };
-        /** AutoDownloadStatusResponse */
-        AutoDownloadStatusResponse: {
-            /** Radarr Configured */
-            radarr_configured: boolean;
-            config: components["schemas"]["AutoDownloadConfig"];
-            /** Downloads This Week */
-            downloads_this_week: number;
-            /** Remaining Weekly Quota */
-            remaining_weekly_quota: number;
-            /** Root Folders */
-            root_folders?: components["schemas"]["RadarRootFolder"][];
-            /**
-             * Has Sufficient Space
-             * @default true
-             */
-            has_sufficient_space: boolean;
-            /** Min Free Space Bytes */
-            min_free_space_bytes?: number | null;
-            /** Min Free Space Formatted */
-            min_free_space_formatted?: string | null;
-            last_run?: components["schemas"]["AutoDownloadLastRun"] | null;
-            /** History */
-            history?: components["schemas"]["AutoDownloadHistoryItem"][];
-        };
-        /** AvailableModelOut */
-        AvailableModelOut: {
-            /** Id */
-            id: string;
-            /**
-             * Tier
-             * @enum {string}
-             */
-            tier: "Light" | "Medium" | "Heavy";
-        };
-        /** BackupOut */
-        BackupOut: {
-            /** Name */
-            name: string;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /** Size */
-            size: number;
-        };
-        /** Backups */
-        Backups: {
-            /** Folder */
-            folder: string;
-            /** Keep */
-            keep: number;
-            /** Every Hours */
-            every_hours: number;
-            /** Backups */
-            backups: components["schemas"]["BackupOut"][];
-        };
-        /** Ballot */
-        Ballot: {
-            /**
-             * Expires At
-             * Format: date-time
-             */
+        InviteOut: {
+            id: number;
+            token: string;
+            name: string | null;
+            created_by: string;
             expires_at: string;
-            /** Films */
+        };
+        VoteSessionOut: {
+            token: string;
+            expires_at: string;
+            voters: string[];
+            films: {
+                tmdb_id: number;
+                title: string;
+                year: number | null;
+                poster_path: string | null;
+                match: number | null;
+                tally: {
+                    yes: string[];
+                    maybe: string[];
+                    no: string[];
+                    seen: string[];
+                };
+                score: number | null;
+                added: boolean;
+            }[];
+        };
+        Ballot: {
+            expires_at: string;
             films: components["schemas"]["BallotFilm"][];
-            /** Votes */
             votes: {
                 [key: string]: "yes" | "maybe" | "no" | "seen";
             };
-            /** Can Add */
             can_add: boolean;
         };
-        /** BallotFilm */
         BallotFilm: {
-            /** Tmdb Id */
             tmdb_id: number;
-            /** Title */
             title: string;
-            /** Original Title */
             original_title: string;
-            /** Year */
             year: number | null;
-            /** Release Date */
-            release_date?: string | null;
-            /** Status */
-            status?: string | null;
-            /** Runtime */
+            release_date: string | null;
+            status: string | null;
             runtime: number | null;
-            /** Genres */
             genres: string[];
-            /** Poster Path */
             poster_path: string | null;
             availability: components["schemas"]["TitleAvailability"];
         };
-        /** BatchActionResponse */
-        BatchActionResponse: {
-            /** Updated Count */
-            updated_count: number;
-            /** Failed Count */
-            failed_count: number;
-            /** Errors */
-            errors?: string[];
-        };
-        /** BatchRadarrRequest */
-        BatchRadarrRequest: {
-            /** Tmdb Ids */
-            tmdb_ids: number[];
-        };
-        /** BatchRadarrResponse */
-        BatchRadarrResponse: {
-            /** Queued Count */
-            queued_count: number;
-            /** Failed Count */
-            failed_count: number;
-            /** Errors */
-            errors?: string[];
-        };
-        /** BatchReactionRequest */
-        BatchReactionRequest: {
-            /** Tmdb Ids */
-            tmdb_ids: number[];
-            /** Reaction */
-            reaction?: ("disliked" | "okay" | "liked" | "loved") | null;
-            /**
-             * Watched
-             * @default true
-             */
-            watched: boolean;
-        };
-        /** BatchReactionResponse */
-        BatchReactionResponse: {
-            /** Updated Count */
-            updated_count: number;
-            /** Failed Count */
-            failed_count: number;
-            /** Errors */
-            errors?: string[];
-        };
-        /** BatchShortlistRequest */
-        BatchShortlistRequest: {
-            /** Tmdb Ids */
-            tmdb_ids: number[];
-            /**
-             * Save
-             * @default true
-             */
-            save: boolean;
-            /**
-             * Scope
-             * @default user
-             * @enum {string}
-             */
-            scope: "user" | "group";
-        };
-        /** Body_add_guest_from_card_api_v1_guests_card_post */
-        Body_add_guest_from_card_api_v1_guests_card_post: {
-            /** Name */
-            name: string;
-            /** File */
-            file: string;
-        };
-        /** Body_restore_data_api_v1_me_import_post */
-        Body_restore_data_api_v1_me_import_post: {
-            /** File */
-            file: string;
-        };
-        /** Body_upload_export_api_v1_imports_post */
-        Body_upload_export_api_v1_imports_post: {
-            /** File */
-            file: string;
-        };
-        /** Candidate */
-        Candidate: {
-            /** Tmdb Id */
+        TitleAvailability: {
             tmdb_id: number;
-            /** Title */
+            on_jellyfin: boolean;
+            offers: {
+                provider_id: number;
+                name: string;
+                logo_path: string | null;
+                /** @enum {string} */
+                kind: "flatrate" | "free" | "ads" | "rent" | "buy";
+            }[];
+            other_offers: {
+                provider_id: number;
+                name: string;
+                logo_path: string | null;
+                /** @enum {string} */
+                kind: "flatrate" | "free" | "ads" | "rent" | "buy";
+            }[];
+            link: string | null;
+            checked_at: string | null;
+            stale: boolean;
+            in_theaters: boolean;
+        };
+        Backups: {
+            folder: string;
+            keep: number;
+            every_hours: number;
+            backups: {
+                name: string;
+                created_at: string;
+                size: number;
+            }[];
+        };
+        InProgressItem: {
+            tmdb_id: number;
             title: string;
-            /** Original Title */
-            original_title: string;
-            /** Original Language */
-            original_language: string;
-            /** Year */
             year: number | null;
-            /** Poster Path */
             poster_path: string | null;
-            /** Why */
-            why?: string | null;
+            runtime: number | null;
+            playback_position_ticks: number;
+            playback_percentage: number;
+            playback_updated_at: string | null;
+            jellyfin_item_id: string;
+            jellyfin_url: string | null;
+            match: number | null;
+            is_rewatch: boolean;
         };
-        /** CategoryStat */
-        CategoryStat: {
-            /** Count */
-            count: number;
-            /** Bytes */
-            bytes: number;
-            /** Formatted */
-            formatted: string;
-        };
-        /** ChildCreate */
-        ChildCreate: {
-            /** Name */
-            name: string;
-            /** Birth Year */
-            birth_year: number;
-        };
-        /** ChildOut */
-        ChildOut: {
-            /** Id */
+        RatingPromptItem: {
             id: number;
-            /** Name */
-            name: string;
-            /** Birth Year */
-            birth_year: number;
-            /** Max Certificate */
-            max_certificate: string;
-        };
-        /** ChildUpdate */
-        ChildUpdate: {
-            /** Name */
-            name: string;
-            /** Birth Year */
-            birth_year: number;
-        };
-        /** ClashHypothesis */
-        ClashHypothesis: {
-            /** Id */
-            id: string;
-            /** Question */
-            question: string;
-            /** Kind */
-            kind: string;
-            /** Tag Id */
-            tag_id?: string | null;
-            /** Feature Key */
-            feature_key?: string | null;
-            /** Answer */
-            answer?: boolean | null;
-            /** Effect */
-            effect?: string | null;
-        };
-        /** ClashHypothesisAnswer */
-        ClashHypothesisAnswer: {
-            /** Answer */
-            answer: boolean | null;
-        };
-        /** ClashHypothesisAnswerResponse */
-        ClashHypothesisAnswerResponse: {
-            /** Clash Hypotheses */
-            clash_hypotheses: components["schemas"]["ClashHypothesis"][];
-            /** Effect */
-            effect?: string | null;
-            /** Tags */
-            tags: string[];
-        };
-        /** CompactionResultOut */
-        CompactionResultOut: {
-            /** Titles Removed */
-            titles_removed: number;
-            /** Availability Removed */
-            availability_removed: number;
-            /** Cache Removed */
-            cache_removed: number;
-            /** Size Before */
-            size_before: number;
-            /** Size After */
-            size_after: number;
-        };
-        /** CompactionUpdate */
-        CompactionUpdate: {
-            /** Enabled */
-            enabled?: boolean | null;
-            /** Retention Days */
-            retention_days?: number | null;
-        };
-        /** ContentAdvisoryItem */
-        ContentAdvisoryItem: {
-            /**
-             * Level
-             * @enum {string}
-             */
-            level: "none" | "mild" | "moderate" | "severe" | "unknown";
-            /**
-             * Note
-             * @default
-             */
-            note: string;
-        };
-        /** DataExport */
-        DataExport: {
-            /**
-             * Format
-             * @default iwanttowatch
-             * @constant
-             */
-            format: "iwanttowatch";
-            /**
-             * Version
-             * @default 1
-             * @constant
-             */
-            version: 1;
-            /**
-             * Exported At
-             * Format: date-time
-             */
-            exported_at: string;
-            profile: components["schemas"]["ExportedProfile"];
-            /** Entries */
-            entries: components["schemas"]["ExportedEntry"][];
-            /** Feedback */
-            feedback: components["schemas"]["ExportedFeedback"][];
-            /**
-             * Shortlist
-             * @default []
-             */
-            shortlist: components["schemas"]["ExportedShortlistItem"][];
-            /**
-             * Favorite People
-             * @default []
-             */
-            favorite_people: components["schemas"]["ExportedFavoritePerson"][];
-        };
-        /** DeclutterBatchMarkRequest */
-        DeclutterBatchMarkRequest: {
-            /** Tmdb Ids */
-            tmdb_ids: number[];
-            /**
-             * Marked
-             * @default true
-             */
-            marked: boolean;
-        };
-        /** DeclutterCandidateItem */
-        DeclutterCandidateItem: {
-            /** Tmdb Id */
             tmdb_id: number;
-            /** Radarr Movie Id */
-            radarr_movie_id: number | null;
-            /** Title */
             title: string;
-            /** Year */
             year: number | null;
-            /** Poster Path */
             poster_path: string | null;
-            /** Original Language */
-            original_language: string | null;
-            /** Imdb Rating */
-            imdb_rating: number | null;
-            /** Category */
-            category: string;
-            /** Categories */
-            categories?: string[];
-            /** Reasons */
-            reasons: string[];
-            /** Size Bytes */
-            size_bytes: number;
-            /** Size Formatted */
-            size_formatted: string;
-            /** Has File */
-            has_file: boolean;
-            /** Monitored */
-            monitored: boolean;
-            /** Match Pct */
-            match_pct: number | null;
-            /** Is Protected */
-            is_protected: boolean;
-            /** Protection Reasons */
-            protection_reasons: string[];
-            /** Streaming Offers */
-            streaming_offers: string[];
-            /** Is Ignored */
-            is_ignored: boolean;
-            /**
-             * Is Marked
-             * @default false
-             */
-            is_marked: boolean;
-            /** Marked By */
-            marked_by?: string[];
+            created_at: string;
         };
-        /** DeclutterDeleteRequest */
-        DeclutterDeleteRequest: {
-            /** Tmdb Ids */
-            tmdb_ids: number[];
-            /**
-             * Delete Files
-             * @default true
-             */
-            delete_files: boolean;
-            /**
-             * Add Import Exclusion
-             * @default false
-             */
-            add_import_exclusion: boolean;
-        };
-        /** DeclutterDeleteResponse */
-        DeclutterDeleteResponse: {
-            /** Success */
-            success: boolean;
-            /** Deleted Count */
-            deleted_count: number;
-            /** Freed Bytes */
-            freed_bytes: number;
-            /** Freed Formatted */
-            freed_formatted: string;
-            /** Failed Count */
-            failed_count: number;
-            /** Errors */
-            errors: string[];
-        };
-        /** DeclutterIgnoreRequest */
-        DeclutterIgnoreRequest: {
-            /** Tmdb Id */
-            tmdb_id: number;
-            /**
-             * Ignored
-             * @default true
-             */
-            ignored: boolean;
-        };
-        /** DeclutterIgnoreResponse */
-        DeclutterIgnoreResponse: {
-            /** Tmdb Id */
-            tmdb_id: number;
-            /** Ignored */
-            ignored: boolean;
-        };
-        /** DeclutterInspection */
-        DeclutterInspection: {
-            /** Radarr Configured */
+        MissingCandidatesResponse: {
             radarr_configured: boolean;
-            /**
-             * Jellyfin Configured
-             * @default false
-             */
+            scope: string;
+            min_match: number;
+            total_missing: number;
+            to_request_count: number;
+            downloading_count: number;
+            downloaded_count: number;
+            root_folders: components["schemas"]["RadarRootFolder"][];
+            min_free_space_bytes: number | null;
+            min_free_space_formatted: string | null;
+            items: components["schemas"]["RadarItem"][];
+        };
+        RadarRootFolder: {
+            path: string;
+            free_space_bytes: number | null;
+            free_space_gb: number | null;
+            free_space_formatted: string | null;
+            below_threshold: boolean;
+        };
+        RadarItem: {
+            tmdb_id: number;
+            title: string;
+            original_title: string;
+            original_language: string;
+            year: number | null;
+            release_date: string | null;
+            status: string | null;
+            runtime: number | null;
+            poster_path: string | null;
+            genres: string[];
+            match_pct: number;
+            reasons: string[];
+            imdb: {
+                id: string;
+                rating: number;
+                votes: number;
+            } | null;
+            radarr_status: string;
+            radarr_movie_id: number | null;
+            radarr_url: string | null;
+            is_theatrical: boolean;
+            theatrical_release_date: string | null;
+        };
+        TheatricalRadarResponse: {
+            radarr_configured: boolean;
+            region: string;
+            total_theatrical: number;
+            to_track_count: number;
+            tracking_count: number;
+            downloaded_count: number;
+            items: components["schemas"]["RadarItem"][];
+        };
+        RadarQueueResponse: {
+            success: boolean;
+            requested_count: number;
+            failed_count: number;
+            items: {
+                tmdb_id: number;
+                title: string;
+                status: string;
+                detail: string;
+            }[];
+        };
+        AutoDownloadStatusResponse: {
+            radarr_configured: boolean;
+            config: components["schemas"]["AutoDownloadConfig"];
+            downloads_this_week: number;
+            remaining_weekly_quota: number;
+            root_folders: components["schemas"]["RadarRootFolder"][];
+            has_sufficient_space: boolean;
+            min_free_space_bytes: number | null;
+            min_free_space_formatted: string | null;
+            last_run: components["schemas"]["AutoDownloadLastRun"] | null;
+            history: components["schemas"]["AutoDownloadHistoryItem"][];
+        };
+        AutoDownloadConfig: {
+            /** @default false */
+            enabled: boolean;
+            /** @default 85 */
+            min_match: number;
+            /** @default 20 */
+            min_free_space_gb: number;
+            /** @default 3 */
+            weekly_limit: number;
+            /** @default 500 */
+            min_votes: number;
+            /** @default true */
+            released_only: boolean;
+        };
+        AutoDownloadLastRun: {
+            ran_at: string;
+            queued_count: number;
+            skipped_low_space: number;
+            skipped_weekly_cap: number;
+            skipped_votes: number;
+            skipped_unreleased: number;
+            detail: string;
+        };
+        AutoDownloadHistoryItem: {
+            tmdb_id: number;
+            title: string;
+            year: number | null;
+            match_pct: number;
+            root_folder: string | null;
+            queued_at: string;
+        };
+        AutoDownloadRunResponse: {
+            queued_count: number;
+            queued_items: components["schemas"]["AutoDownloadHistoryItem"][];
+            skipped_low_space: number;
+            skipped_weekly_cap: number;
+            skipped_votes: number;
+            skipped_unreleased: number;
+            detail: string;
+            status: components["schemas"]["AutoDownloadStatusResponse"];
+        };
+        RadarrShortlistStatus: {
+            configured: boolean;
+            auto_sync: boolean;
+            scope: string;
+            total_shortlisted: number;
+            unstreamable_count: number;
+            to_request_count: number;
+            downloading_count: number;
+            downloaded_count: number;
+            available_count: number;
+            /** @default 0 */
+            failed_count: number;
+            items: components["schemas"]["RadarrShortlistItemStatus"][];
+        };
+        RadarrShortlistItemStatus: {
+            tmdb_id: number;
+            title: string;
+            year: number | null;
+            status: string;
+            detail: string;
+        };
+        RadarrShortlistSyncResponse: {
+            configured: boolean;
+            auto_sync?: boolean;
+            scope: string;
+            total_shortlisted: number;
+            unstreamable_count: number;
+            to_request_count?: number;
+            /** @default 0 */
+            requested_count: number;
+            downloading_count: number;
+            downloaded_count: number;
+            available_count: number;
+            failed_count: number;
+            items: components["schemas"]["RadarrShortlistItemStatus"][];
+        };
+        RadarrMovieStatus: {
+            configured: boolean;
+            movie_id?: number | null;
+            title?: string | null;
+            has_file?: boolean;
+            monitored?: boolean;
+            is_available?: boolean;
+            status?: string | null;
+            radarr_url?: string | null;
+            error?: string | null;
+        };
+        DeclutterInspection: {
+            radarr_configured: boolean;
             jellyfin_configured: boolean;
-            /** Total Candidates */
             total_candidates: number;
-            /** Reclaimable Bytes */
             reclaimable_bytes: number;
-            /** Reclaimable Formatted */
             reclaimable_formatted: string;
-            /** Protected Count */
             protected_count: number;
-            /** Categories Summary */
             categories_summary: {
-                [key: string]: components["schemas"]["CategoryStat"];
+                [key: string]: {
+                    count: number;
+                    bytes: number;
+                    formatted: string;
+                };
             };
-            /** Items */
             items: components["schemas"]["DeclutterCandidateItem"][];
         };
-        /** DeclutterMarkRequest */
-        DeclutterMarkRequest: {
-            /** Tmdb Id */
+        DeclutterCandidateItem: {
             tmdb_id: number;
-            /**
-             * Marked
-             * @default true
-             */
-            marked: boolean;
-            /**
-             * For Everyone
-             * @default false
-             */
-            for_everyone: boolean;
+            radarr_movie_id: number | null;
+            title: string;
+            year: number | null;
+            poster_path: string | null;
+            original_language: string | null;
+            imdb_rating: number | null;
+            category: string;
+            categories: string[];
+            reasons: string[];
+            size_bytes: number;
+            size_formatted: string;
+            has_file: boolean;
+            monitored: boolean;
+            match_pct: number | null;
+            is_protected: boolean;
+            protection_reasons: string[];
+            streaming_offers: string[];
+            is_ignored: boolean;
+            is_marked: boolean;
+            marked_by: string[];
         };
-        /** DeclutterMarked */
-        DeclutterMarked: {
-            /** Tmdb Ids */
-            tmdb_ids: number[];
-        };
-        /** DeclutterUpgradeRequest */
-        DeclutterUpgradeRequest: {
-            /** Tmdb Ids */
-            tmdb_ids: number[];
-            /**
-             * Use Configured Profile
-             * @default true
-             */
-            use_configured_profile: boolean;
-        };
-        /** DeclutterUpgradeResponse */
-        DeclutterUpgradeResponse: {
-            /** Success */
+        DeclutterDeleteResponse: {
             success: boolean;
-            /** Upgraded Count */
-            upgraded_count: number;
-            /** Updated Profile Count */
-            updated_profile_count: number;
-            /** Failed Count */
+            deleted_count: number;
+            freed_bytes: number;
+            freed_formatted: string;
             failed_count: number;
-            /** Errors */
             errors: string[];
         };
-        /** DivergentTitle */
-        DivergentTitle: {
-            /** Tmdb Id */
+        ServerSettings: {
+            version: string;
+            update_check_enabled: boolean;
+            latest_version: string | null;
+            latest_release_url: string | null;
+            update_available: boolean;
+            update_checked_at: string | null;
+            tmdb_configured: boolean;
+            mcp_enabled: boolean;
+            home_assistant_enabled: boolean;
+            profiling_enabled: boolean;
+            ai_auto_analyze: boolean;
+            db_compact_enabled: boolean;
+            db_compact_days: number;
+            db_compact_last_at: string | null;
+            db_size_bytes: number;
+            llm: {
+                order: string[];
+                ollama_url: string | null;
+                ollama_model: string | null;
+                ollama_models: string[];
+                ollama_web_search_configured: boolean;
+                ollama_searxng_url: string | null;
+                gemini_configured: boolean;
+                gemini_model: string | null;
+                gemini_models: string[];
+                default_gemini_model: string;
+                openai_base_url: string | null;
+                openai_configured: boolean;
+                openai_model: string | null;
+                openai_models: string[];
+                openai_endpoints: {
+                    id: string;
+                    name: string;
+                    base_url: string;
+                    configured: boolean;
+                    model: string | null;
+                    models: string[];
+                }[];
+                default_openai_url: string;
+                default_openai_model: string;
+                claude_configured: boolean;
+                claude_model: string | null;
+                claude_models: string[];
+                default_claude_model: string;
+                disabled_purposes: string[];
+                purpose_models: {
+                    [key: string]: {
+                        provider: string;
+                        model: string;
+                    };
+                };
+            };
+            jellyfin: {
+                url: string | null;
+                linked_users: number;
+                library_movies: number;
+                unmatched: string[];
+                unmatched_count: number;
+                synced_at: string | null;
+                error: string | null;
+                webhook_at: string | null;
+                webhook_path: string | null;
+            };
+            imdb: {
+                enabled: boolean;
+                updated_at: string | null;
+                error: string | null;
+                rated_films: number;
+            };
+            radarr: {
+                configured: boolean;
+                url: string | null;
+                quality_profile_id: number | null;
+                root_folder_path: string | null;
+                minimum_availability: string;
+                auto_sync_shortlist: boolean;
+                profiles: {
+                    id: number;
+                    name: string;
+                }[];
+                root_folders: {
+                    id: number;
+                    path: string;
+                    free_space: number | null;
+                }[];
+                language_root_folders: {
+                    [key: string]: string;
+                };
+                error: string | null;
+            };
+        };
+        CompactionResultOut: {
+            titles_removed: number;
+            availability_removed: number;
+            cache_removed: number;
+            size_before: number;
+            size_after: number;
+        };
+        FeedPage: {
+            status: string;
+            step: string | null;
+            error: string | null;
+            built_at: string | null;
+            rescoring: boolean;
+            total: number;
+            items: components["schemas"]["FeedItem"][];
+            languages: components["schemas"]["LanguageCount"][];
+            genres: string[];
+            decades: number[];
+            certificates: string[];
+            platforms: components["schemas"]["PlatformCount"][];
+            shortlist_count: number;
+        };
+        FeedItem: {
             tmdb_id: number;
-            /** Title */
             title: string;
-            /** Original Title */
             original_title: string;
-            /** Original Language */
             original_language: string;
-            /** Year */
             year: number | null;
-            /** Poster Path */
+            release_date: string | null;
+            status: string | null;
+            runtime: number | null;
+            certificate: string | null;
             poster_path: string | null;
-            /** User Rating */
-            user_rating: number;
-            /** Consensus Rating */
-            consensus_rating: number;
-            /** Vote Count */
-            vote_count: number;
-            /** Divergence */
-            divergence: number;
-            /** Reaction */
-            reaction: string | null;
-            /** Tags */
-            tags: string[];
-            /** Note */
-            note: string | null;
-            /** Clash */
-            clash?: string | null;
-            /** Clash Hypotheses */
-            clash_hypotheses?: components["schemas"]["ClashHypothesis"][];
+            genres: string[];
+            moods: string[];
+            match: number;
+            reasons: string[];
+            availability: components["schemas"]["TitleAvailability"];
+            thumbs_up: boolean;
+            shortlisted: boolean;
+            assigned_children: number[];
+            imdb: {
+                id: string;
+                rating: number;
+                votes: number;
+            } | null;
+            is_theatrical: boolean;
+            theatrical_release_date: string | null;
         };
-        /** ExportedEntry */
-        ExportedEntry: {
-            /** Tmdb Id */
-            tmdb_id: number;
-            /**
-             * Title
-             * @default
-             */
-            title: string;
-            /** Year */
-            year?: number | null;
-            /**
-             * Source
-             * @enum {string}
-             */
-            source: "imdb" | "letterboxd" | "netflix" | "app" | "jellyfin" | "trakt";
-            /** Rating */
-            rating?: number | null;
-            /** Rated At */
-            rated_at?: string | null;
-            /**
-             * Watched
-             * @default false
-             */
-            watched: boolean;
-            /** Watched At */
-            watched_at?: string | null;
-            /**
-             * Favorite
-             * @default false
-             */
-            favorite: boolean;
-            /** Reaction */
-            reaction?: ("disliked" | "okay" | "liked" | "loved") | null;
-            /** Tags */
-            tags?: string[];
-            /** Note */
-            note?: string | null;
+        LanguageCount: {
+            language: string;
+            count: number;
         };
-        /** ExportedFavoritePerson */
-        ExportedFavoritePerson: {
-            /** Person Id */
-            person_id: number;
-            /** Name */
+        PlatformCount: {
+            key: string;
             name: string;
-            /** Role */
-            role?: string | null;
-            /** Profile Path */
-            profile_path?: string | null;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
+            logo_path: string | null;
+            count: number;
+            /** @default false */
+            free: boolean;
         };
-        /** ExportedFeedback */
-        ExportedFeedback: {
-            /** Tmdb Id */
+        AskAnswer: {
+            picks: components["schemas"]["AskPick"][];
+            considered: number;
+        };
+        AskPick: {
             tmdb_id: number;
-            /**
-             * Title
-             * @default
-             */
-            title: string;
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "up" | "down" | "dismissed" | "snoozed";
-            /** Until */
-            until?: string | null;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
+            why: string;
         };
-        /** ExportedProfile */
-        ExportedProfile: {
-            /** Region */
-            region: string;
-            /** Languages */
-            languages: string[];
-            /** Subscriptions */
-            subscriptions: number[];
-            /**
-             * Show Rent Buy
-             * @default false
-             */
-            show_rent_buy: boolean;
-            /**
-             * Show Continue Watching
-             * @default false
-             */
-            show_continue_watching: boolean;
-            /** Birth Year */
-            birth_year?: number | null;
+        FeedbackUpdate: {
+            /** @enum {string} */
+            kind: "up" | "down" | "dismissed" | "snoozed" | "seen";
         };
-        /** ExportedShortlistItem */
-        ExportedShortlistItem: {
-            /** Tmdb Id */
+        TitleDetail: {
             tmdb_id: number;
-            /**
-             * Title
-             * @default
-             */
             title: string;
-            /**
-             * Added At
-             * Format: date-time
-             */
-            added_at: string;
+            original_title: string;
+            original_language: string;
+            year: number | null;
+            release_date: string | null;
+            status: string | null;
+            runtime: number | null;
+            certificate: string | null;
+            poster_path: string | null;
+            backdrop_path: string | null;
+            overview: string;
+            tagline: string;
+            genres: string[];
+            moods: string[];
+            directors: {
+                id: number;
+                name: string;
+                profile_path?: string | null;
+            }[];
+            cast: {
+                id: number;
+                name: string;
+                profile_path?: string | null;
+            }[];
+            match: number | null;
+            reasons: string[];
+            seen: {
+                watched: boolean;
+                rating: number | null;
+                reaction: string | null;
+                tags: string[];
+                note: string | null;
+                favorite: boolean;
+            } | null;
+            availability: components["schemas"]["TitleAvailability"];
+            jellyfin_url: string | null;
+            trailer_url: string | null;
+            collection: components["schemas"]["TitleCollection"] | null;
+            imdb: {
+                id: string;
+                rating: number;
+                votes: number;
+            } | null;
+            themes_note: string | null;
+            family_watchability: components["schemas"]["FamilyWatchability"] | null;
+            audience_reception: components["schemas"]["AudienceReception"] | null;
+            shortlisted: boolean;
+            assigned_children: number[];
+            explanation: string | null;
+            clash: string | null;
+            clash_hypotheses: components["schemas"]["ClashHypothesis"][];
+            radarr: components["schemas"]["RadarrMovieStatus"] | null;
         };
-        /** FamilyWatchability */
+        TitleCollection: {
+            id: number;
+            name: string;
+        };
         FamilyWatchability: {
-            /** Score */
             score: number;
-            /** Recommended Age */
-            recommended_age?: string | null;
-            /** Summary */
+            recommended_age: string | null;
             summary: string;
             sex_nudity: components["schemas"]["ContentAdvisoryItem"];
             violence_gore: components["schemas"]["ContentAdvisoryItem"];
@@ -3609,2198 +7907,514 @@ export interface components {
             substances: components["schemas"]["ContentAdvisoryItem"];
             frightening: components["schemas"]["ContentAdvisoryItem"];
         };
-        /** FavoritePersonItem */
-        FavoritePersonItem: {
-            /** Person Id */
-            person_id: number;
-            /** Name */
-            name: string;
-            /** Role */
-            role?: string | null;
-            /** Profile Path */
-            profile_path?: string | null;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
+        ContentAdvisoryItem: {
+            /** @enum {string} */
+            level: "none" | "mild" | "moderate" | "severe" | "unknown";
+            /** @default  */
+            note: string;
         };
-        /** FavoriteToggleRequest */
-        FavoriteToggleRequest: {
-            /** Name */
-            name?: string | null;
-            /** Role */
-            role?: string | null;
-            /** Profile Path */
-            profile_path?: string | null;
+        AudienceReception: {
+            /** @enum {string} */
+            consensus: "acclaimed" | "positive" | "mixed" | "divisive" | "negative" | "insufficient";
+            summary: string;
+            praised: string[];
+            criticisms: string[];
+            best_for: string;
+            review_count: number;
+            web_grounded: boolean;
         };
-        /** FeedItem */
-        FeedItem: {
-            /** Tmdb Id */
-            tmdb_id: number;
-            /** Title */
-            title: string;
-            /** Original Title */
-            original_title: string;
-            /** Original Language */
-            original_language: string;
-            /** Year */
-            year: number | null;
-            /** Release Date */
-            release_date?: string | null;
-            /** Status */
-            status?: string | null;
-            /** Runtime */
-            runtime: number | null;
-            /** Certificate */
-            certificate?: string | null;
-            /** Poster Path */
-            poster_path: string | null;
-            /** Genres */
-            genres: string[];
-            /** Moods */
-            moods: string[];
-            /** Match */
-            match: number;
-            /** Reasons */
-            reasons: string[];
-            availability: components["schemas"]["TitleAvailability"];
-            /** Thumbs Up */
-            thumbs_up: boolean;
-            /** Shortlisted */
-            shortlisted: boolean;
-            /** Assigned Children */
-            assigned_children?: number[];
-            imdb: components["schemas"]["ImdbScore"] | null;
-            /**
-             * Is Theatrical
-             * @default false
-             */
-            is_theatrical: boolean;
-            /** Theatrical Release Date */
-            theatrical_release_date?: string | null;
-        };
-        /** FeedPage */
-        FeedPage: {
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "none" | "queued" | "building" | "ready" | "failed";
-            /** Step */
-            step: string | null;
-            /** Error */
-            error: string | null;
-            /** Built At */
-            built_at: string | null;
-            /** Rescoring */
-            rescoring: boolean;
-            /** Total */
-            total: number;
-            /** Items */
-            items: components["schemas"]["FeedItem"][];
-            /** Languages */
-            languages: components["schemas"]["LanguageCount"][];
-            /** Genres */
-            genres: string[];
-            /** Decades */
-            decades: number[];
-            /** Certificates */
-            certificates: string[];
-            /** Platforms */
-            platforms: components["schemas"]["PlatformCount"][];
-            /** Shortlist Count */
-            shortlist_count: number;
-        };
-        /** FeedbackOut */
-        FeedbackOut: {
-            /** Tmdb Id */
-            tmdb_id: number;
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "up" | "down" | "dismissed" | "snoozed" | "seen";
-            /** Until */
-            until: string | null;
-        };
-        /** FeedbackUpdate */
-        FeedbackUpdate: {
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "up" | "down" | "dismissed" | "snoozed" | "seen";
-        };
-        /** GroupItem */
-        GroupItem: {
-            /** Tmdb Id */
-            tmdb_id: number;
-            /** Title */
-            title: string;
-            /** Original Title */
-            original_title: string;
-            /** Original Language */
-            original_language: string;
-            /** Year */
-            year: number | null;
-            /** Release Date */
-            release_date?: string | null;
-            /** Status */
-            status?: string | null;
-            /** Runtime */
-            runtime: number | null;
-            /** Certificate */
-            certificate?: string | null;
-            /** Poster Path */
-            poster_path: string | null;
-            /** Genres */
-            genres: string[];
-            /** Moods */
-            moods: string[];
-            /** Match */
-            match: number;
-            /** Matches */
-            matches: components["schemas"]["MemberMatch"][];
-            /** Reasons */
-            reasons: string[];
-            availability: components["schemas"]["TitleAvailability"];
-            imdb: components["schemas"]["ImdbScore"] | null;
-            /** Shortlisted By */
-            shortlisted_by: string | null;
-            /** Assigned Children */
-            assigned_children?: number[];
-        };
-        /** GroupPage */
-        GroupPage: {
-            /** Total */
-            total: number;
-            /** Items */
-            items: components["schemas"]["GroupItem"][];
-            /** Platforms */
-            platforms: components["schemas"]["PlatformCount"][];
-            /** Shortlist Count */
-            shortlist_count: number;
-        };
-        /** GuestCreate */
-        GuestCreate: {
-            /** Name */
-            name: string;
-            /** Link */
-            link: string;
-        };
-        /** GuestOut */
-        GuestOut: {
-            /** Id */
-            id: number;
-            /** Name */
-            name: string;
-            /** From Card */
-            from_card: boolean;
-            /** Ratings */
-            ratings: number;
-            /**
-             * Fetched At
-             * Format: date-time
-             */
-            fetched_at: string;
-            /** Error */
-            error: string | null;
-        };
-        /** HTTPValidationError */
-        HTTPValidationError: {
-            /** Detail */
-            detail?: components["schemas"]["ValidationError"][];
-        };
-        /** HomeAssistantAskMovie */
-        HomeAssistantAskMovie: {
-            /** Tmdb Id */
-            tmdb_id: number;
-            /** Title */
-            title: string;
-            /** Year */
-            year?: number | null;
-            /** Match */
-            match?: number | null;
-            /** Imdb Rating */
-            imdb_rating?: number | null;
-            /** Poster Url */
-            poster_url?: string | null;
-            /** Overview */
-            overview?: string | null;
-            /**
-             * In Jellyfin
-             * @default false
-             */
-            in_jellyfin: boolean;
-            /**
-             * In Shortlist
-             * @default false
-             */
-            in_shortlist: boolean;
-            /**
-             * Streaming Services
-             * @default []
-             */
-            streaming_services: string[];
-            /** Why */
-            why: string;
-        };
-        /** HomeAssistantAskResponse */
-        HomeAssistantAskResponse: {
-            /** Picks */
-            picks: components["schemas"]["HomeAssistantAskMovie"][];
-            /** Considered */
-            considered: number;
-        };
-        /** HomeAssistantKey */
-        HomeAssistantKey: {
-            /** Key */
-            key: string;
-        };
-        /** HomeAssistantMovie */
-        HomeAssistantMovie: {
-            /** Tmdb Id */
-            tmdb_id: number;
-            /** Title */
-            title: string;
-            /** Year */
-            year?: number | null;
-            /** Match */
-            match?: number | null;
-            /** Imdb Rating */
-            imdb_rating?: number | null;
-            /** Poster Url */
-            poster_url?: string | null;
-            /** Overview */
-            overview?: string | null;
-            /**
-             * In Jellyfin
-             * @default false
-             */
-            in_jellyfin: boolean;
-            /**
-             * In Shortlist
-             * @default false
-             */
-            in_shortlist: boolean;
-            /**
-             * Streaming Services
-             * @default []
-             */
-            streaming_services: string[];
-        };
-        /** HomeAssistantPayload */
-        HomeAssistantPayload: {
-            /** User */
-            user: string;
-            /**
-             * Generated At
-             * Format: date-time
-             */
-            generated_at: string;
-            /**
-             * Server Version
-             * @default
-             */
-            server_version: string;
-            /**
-             * Radarr Configured
-             * @default false
-             */
-            radarr_configured: boolean;
-            /**
-             * Llm Configured
-             * @default false
-             */
-            llm_configured: boolean;
-            /** High Rated Recommendations */
-            high_rated_recommendations: components["schemas"]["HomeAssistantMovie"][];
-            /** Shortlisted */
-            shortlisted: components["schemas"]["HomeAssistantMovie"][];
-        };
-        /**
-         * ImdbScore
-         * @description IMDb's rating of a film, shown when an admin turned IMDb ratings on.
-         */
-        ImdbScore: {
-            /** Id */
+        ClashHypothesis: {
             id: string;
-            /** Rating */
-            rating: number;
-            /** Votes */
-            votes: number;
-        };
-        /** ImdbSettings */
-        ImdbSettings: {
-            /** Enabled */
-            enabled: boolean;
-            /** Updated At */
-            updated_at: string | null;
-            /** Error */
-            error: string | null;
-            /** Rated Films */
-            rated_films: number;
-        };
-        /** ImdbUpdate */
-        ImdbUpdate: {
-            /** Enabled */
-            enabled: boolean;
-        };
-        /** ImportCounts */
-        ImportCounts: {
-            /**
-             * Pending
-             * @default 0
-             */
-            pending: number;
-            /**
-             * Matched
-             * @default 0
-             */
-            matched: number;
-            /**
-             * Review
-             * @default 0
-             */
-            review: number;
-            /**
-             * Skipped
-             * @default 0
-             */
-            skipped: number;
-        };
-        /** ImportJobOut */
-        ImportJobOut: {
-            /** Id */
-            id: number;
-            /** Source */
-            source: string;
-            /** Filename */
-            filename: string;
-            /** Status */
-            status: string;
-            /** Error */
-            error: string | null;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /** Finished At */
-            finished_at: string | null;
-            counts: components["schemas"]["ImportCounts"];
-        };
-        /** ImportRowOut */
-        ImportRowOut: {
-            /** Id */
-            id: number;
-            /** Title */
-            title: string;
-            /** Year */
-            year: number | null;
-            /** Rating */
-            rating: number | null;
-            /** Status */
-            status: string;
-            /** Tmdb Id */
-            tmdb_id: number | null;
-            /** Candidates */
-            candidates: components["schemas"]["Candidate"][];
-            /** Message */
-            message: string | null;
-        };
-        /** InProgressItem */
-        InProgressItem: {
-            /** Tmdb Id */
-            tmdb_id: number;
-            /** Title */
-            title: string;
-            /** Year */
-            year: number | null;
-            /** Poster Path */
-            poster_path: string | null;
-            /** Runtime */
-            runtime: number | null;
-            /** Playback Position Ticks */
-            playback_position_ticks: number;
-            /** Playback Percentage */
-            playback_percentage: number;
-            /** Playback Updated At */
-            playback_updated_at: string | null;
-            /** Jellyfin Item Id */
-            jellyfin_item_id: string;
-            /** Jellyfin Url */
-            jellyfin_url: string | null;
-            /** Match */
-            match?: number | null;
-            /**
-             * Is Rewatch
-             * @default false
-             */
-            is_rewatch: boolean;
-        };
-        /** InviteCreate */
-        InviteCreate: {
-            /** Name */
-            name?: string | null;
-        };
-        /** InviteOut */
-        InviteOut: {
-            /** Id */
-            id: number;
-            /** Token */
-            token: string;
-            /** Name */
-            name: string | null;
-            /** Created By */
-            created_by: string;
-            /**
-             * Expires At
-             * Format: date-time
-             */
-            expires_at: string;
-        };
-        /** InvitePreview */
-        InvitePreview: {
-            /** Name */
-            name: string | null;
-            /** Invited By */
-            invited_by: string;
-            /** Jellyfin Login */
-            jellyfin_login: boolean;
-        };
-        /** JellyfinAccount */
-        JellyfinAccount: {
-            /** Server Configured */
-            server_configured: boolean;
-            /** Linked */
-            linked: boolean;
-            /** Can Unlink */
-            can_unlink: boolean;
-            /** Library Movies */
-            library_movies: number;
-            /** Watched */
-            watched: number;
-            /** Favorites */
-            favorites: number;
-        };
-        /** JellyfinLogin */
-        JellyfinLogin: {
-            /** Username */
-            username: string;
-            /** Password */
-            password: string;
-        };
-        /** JellyfinSettings */
-        JellyfinSettings: {
-            /** Url */
-            url: string | null;
-            /** Linked Users */
-            linked_users: number;
-            /** Library Movies */
-            library_movies: number;
-            /** Unmatched */
-            unmatched: string[];
-            /** Unmatched Count */
-            unmatched_count: number;
-            /** Synced At */
-            synced_at: string | null;
-            /** Error */
-            error: string | null;
-            /** Webhook At */
-            webhook_at: string | null;
-            /** Webhook Path */
-            webhook_path: string | null;
-        };
-        /** JellyfinUpdate */
-        JellyfinUpdate: {
-            /** Url */
-            url: string;
-            /** Api Key */
-            api_key?: string | null;
-        };
-        /** JoinRequest */
-        JoinRequest: {
-            /** Name */
-            name: string;
-        };
-        /** Joined */
-        Joined: {
-            /** Voter Token */
-            voter_token: string;
-        };
-        /** LanguageCount */
-        LanguageCount: {
-            /** Language */
-            language: string;
-            /** Count */
-            count: number;
-        };
-        /** LearnedPerson */
-        LearnedPerson: {
-            /** Id */
-            id: number;
-            /** Name */
-            name: string;
-            /** Role */
-            role: string;
-            /** Rated Count */
-            rated_count: number;
-            /** Average Rating */
-            average_rating: number;
-            /**
-             * Loved Count
-             * @default 0
-             */
-            loved_count: number;
-            /**
-             * Liked Count
-             * @default 0
-             */
-            liked_count: number;
-            /**
-             * Okay Count
-             * @default 0
-             */
-            okay_count: number;
-            /**
-             * Disliked Count
-             * @default 0
-             */
-            disliked_count: number;
-            /**
-             * Is Favorite
-             * @default false
-             */
-            is_favorite: boolean;
-            /** Profile Path */
-            profile_path?: string | null;
-        };
-        /** LlmActivity */
-        LlmActivity: {
-            /** Total */
-            total: number;
-            /** Page */
-            page: number;
-            /** Total Pages */
-            total_pages: number;
-            /** Last Hour */
-            last_hour: number;
-            /** Last Day */
-            last_day: number;
-            /** Failed Last Day */
-            failed_last_day: number;
-            /** Calls */
-            calls: components["schemas"]["LlmCallOut"][];
-        };
-        /** LlmAvailableModels */
-        LlmAvailableModels: {
-            /** Models */
-            models: string[];
-            /** Details */
-            details?: components["schemas"]["AvailableModelOut"][];
-        };
-        /** LlmCallOut */
-        LlmCallOut: {
-            /** Id */
-            id: number;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /** Purpose */
-            purpose: string;
-            /** Provider */
-            provider: string;
-            /** Model */
-            model: string;
-            /** User */
-            user: string | null;
-            /** System */
-            system: string;
-            /** Prompt */
-            prompt: string;
-            /** Reply */
-            reply: string | null;
-            /** Error */
-            error: string | null;
-            /** Duration Ms */
-            duration_ms: number;
-        };
-        /** LlmDefaultModel */
-        LlmDefaultModel: {
-            /** Model */
-            model: string;
-        };
-        /** LlmModelsFetch */
-        LlmModelsFetch: {
-            /** Provider */
-            provider: string;
-            /** Ollama Url */
-            ollama_url?: string | null;
-            /** Gemini Api Key */
-            gemini_api_key?: string | null;
-            /** Openai Base Url */
-            openai_base_url?: string | null;
-            /** Openai Api Key */
-            openai_api_key?: string | null;
-            /**
-             * Create New Openai
-             * @default false
-             */
-            create_new_openai: boolean;
-            /** Claude Api Key */
-            claude_api_key?: string | null;
-        };
-        /** LlmOrder */
-        LlmOrder: {
-            /** Order */
-            order: string[];
-        };
-        /** LlmPurposesUpdate */
-        LlmPurposesUpdate: {
-            /** Disabled Purposes */
-            disabled_purposes?: ("why" | "watchability" | "reception" | "themes" | "remakes" | "clash" | "ask" | "suggestions" | "persona" | "moods")[] | null;
-            /** Purpose Models */
-            purpose_models?: {
-                [key: string]: components["schemas"]["PurposeModel"] | null;
-            } | null;
-        };
-        /** LlmSettings */
-        LlmSettings: {
-            /** Order */
-            order: string[];
-            /** Ollama Url */
-            ollama_url: string | null;
-            /** Ollama Model */
-            ollama_model: string | null;
-            /** Ollama Models */
-            ollama_models?: string[];
-            /**
-             * Ollama Web Search Configured
-             * @default false
-             */
-            ollama_web_search_configured: boolean;
-            /** Ollama Searxng Url */
-            ollama_searxng_url?: string | null;
-            /** Gemini Configured */
-            gemini_configured: boolean;
-            /** Gemini Model */
-            gemini_model: string | null;
-            /** Gemini Models */
-            gemini_models?: string[];
-            /**
-             * Default Gemini Model
-             * @default gemini-flash-latest
-             */
-            default_gemini_model: string;
-            /** Openai Base Url */
-            openai_base_url?: string | null;
-            /**
-             * Openai Configured
-             * @default false
-             */
-            openai_configured: boolean;
-            /** Openai Model */
-            openai_model?: string | null;
-            /** Openai Models */
-            openai_models?: string[];
-            /** Openai Endpoints */
-            openai_endpoints?: components["schemas"]["OpenAIEndpointOut"][];
-            /**
-             * Default Openai Url
-             * @default https://api.openai.com/v1
-             */
-            default_openai_url: string;
-            /**
-             * Default Openai Model
-             * @default gpt-4o-mini
-             */
-            default_openai_model: string;
-            /**
-             * Claude Configured
-             * @default false
-             */
-            claude_configured: boolean;
-            /** Claude Model */
-            claude_model?: string | null;
-            /** Claude Models */
-            claude_models?: string[];
-            /**
-             * Default Claude Model
-             * @default claude-3-5-haiku-latest
-             */
-            default_claude_model: string;
-            /** Disabled Purposes */
-            disabled_purposes?: ("why" | "watchability" | "reception" | "themes" | "remakes" | "clash" | "ask" | "suggestions" | "persona" | "moods")[];
-            /** Purpose Models */
-            purpose_models?: {
-                [key: string]: components["schemas"]["PurposeModel"];
-            };
-        };
-        /** LlmUpdate */
-        LlmUpdate: {
-            /** Provider */
-            provider: string;
-            /** Model */
-            model?: string | null;
-            /**
-             * Set As Default
-             * @default true
-             */
-            set_as_default: boolean;
-            /** Ollama Url */
-            ollama_url?: string | null;
-            /** Ollama Web Search Api Key */
-            ollama_web_search_api_key?: string | null;
-            /**
-             * Clear Ollama Web Search Api Key
-             * @default false
-             */
-            clear_ollama_web_search_api_key: boolean;
-            /** Ollama Searxng Url */
-            ollama_searxng_url?: string | null;
-            /** Gemini Api Key */
-            gemini_api_key?: string | null;
-            /** Openai Name */
-            openai_name?: string | null;
-            /** Openai Base Url */
-            openai_base_url?: string | null;
-            /** Openai Api Key */
-            openai_api_key?: string | null;
-            /**
-             * Create New Openai
-             * @default false
-             */
-            create_new_openai: boolean;
-            /** Claude Api Key */
-            claude_api_key?: string | null;
-        };
-        /** LoginRequest */
-        LoginRequest: {
-            /** Username */
-            username: string;
-            /** Password */
-            password: string;
-        };
-        /** McpKey */
-        McpKey: {
-            /** Key */
-            key: string;
-        };
-        /** Me */
-        Me: {
-            /** Id */
-            id: number;
-            /** Username */
-            username: string;
-            /** Display Name */
-            display_name: string;
-            /** Is Admin */
-            is_admin: boolean;
-            /** Region */
-            region: string;
-            /** Languages */
-            languages: string[];
-            /** Subscriptions */
-            subscriptions: number[];
-            /**
-             * Show Rent Buy
-             * @default false
-             */
-            show_rent_buy: boolean;
-            /**
-             * Show Continue Watching
-             * @default false
-             */
-            show_continue_watching: boolean;
-            /** Birth Year */
-            birth_year: number | null;
-            /**
-             * Is Child
-             * @default false
-             */
-            is_child: boolean;
-            /** Max Certificate */
-            max_certificate?: string | null;
-            /**
-             * Default Content Type
-             * @default movies
-             */
-            default_content_type: string;
-            /**
-             * Recently Added Days
-             * @default 7
-             */
-            recently_added_days: number;
-        };
-        /** MemberMatch */
-        MemberMatch: {
-            /** Key */
-            key: string;
-            /** Name */
-            name: string;
-            /** Match */
-            match: number;
-        };
-        /** MissingCandidatesResponse */
-        MissingCandidatesResponse: {
-            /** Radarr Configured */
-            radarr_configured: boolean;
-            /** Scope */
-            scope: string;
-            /** Min Match */
-            min_match: number;
-            /** Total Missing */
-            total_missing: number;
-            /** To Request Count */
-            to_request_count: number;
-            /** Downloading Count */
-            downloading_count: number;
-            /** Downloaded Count */
-            downloaded_count: number;
-            /** Root Folders */
-            root_folders?: components["schemas"]["RadarRootFolder"][];
-            /** Min Free Space Bytes */
-            min_free_space_bytes?: number | null;
-            /** Min Free Space Formatted */
-            min_free_space_formatted?: string | null;
-            /** Items */
-            items: components["schemas"]["RadarItem"][];
-        };
-        /** MovieSeries */
-        MovieSeries: {
-            /** Collection Id */
-            collection_id?: number | null;
-            /** Name */
-            name?: string | null;
-            /** Overview */
-            overview?: string | null;
-            /** Poster Path */
-            poster_path?: string | null;
-            /** Backdrop Path */
-            backdrop_path?: string | null;
-            /** Parts */
-            parts?: components["schemas"]["SeriesFilm"][];
-        };
-        /** NewAccount */
-        NewAccount: {
-            /** Username */
-            username: string;
-            /** Display Name */
-            display_name: string;
-            /** Password */
-            password: string;
-        };
-        /** Offer */
-        Offer: {
-            /** Provider Id */
-            provider_id: number;
-            /** Name */
-            name: string;
-            /** Logo Path */
-            logo_path: string | null;
-            /** Kind */
+            question: string;
             kind: string;
+            /** @default null */
+            tag_id: string | null;
+            /** @default null */
+            feature_key: string | null;
+            /** @default null */
+            answer: boolean | null;
+            /** @default null */
+            effect: string | null;
         };
-        /** OpenAIEndpointOut */
-        OpenAIEndpointOut: {
-            /** Id */
-            id: string;
-            /** Name */
+        RelatedFilms: {
+            originals: {
+                tmdb_id: number;
+                title: string;
+                year: number | null;
+                original_language: string;
+                poster_path: string | null;
+            }[];
+            remakes: {
+                tmdb_id: number;
+                title: string;
+                year: number | null;
+                original_language: string;
+                poster_path: string | null;
+            }[];
+            suggested_by_ai: boolean;
+        };
+        MovieSeries: {
+            collection_id: number;
             name: string;
-            /** Base Url */
-            base_url: string;
-            /** Configured */
-            configured: boolean;
-            /** Model */
-            model?: string | null;
-            /** Models */
-            models?: string[];
-        };
-        /** OutlierTitle */
-        OutlierTitle: {
-            /** Tmdb Id */
-            tmdb_id: number;
-            /** Title */
-            title: string;
-            /** Original Title */
-            original_title: string;
-            /** Original Language */
-            original_language: string;
-            /** Year */
-            year: number | null;
-            /** Poster Path */
+            overview: string;
             poster_path: string | null;
-            /** Genres */
-            genres: string[];
-            /** User Rating */
-            user_rating: number;
-            /** Reaction */
-            reaction: string;
-            /** Tags */
-            tags: string[];
-            /** Note */
-            note: string | null;
-            /** Predicted Match */
-            predicted_match: number;
-            /** Divergence */
-            divergence: number;
-            /** Outlier Type */
-            outlier_type: string;
-            /** Liked Tags */
-            liked_tags: components["schemas"]["TagOption"][];
-            /** Disliked Tags */
-            disliked_tags: components["schemas"]["TagOption"][];
+            backdrop_path: string | null;
+            parts: components["schemas"]["SeriesFilm"][];
         };
-        /** OutliersOut */
-        OutliersOut: {
-            /** Total */
-            total: number;
-            /** Items */
-            items: components["schemas"]["OutlierTitle"][];
-        };
-        /** PeopleTasteOverview */
-        PeopleTasteOverview: {
-            /** Favorites */
-            favorites?: components["schemas"]["FavoritePersonItem"][];
-            /** Top Directors */
-            top_directors?: components["schemas"]["LearnedPerson"][];
-            /** Top Actors */
-            top_actors?: components["schemas"]["LearnedPerson"][];
-        };
-        /** Person */
-        Person: {
-            /** Id */
-            id: number;
-            /** Name */
-            name: string;
-            /** Max Certificate */
-            max_certificate?: string | null;
-        };
-        /** PersonAffinity */
-        PersonAffinity: {
-            /**
-             * Rated Count
-             * @default 0
-             */
-            rated_count: number;
-            /** Average Rating */
-            average_rating?: number | null;
-            /**
-             * Loved Count
-             * @default 0
-             */
-            loved_count: number;
-            /**
-             * Liked Count
-             * @default 0
-             */
-            liked_count: number;
-            /**
-             * Okay Count
-             * @default 0
-             */
-            okay_count: number;
-            /**
-             * Disliked Count
-             * @default 0
-             */
-            disliked_count: number;
-            /** Rated Films */
-            rated_films?: components["schemas"]["PersonCredit"][];
-        };
-        /** PersonCandidate */
-        PersonCandidate: {
-            /** Id */
-            id: number;
-            /** Name */
-            name: string;
-            /** Profile Path */
-            profile_path?: string | null;
-            /** Known For Department */
-            known_for_department?: string | null;
-            /** Why */
-            why?: string | null;
-        };
-        /** PersonCredit */
-        PersonCredit: {
-            /** Tmdb Id */
+        SeriesFilm: {
             tmdb_id: number;
-            /** Title */
             title: string;
-            /** Original Title */
             original_title: string;
-            /** Year */
-            year?: number | null;
-            /** Poster Path */
-            poster_path?: string | null;
-            /** Character */
-            character?: string | null;
-            /** Job */
-            job?: string | null;
-            /** Department */
-            department?: string | null;
-            /** Roles */
-            roles?: string[];
-            /** Vote Average */
-            vote_average?: number | null;
-            /** Vote Count */
-            vote_count?: number | null;
-            /** Imdb Rating */
-            imdb_rating?: number | null;
-            /** Imdb Votes */
-            imdb_votes?: number | null;
-            /** Match */
-            match?: number | null;
-            /**
-             * Popularity
-             * @default 0
-             */
-            popularity: number;
-            /**
-             * Popularity Score
-             * @default 0
-             */
-            popularity_score: number;
-            /** User Rating */
-            user_rating?: number | null;
-            /** User Reaction */
-            user_reaction?: string | null;
-            /**
-             * Watched
-             * @default false
-             */
+            original_language: string;
+            year: number | null;
+            release_date: string | null;
+            poster_path: string | null;
+            overview: string;
+            vote_average: number | null;
+            imdb: {
+                id: string;
+                rating: number;
+                votes: number;
+            } | null;
+            match: number | null;
+            seen: {
+                watched: boolean;
+                rating: number | null;
+                reaction: string | null;
+                tags: string[];
+                note: string | null;
+                favorite: boolean;
+            } | null;
+            shortlisted: boolean;
+            on_jellyfin: boolean;
+            streaming_services: string[];
+            is_current: boolean;
+        };
+        ClashHypothesisAnswerResponse: {
+            clash_hypotheses: components["schemas"]["ClashHypothesis"][];
+            effect: string | null;
+            tags: string[];
+        };
+        TitleReaction: {
+            tmdb_id: number;
+            title: string;
+            original_title: string;
+            year: number | null;
+            poster_path: string | null;
+            /** @enum {string|null} */
+            reaction: "disliked" | "okay" | "liked" | "loved" | null;
             watched: boolean;
-            /**
-             * In Library
-             * @default false
-             */
-            in_library: boolean;
-            /** Streaming Services */
-            streaming_services?: string[];
-            /** Streaming Offers */
-            streaming_offers?: components["schemas"]["Offer"][];
-        };
-        /** PersonCreditMatch */
-        PersonCreditMatch: {
-            /** Tmdb Id */
-            tmdb_id: number;
-            /** Match */
-            match?: number | null;
-            /** Imdb Rating */
-            imdb_rating?: number | null;
-            /** Imdb Votes */
-            imdb_votes?: number | null;
-        };
-        /** PersonDetail */
-        PersonDetail: {
-            /** Id */
-            id: number;
-            /** Name */
-            name: string;
-            /** Biography */
-            biography?: string | null;
-            /** Profile Path */
-            profile_path?: string | null;
-            /** Birthday */
-            birthday?: string | null;
-            /** Deathday */
-            deathday?: string | null;
-            /** Place Of Birth */
-            place_of_birth?: string | null;
-            /** Known For Department */
-            known_for_department?: string | null;
-            /**
-             * Is Favorite
-             * @default false
-             */
-            is_favorite: boolean;
-            affinity: components["schemas"]["PersonAffinity"];
-            /** Filmography */
-            filmography?: components["schemas"]["PersonCredit"][];
-        };
-        /** PersonMatchesRequest */
-        PersonMatchesRequest: {
-            /** Tmdb Ids */
-            tmdb_ids: number[];
-        };
-        /** PersonMatchesResponse */
-        PersonMatchesResponse: {
-            /** Matches */
-            matches?: components["schemas"]["PersonCreditMatch"][];
-        };
-        /** PersonRef */
-        PersonRef: {
-            /** Id */
-            id: number;
-            /** Name */
-            name: string;
-            /** Profile Path */
-            profile_path?: string | null;
-        };
-        /** PersonaOut */
-        PersonaOut: {
-            /** Text */
-            text: string | null;
-            /** Generated At */
-            generated_at: string | null;
-            /** Based On Ratings */
-            based_on_ratings: number;
-            /** Current Ratings */
-            current_ratings: number;
-            /** Min Ratings */
-            min_ratings: number;
-            /** Llm Configured */
-            llm_configured: boolean;
-            /** Refreshing */
-            refreshing: boolean;
-        };
-        /** PlatformCount */
-        PlatformCount: {
-            /** Key */
-            key: string;
-            /** Name */
-            name: string;
-            /** Logo Path */
-            logo_path: string | null;
-            /** Count */
-            count: number;
-            /**
-             * Free
-             * @default false
-             */
-            free: boolean;
-        };
-        /** ProfileUpdate */
-        ProfileUpdate: {
-            /** Birth Year */
-            birth_year?: number | null;
-            /** Default Content Type */
-            default_content_type?: string | null;
-            /** Show Continue Watching */
-            show_continue_watching?: boolean | null;
-            /** Recently Added Days */
-            recently_added_days?: number | null;
-            /** Languages */
-            languages?: string[] | null;
-        };
-        /** ProfilingUpdate */
-        ProfilingUpdate: {
-            /** Enabled */
-            enabled: boolean;
-        };
-        /** Provider */
-        Provider: {
-            /** Provider Id */
-            provider_id: number;
-            /** Name */
-            name: string;
-            /** Logo Path */
-            logo_path: string | null;
-        };
-        /** PurposeModel */
-        PurposeModel: {
-            /** Provider */
-            provider: string;
-            /** Model */
-            model: string;
-        };
-        /** RadarItem */
-        RadarItem: {
-            /** Tmdb Id */
-            tmdb_id: number;
-            /** Title */
-            title: string;
-            /** Original Title */
-            original_title: string;
-            /** Original Language */
-            original_language: string;
-            /** Year */
-            year: number | null;
-            /** Release Date */
-            release_date?: string | null;
-            /** Status */
-            status?: string | null;
-            /** Runtime */
-            runtime: number | null;
-            /** Poster Path */
-            poster_path: string | null;
-            /** Genres */
-            genres: string[];
-            /** Match Pct */
-            match_pct: number;
-            /** Reasons */
-            reasons: string[];
-            imdb: components["schemas"]["ImdbScore"] | null;
-            /** Radarr Status */
-            radarr_status: string;
-            /** Radarr Movie Id */
-            radarr_movie_id: number | null;
-            /** Radarr Url */
-            radarr_url: string | null;
-            /**
-             * Is Theatrical
-             * @default false
-             */
-            is_theatrical: boolean;
-            /** Theatrical Release Date */
-            theatrical_release_date?: string | null;
-        };
-        /** RadarQueueItemResult */
-        RadarQueueItemResult: {
-            /** Tmdb Id */
-            tmdb_id: number;
-            /** Title */
-            title: string;
-            /** Status */
-            status: string;
-            /** Detail */
-            detail: string;
-        };
-        /** RadarQueueRequest */
-        RadarQueueRequest: {
-            /** Tmdb Ids */
-            tmdb_ids: number[];
-            /** Minimum Availability */
-            minimum_availability?: string | null;
-        };
-        /** RadarQueueResponse */
-        RadarQueueResponse: {
-            /** Success */
-            success: boolean;
-            /** Requested Count */
-            requested_count: number;
-            /** Failed Count */
-            failed_count: number;
-            /** Items */
-            items: components["schemas"]["RadarQueueItemResult"][];
-        };
-        /** RadarRootFolder */
-        RadarRootFolder: {
-            /** Path */
-            path: string;
-            /** Free Space Bytes */
-            free_space_bytes?: number | null;
-            /** Free Space Gb */
-            free_space_gb?: number | null;
-            /** Free Space Formatted */
-            free_space_formatted?: string | null;
-            /**
-             * Below Threshold
-             * @default false
-             */
-            below_threshold: boolean;
-        };
-        /** RadarrMovieStatus */
-        RadarrMovieStatus: {
-            /** Configured */
-            configured: boolean;
-            /** Movie Id */
-            movie_id?: number | null;
-            /** Title */
-            title?: string | null;
-            /**
-             * Has File
-             * @default false
-             */
-            has_file: boolean;
-            /**
-             * Monitored
-             * @default false
-             */
-            monitored: boolean;
-            /**
-             * Is Available
-             * @default false
-             */
-            is_available: boolean;
-            /** Status */
-            status?: string | null;
-            /** Radarr Url */
-            radarr_url?: string | null;
-            /** Error */
-            error?: string | null;
-        };
-        /** RadarrProfile */
-        RadarrProfile: {
-            /** Id */
-            id: number;
-            /** Name */
-            name: string;
-        };
-        /** RadarrRootFolder */
-        RadarrRootFolder: {
-            /** Id */
-            id: number;
-            /** Path */
-            path: string;
-            /** Free Space */
-            free_space?: number | null;
-        };
-        /** RadarrSettings */
-        RadarrSettings: {
-            /** Configured */
-            configured: boolean;
-            /** Url */
-            url?: string | null;
-            /** Quality Profile Id */
-            quality_profile_id?: number | null;
-            /** Root Folder Path */
-            root_folder_path?: string | null;
-            /**
-             * Minimum Availability
-             * @default announced
-             */
-            minimum_availability: string;
-            /**
-             * Auto Sync Shortlist
-             * @default false
-             */
-            auto_sync_shortlist: boolean;
-            /** Profiles */
-            profiles?: components["schemas"]["RadarrProfile"][];
-            /** Root Folders */
-            root_folders?: components["schemas"]["RadarrRootFolder"][];
-            /** Language Root Folders */
-            language_root_folders?: {
-                [key: string]: string;
-            };
-            /** Error */
-            error?: string | null;
-        };
-        /** RadarrShortlistItemStatus */
-        RadarrShortlistItemStatus: {
-            /** Tmdb Id */
-            tmdb_id: number;
-            /** Title */
-            title: string;
-            /** Year */
-            year?: number | null;
-            /** Status */
-            status: string;
-            /** Detail */
-            detail?: string | null;
-        };
-        /** RadarrShortlistStatus */
-        RadarrShortlistStatus: {
-            /** Configured */
-            configured: boolean;
-            /** Auto Sync */
-            auto_sync: boolean;
-            /** Scope */
-            scope: string;
-            /** Total Shortlisted */
-            total_shortlisted: number;
-            /** Unstreamable Count */
-            unstreamable_count: number;
-            /** To Request Count */
-            to_request_count: number;
-            /** Downloading Count */
-            downloading_count: number;
-            /** Downloaded Count */
-            downloaded_count: number;
-            /** Available Count */
-            available_count: number;
-            /**
-             * Failed Count
-             * @default 0
-             */
-            failed_count: number;
-            /** Items */
-            items: components["schemas"]["RadarrShortlistItemStatus"][];
-        };
-        /** RadarrShortlistSyncRequest */
-        RadarrShortlistSyncRequest: {
-            /**
-             * Scope
-             * @default user
-             */
-            scope: string;
-            /** Tmdb Ids */
-            tmdb_ids?: number[] | null;
-        };
-        /** RadarrShortlistSyncResponse */
-        RadarrShortlistSyncResponse: {
-            /** Configured */
-            configured: boolean;
-            /** Scope */
-            scope: string;
-            /** Total Shortlisted */
-            total_shortlisted: number;
-            /** Unstreamable Count */
-            unstreamable_count: number;
-            /** Requested Count */
-            requested_count: number;
-            /** Downloading Count */
-            downloading_count: number;
-            /** Downloaded Count */
-            downloaded_count: number;
-            /** Available Count */
-            available_count: number;
-            /** Failed Count */
-            failed_count: number;
-            /** Items */
-            items: components["schemas"]["RadarrShortlistItemStatus"][];
-        };
-        /** RadarrUpdate */
-        RadarrUpdate: {
-            /** Url */
-            url: string;
-            /** Api Key */
-            api_key?: string | null;
-            /** Quality Profile Id */
-            quality_profile_id?: number | null;
-            /** Root Folder Path */
-            root_folder_path?: string | null;
-            /**
-             * Minimum Availability
-             * @default announced
-             */
-            minimum_availability: string;
-            /** Language Root Folders */
-            language_root_folders?: {
-                [key: string]: string;
-            };
-            /**
-             * Auto Sync Shortlist
-             * @default false
-             */
-            auto_sync_shortlist: boolean;
-        };
-        /** RatedTitle */
-        RatedTitle: {
-            /** Tmdb Id */
-            tmdb_id: number;
-            /** Title */
-            title: string;
-            /** Original Title */
-            original_title: string;
-            /** Original Language */
-            original_language: string;
-            /** Year */
-            year: number | null;
-            /** Poster Path */
-            poster_path: string | null;
-            /** Rating */
-            rating: number;
-            /** Rated At */
-            rated_at: string | null;
-            /** Source */
-            source: string;
-            /** Favorite */
-            favorite: boolean;
-            /** Reaction */
-            reaction: string | null;
-            /** Tags */
             tags: string[];
-            /** Note */
-            note?: string | null;
-            /** Match */
-            match?: number | null;
+            note: string | null;
+            liked_tags: {
+                id: string;
+                label: string;
+                /** @enum {string} */
+                group: "suggested" | "more";
+                /** @enum {string} */
+                category: "story" | "performances" | "craft" | "feel";
+                fits: boolean;
+            }[];
+            disliked_tags: {
+                id: string;
+                label: string;
+                /** @enum {string} */
+                group: "suggested" | "more";
+                /** @enum {string} */
+                category: "story" | "performances" | "craft" | "feel";
+                fits: boolean;
+            }[];
+            tag_aspects: {
+                id: string;
+                label: string;
+                good_id: string;
+                good_label: string;
+                bad_id: string;
+                bad_label: string;
+                extra_bad_ids: string[];
+                /** @enum {string} */
+                group: "suggested" | "more";
+                /** @enum {string} */
+                category: "story" | "performances" | "craft" | "feel";
+                fits: boolean;
+            }[];
         };
-        /** RatingPromptItem */
-        RatingPromptItem: {
-            /** Id */
-            id: number;
-            /** Tmdb Id */
-            tmdb_id: number;
-            /** Title */
-            title: string;
-            /** Year */
-            year: number | null;
-            /** Poster Path */
-            poster_path: string | null;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-        };
-        /** RatingsPage */
         RatingsPage: {
-            /** Total */
             total: number;
-            /**
-             * Total Unfiltered
-             * @default 0
-             */
             total_unfiltered: number;
-            /** Items */
             items: components["schemas"]["RatedTitle"][];
-            /** Languages */
             languages: components["schemas"]["LanguageCount"][];
-            /**
-             * Genres
-             * @default []
-             */
             genres: string[];
-            /**
-             * Decades
-             * @default []
-             */
             decades: number[];
-            /**
-             * Tags
-             * @default []
-             */
             tags: string[];
-            /**
-             * Reactions
-             * @default {}
-             */
             reactions: {
                 [key: string]: number;
             };
-            /**
-             * Top People
-             * @default []
-             */
             top_people: string[];
-            /**
-             * Has Notes Count
-             * @default 0
-             */
             has_notes_count: number;
-            /**
-             * Marked Count
-             * @default 0
-             */
             marked_count: number;
         };
-        /** ReactionUpdate */
-        ReactionUpdate: {
-            /** Reaction */
-            reaction?: ("disliked" | "okay" | "liked" | "loved") | null;
-            /**
-             * Watched
-             * @default true
-             */
-            watched: boolean;
-            /** Tags */
-            tags?: string[];
-            /**
-             * Note
-             * @default
-             */
-            note: string;
-        };
-        /** RecentlyAddedItem */
-        RecentlyAddedItem: {
-            /** Tmdb Id */
+        RatedTitle: {
             tmdb_id: number;
-            /** Title */
             title: string;
-            /** Original Title */
             original_title: string;
-            /** Original Language */
             original_language: string;
-            /** Year */
             year: number | null;
-            /** Runtime */
-            runtime: number | null;
-            /** Poster Path */
             poster_path: string | null;
-            /** Genres */
-            genres: string[];
-            /** Match */
-            match: number | null;
-            /** Reasons */
-            reasons?: string[];
-            availability: components["schemas"]["TitleAvailability"];
-            /** Digital Release Date */
-            digital_release_date?: string | null;
-            imdb?: components["schemas"]["ImdbScore"] | null;
-        };
-        /** RecentlyAddedResponse */
-        RecentlyAddedResponse: {
-            /** Items */
-            items: components["schemas"]["RecentlyAddedItem"][];
-            /** Days */
-            days: number;
-            /** Total */
-            total: number;
-        };
-        /** RelatedFilm */
-        RelatedFilm: {
-            /** Tmdb Id */
-            tmdb_id: number;
-            /** Title */
-            title: string;
-            /** Year */
-            year: number | null;
-            /** Original Language */
-            original_language: string;
-            /** Poster Path */
-            poster_path: string | null;
-        };
-        /** RelatedFilms */
-        RelatedFilms: {
-            /** Originals */
-            originals: components["schemas"]["RelatedFilm"][];
-            /** Remakes */
-            remakes: components["schemas"]["RelatedFilm"][];
-            /**
-             * Suggested By Ai
-             * @default false
-             */
-            suggested_by_ai: boolean;
-        };
-        /** Resolution */
-        Resolution: {
-            /** Tmdb Id */
-            tmdb_id: number | null;
-        };
-        /** RestoreSummary */
-        RestoreSummary: {
-            /** Entries */
-            entries: number;
-            /** Feedback */
-            feedback: number;
-            /** Skipped */
-            skipped: number;
-        };
-        /** SearchAiBody */
-        SearchAiBody: {
-            /** Query */
-            query: string;
-        };
-        /** SearchCatalogOut */
-        SearchCatalogOut: {
-            /** Movies */
-            movies: components["schemas"]["Candidate"][];
-            /** People */
-            people: components["schemas"]["PersonCandidate"][];
-        };
-        /** SearchResult */
-        SearchResult: {
-            /** Tmdb Id */
-            tmdb_id: number;
-            /** Title */
-            title: string;
-            /** Year */
-            year: number | null;
-            /** Poster Path */
-            poster_path: string | null;
-            /** On Ballot */
-            on_ballot: boolean;
-        };
-        /** SeenStatus */
-        SeenStatus: {
-            /** Rating */
             rating: number | null;
-            /** Reaction */
+            rated_at: string | null;
+            source: string;
+            favorite: boolean;
             reaction: string | null;
-        };
-        /** SeriesFilm */
-        SeriesFilm: {
-            /** Tmdb Id */
-            tmdb_id: number;
-            /** Title */
-            title: string;
-            /** Original Title */
-            original_title: string;
-            /** Original Language */
-            original_language: string;
-            /** Year */
-            year?: number | null;
-            /** Release Date */
-            release_date?: string | null;
-            /** Poster Path */
-            poster_path?: string | null;
-            /**
-             * Overview
-             * @default
-             */
-            overview: string;
-            /** Vote Average */
-            vote_average?: number | null;
-            imdb?: components["schemas"]["ImdbScore"] | null;
-            /** Match */
-            match?: number | null;
-            seen?: components["schemas"]["SeenStatus"] | null;
-            /**
-             * Shortlisted
-             * @default false
-             */
-            shortlisted: boolean;
-            /**
-             * On Jellyfin
-             * @default false
-             */
-            on_jellyfin: boolean;
-            /** Streaming Services */
-            streaming_services?: string[];
-            /**
-             * Is Current
-             * @default false
-             */
-            is_current: boolean;
-        };
-        /** ServerLogEntryOut */
-        ServerLogEntryOut: {
-            /** Id */
-            id: number;
-            /**
-             * Timestamp
-             * Format: date-time
-             */
-            timestamp: string;
-            /** Level */
-            level: string;
-            /** Logger */
-            logger: string;
-            /** Message */
-            message: string;
-        };
-        /** ServerLogsOut */
-        ServerLogsOut: {
-            /** Total */
-            total: number;
-            /** Entries */
-            entries: components["schemas"]["ServerLogEntryOut"][];
-        };
-        /** ServerSettings */
-        ServerSettings: {
-            /** Version */
-            version: string;
-            /**
-             * Update Check Enabled
-             * @default true
-             */
-            update_check_enabled: boolean;
-            /** Latest Version */
-            latest_version?: string | null;
-            /** Latest Release Url */
-            latest_release_url?: string | null;
-            /**
-             * Update Available
-             * @default false
-             */
-            update_available: boolean;
-            /** Update Checked At */
-            update_checked_at?: string | null;
-            /** Tmdb Configured */
-            tmdb_configured: boolean;
-            /** Mcp Enabled */
-            mcp_enabled: boolean;
-            /**
-             * Home Assistant Enabled
-             * @default false
-             */
-            home_assistant_enabled: boolean;
-            /**
-             * Profiling Enabled
-             * @default false
-             */
-            profiling_enabled: boolean;
-            /**
-             * Ai Auto Analyze
-             * @default false
-             */
-            ai_auto_analyze: boolean;
-            /**
-             * Db Compact Enabled
-             * @default false
-             */
-            db_compact_enabled: boolean;
-            /**
-             * Db Compact Days
-             * @default 30
-             */
-            db_compact_days: number;
-            /** Db Compact Last At */
-            db_compact_last_at?: string | null;
-            /**
-             * Db Size Bytes
-             * @default 0
-             */
-            db_size_bytes: number;
-            llm: components["schemas"]["LlmSettings"];
-            jellyfin: components["schemas"]["JellyfinSettings"];
-            imdb: components["schemas"]["ImdbSettings"];
-            radarr: components["schemas"]["RadarrSettings"];
-        };
-        /** SetupRequest */
-        SetupRequest: {
-            /** Username */
-            username: string;
-            /** Display Name */
-            display_name: string;
-            /** Password */
-            password: string;
-            /** Region */
-            region: string;
-            /** Languages */
-            languages?: string[];
-        };
-        /** SetupStatus */
-        SetupStatus: {
-            /** Complete */
-            complete: boolean;
-            /** Jellyfin Login */
-            jellyfin_login: boolean;
-        };
-        /** ShareOut */
-        ShareOut: {
-            /** Token */
-            token: string | null;
-        };
-        /** SharedLabel */
-        SharedLabel: {
-            /** Tmdb Id */
-            tmdb_id: number;
-            /** Value */
-            value: number;
-            /** Weight */
-            weight: number;
-            /** Explicit */
-            explicit: boolean;
-        };
-        /** SharedTaste */
-        SharedTaste: {
-            /**
-             * Format
-             * @constant
-             */
-            format: "iwanttowatch-taste";
-            /** Version */
-            version: number;
-            /** Labels */
-            labels: components["schemas"]["SharedLabel"][];
-            /** Seen */
-            seen: number[];
-        };
-        /** ShortlistSyncResponse */
-        ShortlistSyncResponse: {
-            /** Synced Count */
-            synced_count: number;
-            /** Skipped Count */
-            skipped_count: number;
-            /** Playlist Name */
-            playlist_name: string;
-        };
-        /** StreamingRegion */
-        StreamingRegion: {
-            /** Code */
-            code: string;
-            /** Name */
-            name: string;
-        };
-        /** StreamingUpdate */
-        StreamingUpdate: {
-            /** Region */
-            region: string;
-            /** Subscriptions */
-            subscriptions: number[];
-            /**
-             * Show Rent Buy
-             * @default false
-             */
-            show_rent_buy: boolean;
-        };
-        /**
-         * TagAspectOption
-         * @description One two-sided tag chip combining positive (✓) and negative (✕) tags.
-         */
-        TagAspectOption: {
-            /** Id */
-            id: string;
-            /** Label */
-            label: string;
-            /** Good Id */
-            good_id: string;
-            /** Good Label */
-            good_label: string;
-            /** Bad Id */
-            bad_id: string;
-            /** Bad Label */
-            bad_label: string;
-            /** Extra Bad Ids */
-            extra_bad_ids?: string[];
-            /**
-             * Group
-             * @enum {string}
-             */
-            group: "suggested" | "more";
-            /**
-             * Category
-             * @enum {string}
-             */
-            category: "story" | "performances" | "craft" | "feel";
-            /** Fits */
-            fits: boolean;
-        };
-        /** TagOption */
-        TagOption: {
-            /** Id */
-            id: string;
-            /** Label */
-            label: string;
-            /**
-             * Group
-             * @enum {string}
-             */
-            group: "suggested" | "more";
-            /**
-             * Category
-             * @enum {string}
-             */
-            category: "story" | "performances" | "craft" | "feel";
-            /** Fits */
-            fits: boolean;
-        };
-        /** Tally */
-        Tally: {
-            /** Yes */
-            yes: string[];
-            /** Maybe */
-            maybe: string[];
-            /** No */
-            no: string[];
-            /** Seen */
-            seen: string[];
-        };
-        /** TallyFilm */
-        TallyFilm: {
-            /** Tmdb Id */
-            tmdb_id: number;
-            /** Title */
-            title: string;
-            /** Year */
-            year: number | null;
-            /** Poster Path */
-            poster_path: string | null;
-            /** Match */
-            match: number | null;
-            tally: components["schemas"]["Tally"];
-            /** Score */
-            score: number | null;
-            /** Added */
-            added: boolean;
-        };
-        /** TheatricalRadarResponse */
-        TheatricalRadarResponse: {
-            /** Radarr Configured */
-            radarr_configured: boolean;
-            /** Region */
-            region: string;
-            /** Total Theatrical */
-            total_theatrical: number;
-            /** To Track Count */
-            to_track_count: number;
-            /** Tracking Count */
-            tracking_count: number;
-            /** Downloaded Count */
-            downloaded_count: number;
-            /** Items */
-            items: components["schemas"]["RadarItem"][];
-        };
-        /** TitleAvailability */
-        TitleAvailability: {
-            /** Tmdb Id */
-            tmdb_id: number;
-            /** On Jellyfin */
-            on_jellyfin: boolean;
-            /** Offers */
-            offers: components["schemas"]["Offer"][];
-            /** Other Offers */
-            other_offers?: components["schemas"]["Offer"][];
-            /** Link */
-            link: string | null;
-            /** Checked At */
-            checked_at: string | null;
-            /** Stale */
-            stale: boolean;
-            /**
-             * In Theaters
-             * @default false
-             */
-            in_theaters: boolean;
-        };
-        /** TitleCollection */
-        TitleCollection: {
-            /** Id */
-            id: number;
-            /** Name */
-            name: string;
-        };
-        /** TitleDetail */
-        TitleDetail: {
-            /** Tmdb Id */
-            tmdb_id: number;
-            /** Title */
-            title: string;
-            /** Original Title */
-            original_title: string;
-            /** Original Language */
-            original_language: string;
-            /** Year */
-            year: number | null;
-            /** Release Date */
-            release_date?: string | null;
-            /** Status */
-            status?: string | null;
-            /** Runtime */
-            runtime: number | null;
-            /** Certificate */
-            certificate?: string | null;
-            /** Poster Path */
-            poster_path: string | null;
-            /** Backdrop Path */
-            backdrop_path?: string | null;
-            /** Overview */
-            overview: string;
-            /** Tagline */
-            tagline: string;
-            /** Genres */
-            genres: string[];
-            /** Moods */
-            moods: string[];
-            /** Directors */
-            directors: components["schemas"]["PersonRef"][];
-            /** Cast */
-            cast: components["schemas"]["PersonRef"][];
-            /** Match */
-            match: number | null;
-            /** Reasons */
-            reasons: string[];
-            seen?: components["schemas"]["SeenStatus"] | null;
-            availability: components["schemas"]["TitleAvailability"];
-            /** Jellyfin Url */
-            jellyfin_url: string | null;
-            /** Trailer Url */
-            trailer_url?: string | null;
-            collection?: components["schemas"]["TitleCollection"] | null;
-            imdb: components["schemas"]["ImdbScore"] | null;
-            /** Themes Note */
-            themes_note?: string | null;
-            family_watchability?: components["schemas"]["FamilyWatchability"] | null;
-            audience_reception?: components["schemas"]["AudienceReception"] | null;
-            /**
-             * Shortlisted
-             * @default false
-             */
-            shortlisted: boolean;
-            /** Assigned Children */
-            assigned_children?: number[];
-            /** Explanation */
-            explanation?: string | null;
-            /** Clash */
-            clash?: string | null;
-            /** Clash Hypotheses */
-            clash_hypotheses?: components["schemas"]["ClashHypothesis"][];
-            radarr?: components["schemas"]["RadarrMovieStatus"] | null;
-        };
-        /** TitleReaction */
-        TitleReaction: {
-            /** Tmdb Id */
-            tmdb_id: number;
-            /** Title */
-            title: string;
-            /** Original Title */
-            original_title: string;
-            /** Year */
-            year: number | null;
-            /** Poster Path */
-            poster_path: string | null;
-            /** Reaction */
-            reaction: ("disliked" | "okay" | "liked" | "loved") | null;
-            /**
-             * Watched
-             * @default false
-             */
-            watched: boolean;
-            /** Tags */
             tags: string[];
-            /** Note */
             note: string | null;
-            /** Liked Tags */
+            match: number | null;
+        };
+        DivergentTitle: {
+            tmdb_id: number;
+            title: string;
+            original_title: string;
+            original_language: string;
+            year: number | null;
+            poster_path: string | null;
+            user_rating: number;
+            consensus_rating: number;
+            vote_count: number;
+            divergence: number;
+            reaction: string | null;
+            tags: string[];
+            note: string | null;
+            clash: string | null;
+            clash_hypotheses: components["schemas"]["ClashHypothesis"][];
+        };
+        OutlierTitle: {
+            tmdb_id: number;
+            title: string;
+            original_title: string;
+            original_language: string;
+            year: number | null;
+            poster_path: string | null;
+            genres: string[];
+            user_rating: number;
+            reaction: string;
+            tags: string[];
+            note: string | null;
+            predicted_match: number;
+            divergence: number;
+            outlier_type: string;
             liked_tags: components["schemas"]["TagOption"][];
-            /** Disliked Tags */
             disliked_tags: components["schemas"]["TagOption"][];
-            /** Tag Aspects */
-            tag_aspects: components["schemas"]["TagAspectOption"][];
         };
-        /** TmdbKey */
-        TmdbKey: {
-            /** Api Key */
-            api_key: string;
-        };
-        /** TmdbReview */
-        TmdbReview: {
-            /** Id */
+        TagOption: {
             id: string;
-            /** Author */
-            author: string;
-            /** Rating */
-            rating?: number | null;
-            /** Content */
-            content: string;
-            /** Created At */
-            created_at?: string | null;
-            /** Url */
-            url?: string | null;
+            label: string;
+            positive: boolean;
         };
-        /** TmdbReviewsOut */
-        TmdbReviewsOut: {
-            /** Reviews */
-            reviews?: components["schemas"]["TmdbReview"][];
+        Candidate: {
+            tmdb_id: number;
+            title: string;
+            original_title: string;
+            original_language: string;
+            year: number | null;
+            poster_path: string | null;
+            votes?: number;
+            why?: string | null;
         };
-        /** TogetherOptions */
+        PersonaOut: {
+            text: string | null;
+            generated_at: string | null;
+            based_on_ratings: number;
+            current_ratings: number;
+            min_ratings: number;
+            llm_configured: boolean;
+            refreshing: boolean;
+        };
+        LearnedPerson: {
+            id: number;
+            name: string;
+            role: string;
+            rated_count: number;
+            average_rating: number;
+            /** @default 0 */
+            loved_count: number;
+            /** @default 0 */
+            liked_count: number;
+            /** @default 0 */
+            okay_count: number;
+            /** @default 0 */
+            disliked_count: number;
+            /** @default false */
+            is_favorite: boolean;
+            profile_path: string | null;
+        };
+        PersonDetail: {
+            id: number;
+            name: string;
+            biography: string;
+            profile_path: string | null;
+            birthday: string | null;
+            deathday: string | null;
+            place_of_birth: string | null;
+            known_for_department: string | null;
+            is_favorite: boolean;
+            affinity: components["schemas"]["PersonAffinity"];
+            filmography: components["schemas"]["PersonCredit"][];
+        };
+        PersonAffinity: {
+            rated_count: number;
+            average_rating: number | null;
+            loved_count: number;
+            liked_count: number;
+            okay_count: number;
+            disliked_count: number;
+            rated_films: components["schemas"]["PersonCredit"][];
+        };
+        PersonCredit: {
+            tmdb_id: number;
+            title: string;
+            original_title: string;
+            year: number | null;
+            poster_path: string | null;
+            character: string | null;
+            job: string | null;
+            department: string;
+            roles: string[];
+            vote_average: number | null;
+            vote_count: number | null;
+            imdb_rating: number | null;
+            imdb_votes: number | null;
+            match: number | null;
+            popularity: number;
+            popularity_score: number;
+            user_rating: number | null;
+            user_reaction: string | null;
+            watched: boolean;
+            in_library: boolean;
+            streaming_services: string[];
+            streaming_offers: {
+                provider_id: number;
+                name: string;
+                logo_path: string | null;
+                /** @enum {string} */
+                kind: "flatrate" | "free" | "ads" | "rent" | "buy";
+            }[];
+        };
+        Provider: {
+            provider_id: number;
+            name: string;
+            logo_path: string | null;
+        };
+        RecentlyAddedResponse: {
+            items: components["schemas"]["RecentlyAddedItem"][];
+            days: number;
+            total: number;
+        };
+        RecentlyAddedItem: {
+            tmdb_id: number;
+            title: string;
+            original_title: string;
+            original_language: string;
+            year: number | null;
+            release_date: string | null;
+            poster_path: string | null;
+            genres: string[];
+            match: number | null;
+            imdb: {
+                id: string;
+                rating: number;
+                votes: number;
+            } | null;
+            offers: {
+                provider_id: number;
+                name: string;
+                logo_path: string | null;
+                /** @enum {string} */
+                kind: "flatrate" | "free" | "ads" | "rent" | "buy";
+            }[];
+            shortlisted: boolean;
+        };
+        ImportJobOut: {
+            id: number;
+            source: string;
+            filename: string;
+            status: string;
+            error: string | null;
+            created_at: string;
+            finished_at: string | null;
+            counts: {
+                total: number;
+                pending: number;
+                matched: number;
+                review: number;
+                skipped: number;
+            };
+        };
+        ImportRowOut: {
+            id: number;
+            title: string;
+            year: number | null;
+            rating: number | null;
+            status: string;
+            tmdb_id: number | null;
+            candidates: components["schemas"]["Candidate"][];
+            message: string | null;
+        };
+        ChildOut: {
+            id: number;
+            name: string;
+            birth_year: number;
+            max_certificate: string;
+        };
         TogetherOptions: {
-            /** Household */
-            household: components["schemas"]["Person"][];
-            /** Guests */
+            household: {
+                id: number;
+                name: string;
+                max_certificate: string | null;
+            }[];
             guests: components["schemas"]["GuestOut"][];
             share: components["schemas"]["ShareOut"];
         };
-        /** UpdatesUpdate */
-        UpdatesUpdate: {
-            /** Enabled */
-            enabled: boolean;
+        GuestOut: {
+            id: number;
+            name: string;
+            from_card: boolean;
+            ratings: number;
+            fetched_at: string;
+            error: string | null;
         };
-        /** ValidationError */
-        ValidationError: {
-            /** Location */
-            loc: (string | number)[];
-            /** Message */
-            msg: string;
-            /** Error Type */
-            type: string;
-            /** Input */
-            input?: unknown;
-            /** Context */
-            ctx?: Record<string, never>;
+        ShareOut: {
+            token: string | null;
         };
-        /** VoteCreate */
-        VoteCreate: {
-            /** Users */
-            users: number[];
+        GroupPage: {
+            total: number;
+            items: components["schemas"]["GroupItem"][];
+            platforms: components["schemas"]["PlatformCount"][];
+            shortlist_count: number;
         };
-        /** VoteSessionOut */
-        VoteSessionOut: {
-            /** Token */
-            token: string;
+        GroupItem: {
+            tmdb_id: number;
+            title: string;
+            original_title: string;
+            original_language: string;
+            year: number | null;
+            release_date: string | null;
+            status: string | null;
+            runtime: number | null;
+            certificate: string | null;
+            poster_path: string | null;
+            genres: string[];
+            moods: string[];
+            match: number;
+            matches: {
+                key: string;
+                name: string;
+                match: number;
+            }[];
+            reasons: string[];
+            availability: components["schemas"]["TitleAvailability"];
+            imdb: {
+                id: string;
+                rating: number;
+                votes: number;
+            } | null;
+            shortlisted_by: string | null;
+            assigned_children: number[];
+        };
+        DataExport: {
             /**
-             * Expires At
-             * Format: date-time
-             */
-            expires_at: string;
-            /** Voters */
-            voters: string[];
-            /** Films */
-            films: components["schemas"]["TallyFilm"][];
-        };
-        /** VoteUpdate */
-        VoteUpdate: {
-            /**
-             * Choice
+             * @default iwanttowatch
              * @enum {string}
              */
-            choice: "yes" | "maybe" | "no" | "seen";
+            format: "iwanttowatch";
+            /**
+             * @default 1
+             * @enum {number}
+             */
+            version: 1;
+            exported_at: string;
+            profile: {
+                region: string;
+                languages: string[];
+                subscriptions: number[];
+                /** @default false */
+                show_rent_buy: boolean;
+                /** @default false */
+                show_continue_watching: boolean;
+                birth_year?: number | null;
+            };
+            entries: {
+                tmdb_id: number;
+                /** @default  */
+                title: string;
+                /** @default null */
+                year: number | null;
+                /** @enum {string} */
+                source: "imdb" | "letterboxd" | "netflix" | "app" | "jellyfin" | "trakt";
+                /** @default null */
+                rating: number | null;
+                /** @default null */
+                rated_at: string | null;
+                /** @default false */
+                watched: boolean;
+                /** @default null */
+                watched_at: string | null;
+                /** @default false */
+                favorite: boolean;
+                /**
+                 * @default null
+                 * @enum {string|null}
+                 */
+                reaction: "disliked" | "okay" | "liked" | "loved" | null;
+                /** @default [] */
+                tags: string[];
+                /** @default null */
+                note: string | null;
+            }[];
+            feedback: {
+                tmdb_id: number;
+                /** @default  */
+                title: string;
+                /** @enum {string} */
+                kind: "up" | "down" | "dismissed" | "snoozed" | "seen";
+                /** @default null */
+                until: string | null;
+                created_at: string;
+            }[];
+            /** @default [] */
+            shortlist: {
+                tmdb_id: number;
+                /** @default  */
+                title: string;
+                added_at: string;
+            }[];
+            /** @default [] */
+            favorite_people: {
+                person_id: number;
+                name: string;
+                /** @default null */
+                role: string | null;
+                /** @default null */
+                profile_path: string | null;
+                created_at: string;
+            }[];
+        };
+        RestoreSummary: {
+            entries: number;
+            feedback: number;
+            skipped: number;
+        };
+        LlmCallOut: {
+            id: number;
+            created_at: string;
+            purpose: string;
+            provider: string;
+            model: string;
+            user: string | null;
+            system: string;
+            prompt: string;
+            reply: string | null;
+            error: string | null;
+            duration_ms: number;
         };
     };
     responses: never;
@@ -5810,4977 +8424,4 @@ export interface components {
     pathItems: never;
 }
 export type $defs = Record<string, never>;
-export interface operations {
-    setup_status_api_v1_setup_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SetupStatus"];
-                };
-            };
-        };
-    };
-    complete_setup_api_v1_setup_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SetupRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Me"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    login_api_v1_auth_login_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LoginRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Me"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    logout_api_v1_auth_logout_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    me_api_v1_me_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Me"];
-                };
-            };
-        };
-    };
-    update_profile_api_v1_me_profile_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ProfileUpdate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Me"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    read_settings_api_v1_settings_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ServerSettings"];
-                };
-            };
-        };
-    };
-    set_tmdb_key_api_v1_settings_tmdb_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TmdbKey"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ServerSettings"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    set_jellyfin_api_v1_settings_jellyfin_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["JellyfinUpdate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ServerSettings"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    disconnect_jellyfin_api_v1_settings_jellyfin_delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ServerSettings"];
-                };
-            };
-        };
-    };
-    sync_jellyfin_api_v1_settings_jellyfin_sync_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-        };
-    };
-    set_radarr_api_v1_settings_radarr_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RadarrUpdate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ServerSettings"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    disconnect_radarr_api_v1_settings_radarr_delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ServerSettings"];
-                };
-            };
-        };
-    };
-    fetch_llm_models_api_v1_settings_llm_models_fetch_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LlmModelsFetch"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LlmAvailableModels"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    order_llms_api_v1_settings_llm_order_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LlmOrder"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ServerSettings"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    set_llm_default_model_api_v1_settings_llm__provider__default_model_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                provider: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LlmDefaultModel"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ServerSettings"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    remove_llm_model_api_v1_settings_llm__provider__models_delete: {
-        parameters: {
-            query: {
-                model: string;
-            };
-            header?: never;
-            path: {
-                provider: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ServerSettings"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    delete_openai_endpoint_api_v1_settings_llm_openai_endpoints__endpoint_id__delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                endpoint_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ServerSettings"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    remove_llm_api_v1_settings_llm__provider__delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                provider: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ServerSettings"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    set_llm_api_v1_settings_llm_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LlmUpdate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ServerSettings"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    set_imdb_api_v1_settings_imdb_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ImdbUpdate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ServerSettings"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    set_updates_api_v1_settings_updates_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdatesUpdate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ServerSettings"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    check_updates_api_v1_settings_updates_check_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ServerSettings"];
-                };
-            };
-        };
-    };
-    set_profiling_api_v1_settings_profiling_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ProfilingUpdate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ServerSettings"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    set_ai_auto_analyze_api_v1_settings_llm_auto_analyze_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AutoAnalyzeUpdate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ServerSettings"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    set_llm_purposes_api_v1_settings_llm_purposes_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LlmPurposesUpdate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ServerSettings"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    set_compaction_api_v1_settings_compaction_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CompactionUpdate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ServerSettings"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    run_compaction_api_v1_settings_compaction_run_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CompactionResultOut"];
-                };
-            };
-        };
-    };
-    create_mcp_key_api_v1_settings_mcp_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["McpKey"];
-                };
-            };
-        };
-    };
-    remove_mcp_key_api_v1_settings_mcp_delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ServerSettings"];
-                };
-            };
-        };
-    };
-    create_home_assistant_key_api_v1_settings_home_assistant_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HomeAssistantKey"];
-                };
-            };
-        };
-    };
-    remove_home_assistant_key_api_v1_settings_home_assistant_delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ServerSettings"];
-                };
-            };
-        };
-    };
-    read_llm_calls_api_v1_settings_llm_calls_get: {
-        parameters: {
-            query?: {
-                page?: number;
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LlmActivity"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    read_server_logs_api_v1_settings_logs_get: {
-        parameters: {
-            query?: {
-                level?: "ALL" | "INFO" | "WARNING" | "ERROR";
-                search?: string | null;
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ServerLogsOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    clear_server_logs_api_v1_settings_logs_delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ServerLogsOut"];
-                };
-            };
-        };
-    };
-    list_imports_api_v1_imports_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ImportJobOut"][];
-                };
-            };
-        };
-    };
-    upload_export_api_v1_imports_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "multipart/form-data": components["schemas"]["Body_upload_export_api_v1_imports_post"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ImportJobOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_rows_api_v1_imports__job_id__rows_get: {
-        parameters: {
-            query?: {
-                status?: string;
-            };
-            header?: never;
-            path: {
-                job_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ImportRowOut"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    retry_import_api_v1_imports__job_id__retry_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                job_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ImportJobOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    resolve_row_api_v1_imports__job_id__rows__row_id__resolve_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                job_id: number;
-                row_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["Resolution"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ImportRowOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_ratings_api_v1_ratings_get: {
-        parameters: {
-            query?: {
-                limit?: number;
-                offset?: number;
-                query?: string | null;
-                reaction?: string | null;
-                language?: string | null;
-                genre?: string | null;
-                person?: string | null;
-                tag?: string | null;
-                decade?: number | null;
-                year_min?: number | null;
-                year_max?: number | null;
-                watch_on?: string | null;
-                has_note?: boolean | null;
-                favorite?: boolean | null;
-                marked?: boolean | null;
-                sort?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RatingsPage"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_divergent_ratings_api_v1_me_divergent_ratings_get: {
-        parameters: {
-            query?: {
-                limit?: number;
-                threshold?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DivergentTitle"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_against_the_grain_api_v1_me_against_the_grain_get: {
-        parameters: {
-            query?: {
-                limit?: number;
-                threshold?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AgainstTheGrainResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_outliers_api_v1_ratings_outliers_get: {
-        parameters: {
-            query?: {
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OutliersOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    confirm_outlier_api_v1_ratings_outliers__tmdb_id__confirm_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                tmdb_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    search_catalog_api_v1_catalog_search_get: {
-        parameters: {
-            query: {
-                query: string;
-                year?: number | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Candidate"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    search_catalog_all_endpoint_api_v1_catalog_search_all_get: {
-        parameters: {
-            query: {
-                query: string;
-                year?: number | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SearchCatalogOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    search_catalog_ai_endpoint_api_v1_catalog_search_ai_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SearchAiBody"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SearchCatalogOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    read_persona_api_v1_me_persona_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PersonaOut"];
-                };
-            };
-        };
-    };
-    regenerate_persona_api_v1_me_persona_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PersonaOut"];
-                };
-            };
-        };
-    };
-    set_reactions_batch_api_v1_titles_batch_reaction_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["BatchReactionRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BatchReactionResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    read_reaction_api_v1_titles__tmdb_id__reaction_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                tmdb_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TitleReaction"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    set_reaction_api_v1_titles__tmdb_id__reaction_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                tmdb_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ReactionUpdate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TitleReaction"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    clear_reaction_api_v1_titles__tmdb_id__reaction_delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                tmdb_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    clear_rating_keep_watched_api_v1_titles__tmdb_id__clear_rating_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                tmdb_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    read_jellyfin_account_api_v1_me_jellyfin_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["JellyfinAccount"];
-                };
-            };
-        };
-    };
-    link_jellyfin_account_api_v1_me_jellyfin_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["JellyfinLogin"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["JellyfinAccount"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    unlink_jellyfin_account_api_v1_me_jellyfin_delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["JellyfinAccount"];
-                };
-            };
-        };
-    };
-    list_in_progress_api_v1_me_in_progress_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InProgressItem"][];
-                };
-            };
-        };
-    };
-    list_rating_prompts_api_v1_me_rating_prompts_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RatingPromptItem"][];
-                };
-            };
-        };
-    };
-    dismiss_rating_prompt_api_v1_me_rating_prompts__tmdb_id__delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                tmdb_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    dismiss_rating_prompt_api_v1_me_rating_prompts__tmdb_id__dismiss_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                tmdb_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    sync_shortlist_to_jellyfin_api_v1_jellyfin_sync_shortlist_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ShortlistSyncResponse"];
-                };
-            };
-        };
-    };
-    jellyfin_webhook_api_v1_webhooks_jellyfin_post: {
-        parameters: {
-            query?: {
-                token?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_regions_api_v1_streaming_regions_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StreamingRegion"][];
-                };
-            };
-        };
-    };
-    list_providers_api_v1_streaming_providers_get: {
-        parameters: {
-            query?: {
-                region?: string | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Provider"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    set_streaming_api_v1_me_streaming_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["StreamingUpdate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Me"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    read_availability_api_v1_availability_get: {
-        parameters: {
-            query: {
-                ids: number[];
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TitleAvailability"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_recently_added_streaming_api_v1_streaming_recently_added_get: {
-        parameters: {
-            query?: {
-                /** @description Window in days (default: 7) */
-                days?: number;
-                /** @description Maximum number of films to return */
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RecentlyAddedResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    read_feed_api_v1_feed_get: {
-        parameters: {
-            query?: {
-                available_only?: boolean;
-                unavailable_only?: boolean;
-                theatrical?: boolean;
-                recently_added?: boolean;
-                platforms?: string[];
-                language?: string | null;
-                genre?: string | null;
-                decade?: number | null;
-                year_min?: number | null;
-                year_max?: number | null;
-                max_certificate?: string | null;
-                shortlist?: boolean;
-                hide_shortlisted?: boolean;
-                age_limit?: boolean;
-                sort?: "recommended" | "match" | "rating" | "newest" | "oldest" | "shortest";
-                only?: number[];
-                content_type?: string | null;
-                offset?: number;
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FeedPage"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    ask_feed_api_v1_feed_ask_post: {
-        parameters: {
-            query?: {
-                available_only?: boolean;
-                unavailable_only?: boolean;
-                platforms?: string[];
-                language?: string | null;
-                genre?: string | null;
-                decade?: number | null;
-                year_min?: number | null;
-                year_max?: number | null;
-                max_certificate?: string | null;
-                shortlist?: boolean;
-                hide_shortlisted?: boolean;
-                age_limit?: boolean;
-                content_type?: string | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AskBody"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AskAnswer"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    refresh_feed_api_v1_feed_refresh_post: {
-        parameters: {
-            query?: {
-                language?: string | null;
-                genre?: string | null;
-                content_type?: string | null;
-                theatrical?: boolean;
-                recently_added?: boolean;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    give_feedback_api_v1_titles__tmdb_id__feedback_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                tmdb_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["FeedbackUpdate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FeedbackOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    undo_feedback_api_v1_titles__tmdb_id__feedback_delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                tmdb_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    add_to_shortlist_api_v1_titles__tmdb_id__shortlist_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                tmdb_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    remove_from_shortlist_api_v1_titles__tmdb_id__shortlist_delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                tmdb_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    read_shortlist_radarr_status_api_v1_titles_shortlist_radarr_get: {
-        parameters: {
-            query?: {
-                scope?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RadarrShortlistStatus"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    batch_request_shortlist_radarr_api_v1_titles_shortlist_radarr_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["RadarrShortlistSyncRequest"] | null;
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RadarrShortlistSyncResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    read_title_api_v1_titles__tmdb_id__get: {
-        parameters: {
-            query?: {
-                include_radarr?: boolean;
-            };
-            header?: never;
-            path: {
-                tmdb_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TitleDetail"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    read_title_remakes_api_v1_titles__tmdb_id__remakes_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                tmdb_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RelatedFilms"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    read_title_series_api_v1_titles__tmdb_id__series_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                tmdb_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MovieSeries"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    read_title_radarr_api_v1_titles__tmdb_id__radarr_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                tmdb_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RadarrMovieStatus"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    download_via_radarr_api_v1_titles__tmdb_id__radarr_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                tmdb_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RadarrMovieStatus"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    write_title_themes_api_v1_titles__tmdb_id__themes_post: {
-        parameters: {
-            query?: {
-                force?: boolean;
-            };
-            header?: never;
-            path: {
-                tmdb_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TitleDetail"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    analyze_title_watchability_api_v1_titles__tmdb_id__watchability_post: {
-        parameters: {
-            query?: {
-                force?: boolean;
-            };
-            header?: never;
-            path: {
-                tmdb_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TitleDetail"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    read_title_reviews_api_v1_titles__tmdb_id__reviews_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                tmdb_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TmdbReviewsOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    analyze_title_reception_api_v1_titles__tmdb_id__reception_post: {
-        parameters: {
-            query?: {
-                force?: boolean;
-            };
-            header?: never;
-            path: {
-                tmdb_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TitleDetail"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    explain_title_api_v1_titles__tmdb_id__why_post: {
-        parameters: {
-            query?: {
-                force?: boolean;
-            };
-            header?: never;
-            path: {
-                tmdb_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TitleDetail"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    explain_title_clash_api_v1_titles__tmdb_id__clash_post: {
-        parameters: {
-            query?: {
-                refresh?: boolean;
-            };
-            header?: never;
-            path: {
-                tmdb_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TitleDetail"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    answer_title_clash_hypothesis_api_v1_titles__tmdb_id__clash__hypothesis_id__post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                tmdb_id: number;
-                hypothesis_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ClashHypothesisAnswer"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClashHypothesisAnswerResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    batch_shortlist_api_v1_titles_batch_shortlist_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["BatchShortlistRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BatchActionResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    batch_download_via_radarr_api_v1_titles_batch_radarr_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["BatchRadarrRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BatchRadarrResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    export_data_api_v1_me_export_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DataExport"];
-                };
-            };
-        };
-    };
-    restore_data_api_v1_me_import_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "multipart/form-data": components["schemas"]["Body_restore_data_api_v1_me_import_post"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RestoreSummary"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    read_backups_api_v1_backups_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Backups"];
-                };
-            };
-        };
-    };
-    create_backup_api_v1_backups_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Backups"];
-                };
-            };
-        };
-    };
-    download_backup_api_v1_backups__name__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                name: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    together_options_api_v1_together_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TogetherOptions"];
-                };
-            };
-        };
-    };
-    together_picks_api_v1_together_picks_get: {
-        parameters: {
-            query?: {
-                users?: number[];
-                guests?: number[];
-                available_only?: boolean;
-                unavailable_only?: boolean;
-                platforms?: string[];
-                shortlist?: boolean;
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GroupPage"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    add_to_group_shortlist_api_v1_together_shortlist__tmdb_id__put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                tmdb_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    remove_from_group_shortlist_api_v1_together_shortlist__tmdb_id__delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                tmdb_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    add_guest_api_v1_guests_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["GuestCreate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GuestOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    add_guest_from_card_api_v1_guests_card_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "multipart/form-data": components["schemas"]["Body_add_guest_from_card_api_v1_guests_card_post"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GuestOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    remove_guest_api_v1_guests__guest_id__delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                guest_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    create_share_api_v1_me_share_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ShareOut"];
-                };
-            };
-        };
-    };
-    revoke_share_api_v1_me_share_delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    download_taste_card_api_v1_me_taste_card_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SharedTaste"];
-                };
-            };
-        };
-    };
-    read_share_api_v1_shared__token__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                token: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SharedTaste"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_children_api_v1_children_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ChildOut"][];
-                };
-            };
-        };
-    };
-    create_child_api_v1_children_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ChildCreate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ChildOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    update_child_api_v1_children__child_id__put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                child_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ChildUpdate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ChildOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    delete_child_api_v1_children__child_id__delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                child_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    switch_to_child_api_v1_children__child_id__switch_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                child_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Me"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    exit_child_api_v1_children_exit_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Me"];
-                };
-            };
-        };
-    };
-    assign_to_child_api_v1_children__child_id__shortlist__tmdb_id__put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                child_id: number;
-                tmdb_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    unassign_from_child_api_v1_children__child_id__shortlist__tmdb_id__delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                child_id: number;
-                tmdb_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    read_vote_api_v1_together_vote_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["VoteSessionOut"] | null;
-                };
-            };
-        };
-    };
-    start_vote_api_v1_together_vote_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["VoteCreate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["VoteSessionOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    close_vote_api_v1_together_vote_delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    read_ballot_api_v1_vote__token__get: {
-        parameters: {
-            query?: never;
-            header?: {
-                "x-voter"?: string | null;
-            };
-            path: {
-                token: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Ballot"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    join_vote_api_v1_vote__token__join_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                token: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["JoinRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Joined"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    cast_vote_api_v1_vote__token__votes__tmdb_id__put: {
-        parameters: {
-            query?: never;
-            header?: {
-                "x-voter"?: string | null;
-            };
-            path: {
-                token: string;
-                tmdb_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["VoteUpdate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    search_for_ballot_api_v1_vote__token__search_get: {
-        parameters: {
-            query: {
-                query: string;
-            };
-            header?: never;
-            path: {
-                token: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SearchResult"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    add_to_ballot_api_v1_vote__token__films__tmdb_id__post: {
-        parameters: {
-            query?: never;
-            header?: {
-                "x-voter"?: string | null;
-            };
-            path: {
-                token: string;
-                tmdb_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_invites_api_v1_invites_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InviteOut"][];
-                };
-            };
-        };
-    };
-    create_invite_api_v1_invites_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["InviteCreate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InviteOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    revoke_invite_api_v1_invites__invite_id__delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                invite_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    preview_invite_api_v1_invites__token__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                token: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InvitePreview"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    accept_invite_api_v1_invites__token__accept_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                token: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["NewAccount"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Me"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_declutter_candidates_api_v1_library_declutter_get: {
-        parameters: {
-            query?: {
-                /** @description Filter to a specific category or comma-separated list of categories */
-                category?: string | null;
-                /** @description Combine mode for multiple categories: 'all' (AND) or 'any' (OR) */
-                categories_mode?: string;
-                /** @description Include previously ignored titles */
-                include_ignored?: boolean;
-                /** @description Whitelist filter: 'hide', 'only', or 'all' */
-                whitelist?: string | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DeclutterInspection"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    delete_candidates_api_v1_library_declutter_delete_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DeclutterDeleteRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DeclutterDeleteResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    upgrade_candidates_api_v1_library_declutter_upgrade_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DeclutterUpgradeRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DeclutterUpgradeResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    ignore_candidate_api_v1_library_declutter_ignore_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DeclutterIgnoreRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DeclutterIgnoreResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    read_marked_api_v1_library_declutter_marked_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DeclutterMarked"];
-                };
-            };
-        };
-    };
-    mark_candidate_api_v1_library_declutter_mark_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DeclutterMarkRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DeclutterMarked"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    mark_candidates_batch_api_v1_library_declutter_mark_batch_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DeclutterBatchMarkRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DeclutterMarked"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_missing_candidates_api_v1_library_radar_missing_get: {
-        parameters: {
-            query?: {
-                /** @description Minimum predicted match percentage */
-                min_match?: number;
-                /** @description Scope: 'user' or 'group' */
-                scope?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MissingCandidatesResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_theatrical_candidates_api_v1_library_radar_theatrical_get: {
-        parameters: {
-            query?: {
-                /** @description Minimum predicted match percentage */
-                min_match?: number;
-                /** @description ISO 3166-1 country code (defaults to user region) */
-                region?: string | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TheatricalRadarResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    queue_candidates_api_v1_library_radar_queue_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RadarQueueRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RadarQueueResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_auto_download_settings_api_v1_library_radar_auto_download_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AutoDownloadStatusResponse"];
-                };
-            };
-        };
-    };
-    update_auto_download_settings_api_v1_library_radar_auto_download_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AutoDownloadConfig"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AutoDownloadStatusResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    trigger_auto_downloader_api_v1_library_radar_auto_download_run_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AutoDownloadRunResponse"];
-                };
-            };
-        };
-    };
-    get_favorites_api_v1_people_favorites_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FavoritePersonItem"][];
-                };
-            };
-        };
-    };
-    get_people_taste_api_v1_people_taste_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PeopleTasteOverview"];
-                };
-            };
-        };
-    };
-    get_person_api_v1_people__person_id__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                person_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PersonDetail"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    compute_person_matches_api_v1_people__person_id__matches_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                person_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PersonMatchesRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PersonMatchesResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    add_favorite_api_v1_people__person_id__favorite_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                person_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["FavoriteToggleRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    remove_favorite_api_v1_people__person_id__favorite_delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                person_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    home_assistant_feed_api_v1_integrations_home_assistant_get: {
-        parameters: {
-            query?: {
-                username?: string | null;
-                limit?: number;
-                min_match?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HomeAssistantPayload"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    home_assistant_search_api_v1_integrations_home_assistant_search_get: {
-        parameters: {
-            query: {
-                query: string;
-                year?: number | null;
-                username?: string | null;
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HomeAssistantMovie"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    home_assistant_batch_reaction_api_v1_integrations_home_assistant_titles_batch_reaction_post: {
-        parameters: {
-            query?: {
-                username?: string | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["BatchReactionRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BatchReactionResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    home_assistant_batch_shortlist_api_v1_integrations_home_assistant_titles_batch_shortlist_post: {
-        parameters: {
-            query?: {
-                username?: string | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["BatchShortlistRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BatchActionResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    home_assistant_batch_radarr_api_v1_integrations_home_assistant_titles_batch_radarr_post: {
-        parameters: {
-            query?: {
-                username?: string | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["BatchRadarrRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BatchRadarrResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    home_assistant_read_marked_api_v1_integrations_home_assistant_declutter_marked_get: {
-        parameters: {
-            query?: {
-                username?: string | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DeclutterMarked"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    home_assistant_mark_batch_api_v1_integrations_home_assistant_declutter_mark_batch_post: {
-        parameters: {
-            query?: {
-                username?: string | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DeclutterBatchMarkRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DeclutterMarked"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    home_assistant_add_shortlist_api_v1_integrations_home_assistant_titles__tmdb_id__shortlist_put: {
-        parameters: {
-            query?: {
-                username?: string | null;
-            };
-            header?: never;
-            path: {
-                tmdb_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    home_assistant_remove_shortlist_api_v1_integrations_home_assistant_titles__tmdb_id__shortlist_delete: {
-        parameters: {
-            query?: {
-                username?: string | null;
-            };
-            header?: never;
-            path: {
-                tmdb_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    home_assistant_radarr_status_api_v1_integrations_home_assistant_titles__tmdb_id__radarr_get: {
-        parameters: {
-            query?: {
-                username?: string | null;
-            };
-            header?: never;
-            path: {
-                tmdb_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RadarrMovieStatus"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    home_assistant_request_radarr_api_v1_integrations_home_assistant_titles__tmdb_id__radarr_post: {
-        parameters: {
-            query?: {
-                username?: string | null;
-            };
-            header?: never;
-            path: {
-                tmdb_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RadarrMovieStatus"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    home_assistant_title_detail_api_v1_integrations_home_assistant_titles__tmdb_id__get: {
-        parameters: {
-            query?: {
-                username?: string | null;
-            };
-            header?: never;
-            path: {
-                tmdb_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TitleDetail"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    home_assistant_title_remakes_api_v1_integrations_home_assistant_titles__tmdb_id__remakes_get: {
-        parameters: {
-            query?: {
-                username?: string | null;
-            };
-            header?: never;
-            path: {
-                tmdb_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RelatedFilms"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    home_assistant_title_series_api_v1_integrations_home_assistant_titles__tmdb_id__series_get: {
-        parameters: {
-            query?: {
-                username?: string | null;
-            };
-            header?: never;
-            path: {
-                tmdb_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MovieSeries"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    home_assistant_title_reception_api_v1_integrations_home_assistant_titles__tmdb_id__reception_post: {
-        parameters: {
-            query?: {
-                username?: string | null;
-                force?: boolean;
-            };
-            header?: never;
-            path: {
-                tmdb_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TitleDetail"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    home_assistant_person_detail_api_v1_integrations_home_assistant_people__person_id__get: {
-        parameters: {
-            query?: {
-                username?: string | null;
-            };
-            header?: never;
-            path: {
-                person_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PersonDetail"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    home_assistant_set_reaction_api_v1_integrations_home_assistant_titles__tmdb_id__reaction_put: {
-        parameters: {
-            query?: {
-                username?: string | null;
-            };
-            header?: never;
-            path: {
-                tmdb_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ReactionUpdate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TitleReaction"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    home_assistant_clear_reaction_api_v1_integrations_home_assistant_titles__tmdb_id__reaction_delete: {
-        parameters: {
-            query?: {
-                username?: string | null;
-            };
-            header?: never;
-            path: {
-                tmdb_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    home_assistant_ask_api_v1_integrations_home_assistant_ask_post: {
-        parameters: {
-            query?: {
-                username?: string | null;
-                available_only?: boolean;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AskBody"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HomeAssistantAskResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-}
+export type operations = Record<string, never>;

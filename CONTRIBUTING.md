@@ -12,7 +12,7 @@ Everyone works in this repository, in parallel, on branches; `main` only changes
 4. **Open a pull request** early as a draft if you want feedback. Its title becomes the commit message on `main`, so describe what changes for the people using iWantToWatch.
 5. **Merge once the checks pass and a maintainer approves.** Pull requests are squashed into one commit and the branch is deleted.
 
-`main` is always releasable: every merge automatically increments the patch version, creates a `vX.Y.Z` GitHub release, and publishes the matching Docker image (`latest`, `X.Y.Z`, and `X.Y`). To bump the minor or major version, update `version` in `server/pyproject.toml` in your pull request.
+`main` is always releasable: every merge automatically increments the patch version, creates a `vX.Y.Z` GitHub release, and publishes the matching Docker image (`latest`, `X.Y.Z`, and `X.Y`). To bump the minor or major version, update `version` in `server/package.json` in your pull request.
 
 ### Working in git worktrees
 
@@ -25,7 +25,6 @@ cd .git_worktrees/<task-name>
 
 # 2. Install dependencies inside the worktree and make your change
 pnpm install --frozen-lockfile
-cd server && uv sync --frozen && cd ..
 
 # 3. Stage only the files you changed (never `git add .`), commit, and push
 git add <file1> <file2>
@@ -44,16 +43,15 @@ git branch -D <task-name>
 
 ## Development setup
 
-Requirements: [uv](https://docs.astral.sh/uv/), Node.js 26, and pnpm 12.
+Requirements: Node.js 22+ (Docker/CI uses Node.js 26) and pnpm 12.
 
 ```sh
+pnpm install
+
 # API server on http://localhost:8080 (data in server/data/)
-cd server
-uv sync
-uv run iwanttowatch serve
+pnpm dev:server
 
 # Web app on http://localhost:5173, proxying /api to the server
-pnpm install
 pnpm dev:web
 ```
 
@@ -62,26 +60,20 @@ pnpm dev:web
 Run these before opening a pull request; CI runs the same ones on every pull request.
 
 ```sh
-cd server
-uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pytest
-cd ..
+pnpm test:core && pnpm typecheck:core && pnpm lint:core
+pnpm test:engine && pnpm typecheck:engine && pnpm lint:engine
+pnpm test:server && pnpm typecheck:server && pnpm lint:server
 pnpm lint:web && pnpm build:web
+pnpm typecheck:mobile && pnpm typecheck:tv
 ```
 
 ## Changing the API
 
-The TypeScript client in `packages/api-client` is generated from the server's OpenAPI schema. After changing an endpoint or schema, run `pnpm gen:api` and commit the result.
+The TypeScript client in `packages/api-client` is generated from the server's OpenAPI 3.1 schema. After changing an endpoint or schema, run `pnpm gen:api` and commit the result.
 
 ## Changing the database
 
-Add an Alembic migration for every model change:
-
-```sh
-cd server
-uv run alembic revision --autogenerate -m "describe the change"
-```
-
-Review the generated file; the server applies migrations on startup. If someone else's migration lands on `main` first, regenerate yours on top of it so there is one chain of migrations.
+Update the Drizzle ORM schema and DDL bootstrap in `packages/engine/src/db/` (and keep `server/src/migrateLegacyDb.ts` compatible if migrating existing SQLite databases). Tables and columns are applied automatically on startup.
 
 ## Updating the plan
 

@@ -475,7 +475,7 @@ export interface DivergentItem {
   tags: string[]
   note: string | null
   clash: string | null
-  hypotheses: ClashHypothesis[]
+  clash_hypotheses: ClashHypothesis[]
 }
 
 export function findDivergentRatings(
@@ -516,7 +516,7 @@ export function findDivergentRatings(
         tags: [...entry.tags],
         note: entry.note,
         clash: null,
-        hypotheses: [],
+        clash_hypotheses: [],
       },
     })
   }
@@ -541,7 +541,7 @@ export function findDivergentRatings(
   const clashMap = new Map(clashes.map((c) => [c.tmdb_id, c]))
   return top.map((item) => {
     const c = clashMap.get(item.tmdb_id)
-    return c ? { ...item, clash: c.text, hypotheses: c.hypotheses ?? [] } : item
+    return c ? { ...item, clash: c.text, clash_hypotheses: c.hypotheses ?? [] } : item
   })
 }
 
@@ -662,7 +662,7 @@ export function answerClashHypothesis(
   title: TitleRow,
   hypothesisId: string,
   answer: boolean | null,
-): { hypotheses: ClashHypothesis[]; effect: string | null } {
+): { clash_hypotheses: ClashHypothesis[]; effect: string | null; tags: string[] } {
   const clash = db
     .select()
     .from(opinionClashes)
@@ -685,20 +685,22 @@ export function answerClashHypothesis(
   if (!matched) throw new Error(`Hypothesis '${hypothesisId}' not found`)
   const target = matched as ClashHypothesis
 
+  const entries = db
+    .select()
+    .from(userTitles)
+    .where(and(eq(userTitles.user_id, userId), eq(userTitles.tmdb_id, title.tmdb_id)))
+    .all()
+  const primary =
+    ['app', 'imdb', 'letterboxd']
+      .map((src) => entries.find((e) => e.source === src && (e.rating !== null || e.reaction !== null)))
+      .find(Boolean) ?? entries[0]
+  let currentTags: string[] = primary ? [...primary.tags] : []
+
   let effect: string | null = null
   if (answer !== null) {
     if (target.kind === 'tag' && target.tag_id && target.tag_id in TAGS_BY_ID) {
       const tagId = target.tag_id
       const tagLabel = TAGS_BY_ID[tagId]!.label
-      const entries = db
-        .select()
-        .from(userTitles)
-        .where(and(eq(userTitles.user_id, userId), eq(userTitles.tmdb_id, title.tmdb_id)))
-        .all()
-      const primary =
-        ['app', 'imdb', 'letterboxd']
-          .map((src) => entries.find((e) => e.source === src && (e.rating !== null || e.reaction !== null)))
-          .find(Boolean) ?? entries[0]
       if (primary) {
         const nextTags = [...primary.tags]
         if (answer) {
@@ -709,6 +711,7 @@ export function answerClashHypothesis(
               .where(eq(userTitles.id, primary.id))
               .run()
           }
+          currentTags = nextTags
           effect = `Added tag: ${tagLabel}`
         } else {
           const filtered = nextTags.filter((id) => id !== tagId)
@@ -718,6 +721,7 @@ export function answerClashHypothesis(
               .where(eq(userTitles.id, primary.id))
               .run()
           }
+          currentTags = filtered
           effect = `Noted — didn't add ${tagLabel}`
         }
       } else {
@@ -740,7 +744,7 @@ export function answerClashHypothesis(
     .where(and(eq(opinionClashes.user_id, userId), eq(opinionClashes.tmdb_id, title.tmdb_id)))
     .run()
 
-  return { hypotheses: updated, effect }
+  return { clash_hypotheses: updated, effect, tags: currentTags }
 }
 
 export function clashModelSignals(db: EngineDb, userId: number): {

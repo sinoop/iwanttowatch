@@ -49,20 +49,22 @@ const TagAspectOptionSchema = z.object({
   fits: z.boolean(),
 })
 
-export const TitleReactionSchema = z.object({
-  tmdb_id: z.number().int(),
-  title: z.string(),
-  original_title: z.string(),
-  year: z.number().int().nullable(),
-  poster_path: z.string().nullable(),
-  reaction: ReactionSchema.nullable(),
-  watched: z.boolean(),
-  tags: z.array(z.string()),
-  note: z.string().nullable(),
-  liked_tags: z.array(TagOptionSchema),
-  disliked_tags: z.array(TagOptionSchema),
-  tag_aspects: z.array(TagAspectOptionSchema),
-})
+export const TitleReactionSchema = z
+  .object({
+    tmdb_id: z.number().int(),
+    title: z.string(),
+    original_title: z.string(),
+    year: z.number().int().nullable(),
+    poster_path: z.string().nullable(),
+    reaction: ReactionSchema.nullable(),
+    watched: z.boolean(),
+    tags: z.array(z.string()),
+    note: z.string().nullable(),
+    liked_tags: z.array(TagOptionSchema),
+    disliked_tags: z.array(TagOptionSchema),
+    tag_aspects: z.array(TagAspectOptionSchema),
+  })
+  .openapi('TitleReaction')
 
 const ReactionUpdateSchema = z.object({
   reaction: ReactionSchema.nullable().optional(),

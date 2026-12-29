@@ -510,8 +510,8 @@ describe('@iwanttowatch/engine end-to-end API', () => {
 
     const clashRes = await app.request('/api/v1/titles/100/clash', { method: 'POST' })
     expect(clashRes.status).toBe(200)
-    const clashBody = (await clashRes.json()) as { hypotheses: { id: string }[] }
-    expect(clashBody.hypotheses).toHaveLength(2)
+    const clashBody = (await clashRes.json()) as { clash_hypotheses: { id: string }[] }
+    expect(clashBody.clash_hypotheses).toHaveLength(2)
 
     const answerRes = await app.request('/api/v1/titles/100/clash/h1', {
       method: 'POST',

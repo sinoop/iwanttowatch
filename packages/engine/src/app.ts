@@ -47,7 +47,7 @@ export function createEngineApp(runtime: EngineRuntime): OpenAPIHono {
 }
 
 export function getEngineOpenApiDocument(app: OpenAPIHono, version = '0.1.1') {
-  return app.getOpenAPIDocument({
+  return app.getOpenAPI31Document({
     openapi: '3.1.0',
     info: {
       title: 'iWantToWatch',

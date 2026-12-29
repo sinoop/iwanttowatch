@@ -4,7 +4,7 @@ import { and, asc, desc, eq } from 'drizzle-orm'
 import { HTTPException } from 'hono/http-exception'
 import type { EngineRuntime } from '../context'
 import { importJobs, importRows } from '../db'
-import { ErrorSchema, requireAdult } from '../schemas'
+import { CandidateSchema, ErrorSchema, requireAdult } from '../schemas'
 import { createImportJob, resolveManualImportRow, runImportJob } from '../services/imports'
 
 const MAX_UPLOAD_BYTES = 20 * 1024 * 1024
@@ -17,27 +17,31 @@ const ImportCountsSchema = z.object({
   skipped: z.number().int(),
 })
 
-const ImportJobOutSchema = z.object({
-  id: z.number().int(),
-  source: z.string(),
-  filename: z.string(),
-  status: z.string(),
-  error: z.string().nullable(),
-  created_at: z.string(),
-  finished_at: z.string().nullable(),
-  counts: ImportCountsSchema,
-})
+const ImportJobOutSchema = z
+  .object({
+    id: z.number().int(),
+    source: z.string(),
+    filename: z.string(),
+    status: z.string(),
+    error: z.string().nullable(),
+    created_at: z.string(),
+    finished_at: z.string().nullable(),
+    counts: ImportCountsSchema,
+  })
+  .openapi('ImportJobOut')
 
-const ImportRowOutSchema = z.object({
-  id: z.number().int(),
-  title: z.string(),
-  year: z.number().int().nullable(),
-  rating: z.number().nullable(),
-  status: z.string(),
-  tmdb_id: z.number().int().nullable(),
-  candidates: z.array(z.record(z.string(), z.unknown())),
-  message: z.string().nullable(),
-})
+const ImportRowOutSchema = z
+  .object({
+    id: z.number().int(),
+    title: z.string(),
+    year: z.number().int().nullable(),
+    rating: z.number().nullable(),
+    status: z.string(),
+    tmdb_id: z.number().int().nullable(),
+    candidates: z.array(CandidateSchema),
+    message: z.string().nullable(),
+  })
+  .openapi('ImportRowOut')
 
 function serializeJob(runtime: EngineRuntime, job: typeof importJobs.$inferSelect) {
   const rows = runtime.db
@@ -72,7 +76,15 @@ function serializeRow(row: typeof importRows.$inferSelect) {
     rating: typeof row.data.rating === 'number' ? row.data.rating : null,
     status: row.status,
     tmdb_id: row.tmdb_id,
-    candidates: row.candidates,
+    candidates: row.candidates.map((c) => ({
+      tmdb_id: Number(c.tmdb_id ?? c.id ?? 0),
+      title: String(c.title ?? ''),
+      original_title: String(c.original_title ?? c.title ?? ''),
+      original_language: String(c.original_language ?? 'en'),
+      year: typeof c.year === 'number' ? c.year : null,
+      poster_path: typeof c.poster_path === 'string' ? c.poster_path : null,
+      why: typeof c.why === 'string' ? c.why : null,
+    })),
     message: row.message,
   }
 }
@@ -84,6 +96,15 @@ export function createImportsRouter(runtime: EngineRuntime): OpenAPIHono {
     createRoute({
       method: 'post',
       path: '/api/v1/imports',
+      request: {
+        body: {
+          content: {
+            'multipart/form-data': {
+              schema: z.object({ file: z.any().openapi({ type: 'string', format: 'binary' }) }),
+            },
+          },
+        },
+      },
       responses: {
         201: { description: 'Created import job', content: { 'application/json': { schema: ImportJobOutSchema } } },
         400: { description: 'Unrecognised export file', content: { 'application/json': { schema: ErrorSchema } } },

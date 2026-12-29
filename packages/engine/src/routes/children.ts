@@ -14,12 +14,14 @@ import {
 import { ensureTitle } from '../services/catalog'
 import { refreshChildLimit } from '../services/children'
 
-export const ChildOutSchema = z.object({
-  id: z.number().int(),
-  name: z.string(),
-  birth_year: z.number().int(),
-  max_certificate: z.string(),
-})
+export const ChildOutSchema = z
+  .object({
+    id: z.number().int(),
+    name: z.string(),
+    birth_year: z.number().int(),
+    max_certificate: z.string(),
+  })
+  .openapi('ChildOut')
 
 const ChildCreateSchema = z.object({
   name: z.string().trim().min(1).max(128),

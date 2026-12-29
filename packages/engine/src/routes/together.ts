@@ -16,6 +16,7 @@ import {
 import {
   ErrorSchema,
   ImdbScoreSchema,
+  PlatformCountSchema,
   TitleAvailabilitySchema,
   imdbScoreOf,
   requireAdult,
@@ -35,61 +36,69 @@ import {
   type TogetherMember,
 } from '../services/together'
 
-const GuestOutSchema = z.object({
-  id: z.number().int(),
-  name: z.string(),
-  has_link: z.boolean(),
-  labels_count: z.number().int(),
-  fetched_at: z.string(),
-  error: z.string().nullable(),
-})
+const GuestOutSchema = z
+  .object({
+    id: z.number().int(),
+    name: z.string(),
+    from_card: z.boolean(),
+    ratings: z.number().int(),
+    fetched_at: z.string(),
+    error: z.string().nullable(),
+  })
+  .openapi('GuestOut')
 
-const ShareOutSchema = z.object({
-  token: z.string(),
-  created_at: z.string(),
-})
+const ShareOutSchema = z
+  .object({
+    token: z.string().nullable(),
+  })
+  .openapi('ShareOut')
 
-const TogetherOptionsSchema = z.object({
-  household: z.array(
-    z.object({
-      id: z.number().int(),
-      display_name: z.string(),
-      is_child: z.boolean(),
-      max_certificate: z.string().nullable(),
-    }),
-  ),
-  guests: z.array(GuestOutSchema),
-  share: ShareOutSchema.nullable(),
-})
+const TogetherOptionsSchema = z
+  .object({
+    household: z.array(
+      z.object({
+        id: z.number().int(),
+        name: z.string(),
+        max_certificate: z.string().nullable(),
+      }),
+    ),
+    guests: z.array(GuestOutSchema),
+    share: ShareOutSchema,
+  })
+  .openapi('TogetherOptions')
 
-const GroupItemSchema = z.object({
-  tmdb_id: z.number().int(),
-  title: z.string(),
-  original_title: z.string(),
-  original_language: z.string(),
-  year: z.number().int().nullable(),
-  release_date: z.string().nullable(),
-  status: z.string().nullable(),
-  runtime: z.number().int().nullable(),
-  certificate: z.string().nullable(),
-  poster_path: z.string().nullable(),
-  genres: z.array(z.string()),
-  moods: z.array(z.string()),
-  match: z.number(),
-  matches: z.array(z.object({ key: z.string(), name: z.string(), match: z.number() })),
-  reasons: z.array(z.string()),
-  availability: TitleAvailabilitySchema,
-  imdb: ImdbScoreSchema.nullable(),
-  shortlisted_by: z.string().nullable(),
-  assigned_children: z.array(z.number().int()),
-})
+const GroupItemSchema = z
+  .object({
+    tmdb_id: z.number().int(),
+    title: z.string(),
+    original_title: z.string(),
+    original_language: z.string(),
+    year: z.number().int().nullable(),
+    release_date: z.string().nullable(),
+    status: z.string().nullable(),
+    runtime: z.number().int().nullable(),
+    certificate: z.string().nullable(),
+    poster_path: z.string().nullable(),
+    genres: z.array(z.string()),
+    moods: z.array(z.string()),
+    match: z.number(),
+    matches: z.array(z.object({ key: z.string(), name: z.string(), match: z.number() })),
+    reasons: z.array(z.string()),
+    availability: TitleAvailabilitySchema,
+    imdb: ImdbScoreSchema.nullable(),
+    shortlisted_by: z.string().nullable(),
+    assigned_children: z.array(z.number().int()),
+  })
+  .openapi('GroupItem')
 
-const GroupPageSchema = z.object({
-  total: z.number().int(),
-  items: z.array(GroupItemSchema),
-  platforms: z.array(z.object({ id: z.string(), name: z.string(), count: z.number().int() })),
-  shortlist_count: z.number().int(),
-})
+const GroupPageSchema = z
+  .object({
+    total: z.number().int(),
+    items: z.array(GroupItemSchema),
+    platforms: z.array(PlatformCountSchema),
+    shortlist_count: z.number().int(),
+  })
+  .openapi('GroupPage')
 
 export function createTogetherRouter(runtime: EngineRuntime): OpenAPIHono {
   const app = new OpenAPIHono()
@@ -123,19 +132,18 @@ export function createTogetherRouter(runtime: EngineRuntime): OpenAPIHono {
         {
           household: household.map((u) => ({
             id: u.id,
-            display_name: u.display_name,
-            is_child: u.is_child,
+            name: u.display_name,
             max_certificate: u.max_certificate,
           })),
           guests: guestRows.map((g) => ({
             id: g.id,
             name: g.name,
-            has_link: g.link !== null,
-            labels_count: g.labels.length,
+            from_card: g.link === null,
+            ratings: g.labels.length,
             fetched_at: g.fetched_at,
             error: g.error,
           })),
-          share: shareRow ? { token: shareRow.token, created_at: shareRow.created_at } : null,
+          share: { token: shareRow?.token ?? null },
         },
         200,
       )
@@ -148,8 +156,18 @@ export function createTogetherRouter(runtime: EngineRuntime): OpenAPIHono {
       path: '/api/v1/together/picks',
       request: {
         query: z.object({
+          users: z
+            .union([z.array(z.coerce.number().int()), z.coerce.number().int(), z.string()])
+            .optional(),
+          guests: z
+            .union([z.array(z.coerce.number().int()), z.coerce.number().int(), z.string()])
+            .optional(),
           user_ids: z.string().optional(),
           guest_ids: z.string().optional(),
+          available_only: z.coerce.boolean().optional(),
+          unavailable_only: z.coerce.boolean().optional(),
+          platforms: z.union([z.array(z.string()), z.string()]).optional(),
+          shortlist: z.coerce.boolean().optional(),
           shortlisted: z.coerce.boolean().optional(),
           limit: z.coerce.number().int().min(1).max(100).default(24),
           offset: z.coerce.number().int().min(0).default(0),
@@ -162,15 +180,27 @@ export function createTogetherRouter(runtime: EngineRuntime): OpenAPIHono {
     (c) => {
       const user = requireUser(runtime, c)
       const q = c.req.valid('query')
-      const parsedUserIds = (q.user_ids ?? '')
-        .split(',')
-        .map((s) => Number.parseInt(s.trim(), 10))
-        .filter((n) => Number.isInteger(n) && n > 0)
+      const parseIntList = (val: unknown, queryAll: string[]): number[] => {
+        const out: number[] = []
+        const push = (v: unknown) => {
+          if (Array.isArray(v)) {
+            for (const x of v) push(x)
+          } else if (typeof v === 'number') {
+            if (Number.isInteger(v) && v > 0) out.push(v)
+          } else if (typeof v === 'string') {
+            for (const s of v.split(',')) {
+              const n = Number.parseInt(s.trim(), 10)
+              if (Number.isInteger(n) && n > 0) out.push(n)
+            }
+          }
+        }
+        push(val)
+        for (const s of queryAll) push(s)
+        return [...new Set(out)]
+      }
+      const parsedUserIds = parseIntList(q.users ?? q.user_ids, c.req.queries('users') ?? [])
       const selectedUserIds = parsedUserIds.length > 0 ? parsedUserIds : [user.id]
-      const selectedGuestIds = (q.guest_ids ?? '')
-        .split(',')
-        .map((s) => Number.parseInt(s.trim(), 10))
-        .filter((n) => Number.isInteger(n) && n > 0)
+      const selectedGuestIds = parseIntList(q.guests ?? q.guest_ids, c.req.queries('guests') ?? [])
 
       const memberUsers = runtime.db
         .select()
@@ -210,7 +240,7 @@ export function createTogetherRouter(runtime: EngineRuntime): OpenAPIHono {
         members,
         savedRows.map((s) => s.tmdb_id),
       )
-      if (q.shortlisted) {
+      if (q.shortlist || q.shortlisted) {
         picks = picks.filter((p) => savedByMap.has(p.tmdb_id))
       }
 
@@ -252,12 +282,45 @@ export function createTogetherRouter(runtime: EngineRuntime): OpenAPIHono {
           : [],
       )
 
+      const percent = (v: number) => Math.min(Math.max(Math.round(v * 100), 1), 99)
+      const platformCounts = new Map<
+        string,
+        { name: string; logo_path: string | null; count: number; free: boolean }
+      >()
+
       const items = page
         .map((p) => {
           const t = titleMap.get(p.tmdb_id)
           if (!t) return null
           const av = availMap.get(p.tmdb_id)
           const allOffers = av?.offers ?? []
+          const playable = watchableOffers(allOffers, user.subscriptions)
+          const jf = onJellyfin.has(t.tmdb_id)
+          if (jf) {
+            const cur = platformCounts.get('jellyfin') ?? {
+              name: 'Jellyfin',
+              logo_path: null,
+              count: 0,
+              free: false,
+            }
+            cur.count++
+            platformCounts.set('jellyfin', cur)
+          }
+          for (const o of playable) {
+            const key = String(o.provider_id)
+            const cur = platformCounts.get(key) ?? {
+              name: o.name,
+              logo_path: o.logo_path ?? null,
+              count: 0,
+              free: o.kind === 'free' || o.kind === 'ads',
+            }
+            cur.count++
+            platformCounts.set(key, cur)
+          }
+          const avgMatch =
+            p.matches.length > 0
+              ? p.matches.reduce((sum, m) => sum + m, 0) / p.matches.length
+              : p.score
           return {
             tmdb_id: t.tmdb_id,
             title: t.title,
@@ -271,17 +334,17 @@ export function createTogetherRouter(runtime: EngineRuntime): OpenAPIHono {
             poster_path: t.poster_path,
             genres: t.genres,
             moods: moodsFor(rowToTitleRecord(t)),
-            match: Math.round(p.score * 100),
+            match: percent(avgMatch),
             matches: members.map((m, idx) => ({
               key: m.key,
               name: m.name,
-              match: Math.round((p.matches[idx] ?? 0) * 100),
+              match: percent(p.matches[idx] ?? 0),
             })),
             reasons: p.reasons,
             availability: {
               tmdb_id: t.tmdb_id,
-              on_jellyfin: onJellyfin.has(t.tmdb_id),
-              offers: watchableOffers(allOffers, user.subscriptions),
+              on_jellyfin: jf,
+              offers: playable,
               other_offers: otherOffers(allOffers, user.subscriptions),
               link: av?.link ?? null,
               checked_at: av?.checked_at ?? null,
@@ -299,7 +362,15 @@ export function createTogetherRouter(runtime: EngineRuntime): OpenAPIHono {
         {
           total: picks.length,
           items,
-          platforms: [],
+          platforms: [...platformCounts.entries()]
+            .sort((a, b) => b[1].count - a[1].count)
+            .map(([key, info]) => ({
+              key,
+              name: info.name,
+              logo_path: info.logo_path,
+              count: info.count,
+              free: info.free,
+            })),
           shortlist_count: savedRows.length,
         },
         200,
@@ -396,8 +467,8 @@ export function createTogetherRouter(runtime: EngineRuntime): OpenAPIHono {
         {
           id: refreshed.id,
           name: refreshed.name,
-          has_link: refreshed.link !== null,
-          labels_count: refreshed.labels.length,
+          from_card: refreshed.link === null,
+          ratings: refreshed.labels.length,
           fetched_at: refreshed.fetched_at,
           error: refreshed.error,
         },
@@ -410,6 +481,18 @@ export function createTogetherRouter(runtime: EngineRuntime): OpenAPIHono {
     createRoute({
       method: 'post',
       path: '/api/v1/guests/card',
+      request: {
+        body: {
+          content: {
+            'multipart/form-data': {
+              schema: z.object({
+                name: z.string(),
+                file: z.any().openapi({ type: 'string', format: 'binary' }),
+              }),
+            },
+          },
+        },
+      },
       responses: {
         201: { description: 'Added guest from taste card', content: { 'application/json': { schema: GuestOutSchema } } },
         400: { description: 'Invalid taste card', content: { 'application/json': { schema: ErrorSchema } } },
@@ -451,8 +534,8 @@ export function createTogetherRouter(runtime: EngineRuntime): OpenAPIHono {
         {
           id: refreshed.id,
           name: refreshed.name,
-          has_link: false,
-          labels_count: refreshed.labels.length,
+          from_card: true,
+          ratings: refreshed.labels.length,
           fetched_at: refreshed.fetched_at,
           error: refreshed.error,
         },
@@ -496,7 +579,7 @@ export function createTogetherRouter(runtime: EngineRuntime): OpenAPIHono {
         .values({ user_id: user.id, token, created_at })
         .onConflictDoUpdate({ target: tasteShares.user_id, set: { token, created_at } })
         .run()
-      return c.json({ token, created_at }, 200)
+      return c.json({ token }, 200)
     },
   )
 

@@ -87,22 +87,26 @@ const ExportedFavoritePersonSchema = z.object({
   created_at: z.string(),
 })
 
-export const DataExportSchema = z.object({
-  format: z.literal('iwanttowatch').default('iwanttowatch'),
-  version: z.literal(1).default(1),
-  exported_at: z.string(),
-  profile: ExportedProfileSchema,
-  entries: z.array(ExportedEntrySchema),
-  feedback: z.array(ExportedFeedbackSchema),
-  shortlist: z.array(ExportedShortlistItemSchema).default([]),
-  favorite_people: z.array(ExportedFavoritePersonSchema).default([]),
-})
+export const DataExportSchema = z
+  .object({
+    format: z.literal('iwanttowatch').default('iwanttowatch'),
+    version: z.literal(1).default(1),
+    exported_at: z.string(),
+    profile: ExportedProfileSchema,
+    entries: z.array(ExportedEntrySchema),
+    feedback: z.array(ExportedFeedbackSchema),
+    shortlist: z.array(ExportedShortlistItemSchema).default([]),
+    favorite_people: z.array(ExportedFavoritePersonSchema).default([]),
+  })
+  .openapi('DataExport')
 
-const RestoreSummarySchema = z.object({
-  entries: z.number().int(),
-  feedback: z.number().int(),
-  skipped: z.number().int(),
-})
+const RestoreSummarySchema = z
+  .object({
+    entries: z.number().int(),
+    feedback: z.number().int(),
+    skipped: z.number().int(),
+  })
+  .openapi('RestoreSummary')
 
 export function createBackupRouter(runtime: EngineRuntime): OpenAPIHono {
   const app = new OpenAPIHono()
@@ -209,6 +213,15 @@ export function createBackupRouter(runtime: EngineRuntime): OpenAPIHono {
     createRoute({
       method: 'post',
       path: '/api/v1/me/import',
+      request: {
+        body: {
+          content: {
+            'multipart/form-data': {
+              schema: z.object({ file: z.any().openapi({ type: 'string', format: 'binary' }) }),
+            },
+          },
+        },
+      },
       responses: {
         200: {
           description: 'Restore summary',

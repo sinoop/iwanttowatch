@@ -13,6 +13,8 @@
     "test:engine": "pnpm --filter @iwanttowatch/engine test",
     "lint:engine": "pnpm --filter @iwanttowatch/engine lint",
     "typecheck:engine": "pnpm --filter @iwanttowatch/engine typecheck",
+    "dev:server": "pnpm --filter @iwanttowatch/server dev",
+    "start:server": "pnpm --filter @iwanttowatch/server start",
     "test:server": "pnpm --filter @iwanttowatch/server test",
     "lint:server": "pnpm --filter @iwanttowatch/server lint",
     "typecheck:server": "pnpm --filter @iwanttowatch/server typecheck",
@@ -22,6 +24,6 @@
     "dev:tv": "pnpm --filter tv start",
     "typecheck:tv": "pnpm --filter tv typecheck",
     "build:tv:apk": "pnpm --filter tv build:apk",
-    "gen:api": "cd server && uv run iwanttowatch openapi > ../packages/api-client/openapi.json && cd .. && pnpm --filter @iwanttowatch/api-client generate"
+    "gen:api": "pnpm --silent --filter @iwanttowatch/server cli openapi > packages/api-client/openapi.json && pnpm --filter @iwanttowatch/api-client generate"
   }
 }

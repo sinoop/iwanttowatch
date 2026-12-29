@@ -2,7 +2,7 @@ packages:
   - web
   - mobile
   - tv
-  - server-ts
+  - server
   - packages/*
 
 allowBuilds:

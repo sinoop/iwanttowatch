@@ -36,13 +36,17 @@ import {
   FamilyWatchabilitySchema,
   FeedbackKindSchema,
   ImdbScoreSchema,
+  LanguageCountSchema,
   PersonRefSchema,
+  PlatformCountSchema,
+  RadarrMovieStatusSchema,
   TitleAvailabilitySchema,
   TitleCollectionSchema,
   TmdbReviewSchema,
   audienceReceptionOut,
   familyWatchabilityOut,
   imdbScoreOf,
+  nullableRef,
   requireTmdb,
   requireUser,
 } from '../schemas'
@@ -78,45 +82,69 @@ import { fetchTmdbReviewsDetail, generateAudienceReception } from '../services/r
 import { getAiRelatedIds, getWikidataRelatedIds } from '../services/remakes'
 import { answerClashHypothesis, explainClash, explainTitle } from '../services/taste'
 
-const FeedItemSchema = z.object({
-  tmdb_id: z.number().int(),
-  title: z.string(),
-  original_title: z.string(),
-  original_language: z.string(),
-  year: z.number().int().nullable(),
-  release_date: z.string().nullable(),
-  status: z.string().nullable(),
-  runtime: z.number().int().nullable(),
-  certificate: z.string().nullable(),
-  poster_path: z.string().nullable(),
-  genres: z.array(z.string()),
-  moods: z.array(z.string()),
-  match: z.number(),
-  reasons: z.array(z.string()),
-  availability: TitleAvailabilitySchema,
-  thumbs_up: z.boolean(),
-  shortlisted: z.boolean(),
-  assigned_children: z.array(z.number().int()),
-  imdb: ImdbScoreSchema.nullable(),
-  is_theatrical: z.boolean(),
-  theatrical_release_date: z.string().nullable(),
-})
+const FeedItemSchema = z
+  .object({
+    tmdb_id: z.number().int(),
+    title: z.string(),
+    original_title: z.string(),
+    original_language: z.string(),
+    year: z.number().int().nullable(),
+    release_date: z.string().nullable(),
+    status: z.string().nullable(),
+    runtime: z.number().int().nullable(),
+    certificate: z.string().nullable(),
+    poster_path: z.string().nullable(),
+    genres: z.array(z.string()),
+    moods: z.array(z.string()),
+    match: z.number(),
+    reasons: z.array(z.string()),
+    availability: TitleAvailabilitySchema,
+    thumbs_up: z.boolean(),
+    shortlisted: z.boolean(),
+    assigned_children: z.array(z.number().int()),
+    imdb: ImdbScoreSchema.nullable(),
+    is_theatrical: z.boolean(),
+    theatrical_release_date: z.string().nullable(),
+  })
+  .openapi('FeedItem')
 
-const FeedPageSchema = z.object({
-  status: z.string(),
-  step: z.string().nullable(),
-  error: z.string().nullable(),
-  built_at: z.string().nullable(),
-  rescoring: z.boolean(),
-  total: z.number().int(),
-  items: z.array(FeedItemSchema),
-  languages: z.array(z.object({ code: z.string(), count: z.number().int() })),
-  genres: z.array(z.string()),
-  decades: z.array(z.number().int()),
-  certificates: z.array(z.string()),
-  platforms: z.array(z.object({ id: z.string(), name: z.string(), count: z.number().int() })),
-  shortlist_count: z.number().int(),
-})
+const FeedPageSchema = z
+  .object({
+    status: z.string(),
+    step: z.string().nullable(),
+    error: z.string().nullable(),
+    built_at: z.string().nullable(),
+    rescoring: z.boolean(),
+    total: z.number().int(),
+    items: z.array(FeedItemSchema),
+    languages: z.array(LanguageCountSchema),
+    genres: z.array(z.string()),
+    decades: z.array(z.number().int()),
+    certificates: z.array(z.string()),
+    platforms: z.array(PlatformCountSchema),
+    shortlist_count: z.number().int(),
+  })
+  .openapi('FeedPage')
+
+const AskPickSchema = z
+  .object({
+    tmdb_id: z.number().int(),
+    why: z.string(),
+  })
+  .openapi('AskPick')
+
+const AskAnswerSchema = z
+  .object({
+    picks: z.array(AskPickSchema),
+    considered: z.number().int(),
+  })
+  .openapi('AskAnswer')
+
+const FeedbackUpdateSchema = z
+  .object({
+    kind: FeedbackKindSchema,
+  })
+  .openapi('FeedbackUpdate')
 
 const SeenStatusSchema = z.object({
   watched: z.boolean(),
@@ -127,42 +155,44 @@ const SeenStatusSchema = z.object({
   favorite: z.boolean(),
 })
 
-const TitleDetailSchema = z.object({
-  tmdb_id: z.number().int(),
-  title: z.string(),
-  original_title: z.string(),
-  original_language: z.string(),
-  year: z.number().int().nullable(),
-  release_date: z.string().nullable(),
-  status: z.string().nullable(),
-  runtime: z.number().int().nullable(),
-  certificate: z.string().nullable(),
-  poster_path: z.string().nullable(),
-  backdrop_path: z.string().nullable(),
-  overview: z.string(),
-  tagline: z.string(),
-  genres: z.array(z.string()),
-  moods: z.array(z.string()),
-  directors: z.array(PersonRefSchema),
-  cast: z.array(PersonRefSchema),
-  match: z.number().nullable(),
-  reasons: z.array(z.string()),
-  seen: SeenStatusSchema.nullable(),
-  availability: TitleAvailabilitySchema,
-  jellyfin_url: z.string().nullable(),
-  trailer_url: z.string().nullable(),
-  collection: TitleCollectionSchema.nullable(),
-  imdb: ImdbScoreSchema.nullable(),
-  themes_note: z.string().nullable(),
-  family_watchability: FamilyWatchabilitySchema.nullable(),
-  audience_reception: AudienceReceptionSchema.nullable(),
-  shortlisted: z.boolean(),
-  assigned_children: z.array(z.number().int()),
-  explanation: z.string().nullable(),
-  clash: z.string().nullable(),
-  clash_hypotheses: z.array(ClashHypothesisSchema),
-  radarr: z.record(z.string(), z.unknown()).nullable(),
-})
+const TitleDetailSchema = z
+  .object({
+    tmdb_id: z.number().int(),
+    title: z.string(),
+    original_title: z.string(),
+    original_language: z.string(),
+    year: z.number().int().nullable(),
+    release_date: z.string().nullable(),
+    status: z.string().nullable(),
+    runtime: z.number().int().nullable(),
+    certificate: z.string().nullable(),
+    poster_path: z.string().nullable(),
+    backdrop_path: z.string().nullable(),
+    overview: z.string(),
+    tagline: z.string(),
+    genres: z.array(z.string()),
+    moods: z.array(z.string()),
+    directors: z.array(PersonRefSchema),
+    cast: z.array(PersonRefSchema),
+    match: z.number().nullable(),
+    reasons: z.array(z.string()),
+    seen: SeenStatusSchema.nullable(),
+    availability: TitleAvailabilitySchema,
+    jellyfin_url: z.string().nullable(),
+    trailer_url: z.string().nullable(),
+    collection: nullableRef(TitleCollectionSchema),
+    imdb: ImdbScoreSchema.nullable(),
+    themes_note: z.string().nullable(),
+    family_watchability: nullableRef(FamilyWatchabilitySchema),
+    audience_reception: nullableRef(AudienceReceptionSchema),
+    shortlisted: z.boolean(),
+    assigned_children: z.array(z.number().int()),
+    explanation: z.string().nullable(),
+    clash: z.string().nullable(),
+    clash_hypotheses: z.array(ClashHypothesisSchema),
+    radarr: nullableRef(RadarrMovieStatusSchema),
+  })
+  .openapi('TitleDetail')
 
 const RelatedFilmSchema = z.object({
   tmdb_id: z.number().int(),
@@ -172,39 +202,45 @@ const RelatedFilmSchema = z.object({
   poster_path: z.string().nullable(),
 })
 
-const RelatedFilmsSchema = z.object({
-  originals: z.array(RelatedFilmSchema),
-  remakes: z.array(RelatedFilmSchema),
-  suggested_by_ai: z.boolean(),
-})
+const RelatedFilmsSchema = z
+  .object({
+    originals: z.array(RelatedFilmSchema),
+    remakes: z.array(RelatedFilmSchema),
+    suggested_by_ai: z.boolean(),
+  })
+  .openapi('RelatedFilms')
 
-const SeriesFilmSchema = z.object({
-  tmdb_id: z.number().int(),
-  title: z.string(),
-  original_title: z.string(),
-  original_language: z.string(),
-  year: z.number().int().nullable(),
-  release_date: z.string().nullable(),
-  poster_path: z.string().nullable(),
-  overview: z.string(),
-  vote_average: z.number().nullable(),
-  imdb: ImdbScoreSchema.nullable(),
-  match: z.number().nullable(),
-  seen: SeenStatusSchema.nullable(),
-  shortlisted: z.boolean(),
-  on_jellyfin: z.boolean(),
-  streaming_services: z.array(z.string()),
-  is_current: z.boolean(),
-})
+const SeriesFilmSchema = z
+  .object({
+    tmdb_id: z.number().int(),
+    title: z.string(),
+    original_title: z.string(),
+    original_language: z.string(),
+    year: z.number().int().nullable(),
+    release_date: z.string().nullable(),
+    poster_path: z.string().nullable(),
+    overview: z.string(),
+    vote_average: z.number().nullable(),
+    imdb: ImdbScoreSchema.nullable(),
+    match: z.number().nullable(),
+    seen: SeenStatusSchema.nullable(),
+    shortlisted: z.boolean(),
+    on_jellyfin: z.boolean(),
+    streaming_services: z.array(z.string()),
+    is_current: z.boolean(),
+  })
+  .openapi('SeriesFilm')
 
-const MovieSeriesSchema = z.object({
-  collection_id: z.number().int(),
-  name: z.string(),
-  overview: z.string(),
-  poster_path: z.string().nullable(),
-  backdrop_path: z.string().nullable(),
-  parts: z.array(SeriesFilmSchema),
-})
+const MovieSeriesSchema = z
+  .object({
+    collection_id: z.number().int(),
+    name: z.string(),
+    overview: z.string(),
+    poster_path: z.string().nullable(),
+    backdrop_path: z.string().nullable(),
+    parts: z.array(SeriesFilmSchema),
+  })
+  .openapi('MovieSeries')
 
 function seenStatusFor(runtime: EngineRuntime, userId: number, tmdbId: number) {
   const rows = runtime.db
@@ -242,16 +278,28 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
       path: '/api/v1/feed',
       request: {
         query: z.object({
-          language: z.string().optional(),
-          genre: z.string().optional(),
-          decade: z.coerce.number().int().optional(),
-          year_min: z.coerce.number().int().optional(),
-          year_max: z.coerce.number().int().optional(),
-          certificate: z.string().optional(),
-          platform: z.string().optional(),
-          shortlisted: z.coerce.boolean().optional(),
+          available_only: z.coerce.boolean().optional(),
+          unavailable_only: z.coerce.boolean().optional(),
           theatrical: z.coerce.boolean().optional(),
-          sort: z.enum(['match', 'imdb', 'newest', 'oldest', 'runtime']).default('match'),
+          recently_added: z.coerce.boolean().optional(),
+          platforms: z.union([z.array(z.string()), z.string()]).optional(),
+          platform: z.string().optional(),
+          language: z.string().nullable().optional(),
+          genre: z.string().nullable().optional(),
+          decade: z.coerce.number().int().nullable().optional(),
+          year_min: z.coerce.number().int().nullable().optional(),
+          year_max: z.coerce.number().int().nullable().optional(),
+          max_certificate: z.string().nullable().optional(),
+          certificate: z.string().nullable().optional(),
+          shortlist: z.coerce.boolean().optional(),
+          shortlisted: z.coerce.boolean().optional(),
+          hide_shortlisted: z.coerce.boolean().optional(),
+          age_limit: z.coerce.boolean().optional(),
+          sort: z
+            .enum(['recommended', 'match', 'rating', 'newest', 'oldest', 'shortest'])
+            .default('recommended'),
+          only: z.union([z.array(z.coerce.number().int()), z.coerce.number().int()]).optional(),
+          content_type: z.string().nullable().optional(),
           limit: z.coerce.number().int().min(1).max(200).default(24),
           offset: z.coerce.number().int().min(0).default(0),
         }),
@@ -380,7 +428,10 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
       const genresSet = new Set<string>()
       const decadesSet = new Set<number>()
       const certsSet = new Set<string>()
-      const platformCounts = new Map<string, { name: string; count: number }>()
+      const platformCounts = new Map<
+        string,
+        { name: string; logo_path: string | null; count: number; free: boolean }
+      >()
 
       const enriched = scoredRows
         .map((rec) => {
@@ -404,13 +455,23 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
           if (t.year) decadesSet.add(Math.floor(t.year / 10) * 10)
           if (cert) certsSet.add(cert)
           if (jf) {
-            const p = platformCounts.get('jellyfin') ?? { name: 'Jellyfin', count: 0 }
+            const p = platformCounts.get('jellyfin') ?? {
+              name: 'Jellyfin',
+              logo_path: null,
+              count: 0,
+              free: false,
+            }
             p.count++
             platformCounts.set('jellyfin', p)
           }
           for (const o of playable) {
             const key = String(o.provider_id)
-            const p = platformCounts.get(key) ?? { name: o.name, count: 0 }
+            const p = platformCounts.get(key) ?? {
+              name: o.name,
+              logo_path: o.logo_path ?? null,
+              count: 0,
+              free: o.kind === 'free' || o.kind === 'ads',
+            }
             p.count++
             platformCounts.set(key, p)
           }
@@ -464,26 +525,30 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
         if (q.year_min != null && (!item.year || item.year < q.year_min)) return false
         if (q.year_max != null && (!item.year || item.year > q.year_max)) return false
         if (q.certificate && item.certificate !== q.certificate) return false
-        if (q.shortlisted && !item.shortlisted) return false
-        if (q.platform) {
-          if (q.platform === 'jellyfin' && !item.availability.on_jellyfin) return false
-          if (
-            q.platform !== 'jellyfin' &&
-            !item.availability.offers.some((o) => String(o.provider_id) === q.platform)
-          ) {
-            return false
-          }
+        if ((q.shortlist || q.shortlisted) && !item.shortlisted) return false
+        if (q.hide_shortlisted && item.shortlisted) return false
+        const selectedPlatforms = [
+          ...(Array.isArray(q.platforms) ? q.platforms : q.platforms ? [q.platforms] : []),
+          ...(q.platform ? [q.platform] : []),
+        ]
+        if (selectedPlatforms.length > 0) {
+          const matchesAny = selectedPlatforms.some((p) =>
+            p === 'jellyfin'
+              ? item.availability.on_jellyfin
+              : item.availability.offers.some((o) => String(o.provider_id) === p),
+          )
+          if (!matchesAny) return false
         }
         return true
       })
 
-      if (q.sort === 'imdb') {
+      if (q.sort === 'rating') {
         filtered.sort((a, b) => (b.item.imdb?.rating ?? 0) - (a.item.imdb?.rating ?? 0))
       } else if (q.sort === 'newest') {
         filtered.sort((a, b) => (b.item.year ?? 0) - (a.item.year ?? 0))
       } else if (q.sort === 'oldest') {
         filtered.sort((a, b) => (a.item.year ?? 9999) - (b.item.year ?? 9999))
-      } else if (q.sort === 'runtime') {
+      } else if (q.sort === 'shortest') {
         filtered.sort((a, b) => (a.item.runtime ?? 9999) - (b.item.runtime ?? 9999))
       }
 
@@ -500,13 +565,19 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
           items: page,
           languages: [...langCounts.entries()]
             .sort((a, b) => b[1] - a[1])
-            .map(([code, count]) => ({ code, count })),
+            .map(([language, count]) => ({ language, count })),
           genres: [...genresSet].sort(),
           decades: [...decadesSet].sort((a, b) => b - a),
           certificates: [...certsSet].sort(),
           platforms: [...platformCounts.entries()]
             .sort((a, b) => b[1].count - a[1].count)
-            .map(([id, info]) => ({ id, name: info.name, count: info.count })),
+            .map(([key, info]) => ({
+              key,
+              name: info.name,
+              logo_path: info.logo_path,
+              count: info.count,
+              free: info.free,
+            })),
           shortlist_count: savedSet.size,
         },
         200,
@@ -519,26 +590,52 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
       method: 'post',
       path: '/api/v1/feed/ask',
       request: {
-        body: { content: { 'application/json': { schema: z.object({ prompt: z.string().min(1) }) } } },
-      },
-      responses: {
-        200: {
-          description: 'Ask AI picks from feed',
+        query: z.object({
+          available_only: z.coerce.boolean().optional(),
+          unavailable_only: z.coerce.boolean().optional(),
+          platforms: z.union([z.array(z.string()), z.string()]).optional(),
+          language: z.string().nullable().optional(),
+          genre: z.string().nullable().optional(),
+          decade: z.coerce.number().int().nullable().optional(),
+          year_min: z.coerce.number().int().nullable().optional(),
+          year_max: z.coerce.number().int().nullable().optional(),
+          max_certificate: z.string().nullable().optional(),
+          shortlist: z.coerce.boolean().optional(),
+          hide_shortlisted: z.coerce.boolean().optional(),
+          age_limit: z.coerce.boolean().optional(),
+          content_type: z.string().nullable().optional(),
+        }),
+        body: {
           content: {
             'application/json': {
               schema: z.object({
-                picks: z.array(z.object({ tmdb_id: z.number().int(), why: z.string() })),
+                text: z.string().min(1).optional(),
+                prompt: z.string().min(1).optional(),
               }),
             },
           },
         },
       },
+      responses: {
+        200: {
+          description: 'Ask AI picks from feed',
+          content: { 'application/json': { schema: AskAnswerSchema } },
+        },
+      },
     }),
     async (c) => {
       const user = requireUser(runtime, c)
-      const { prompt } = c.req.valid('json')
-      const picks = await askFeed(runtime, user, prompt)
-      return c.json({ picks }, 200)
+      const body = c.req.valid('json')
+      const queryText = (body.text ?? body.prompt ?? '').trim()
+      if (!queryText) throw new HTTPException(400, { message: 'Ask text is required' })
+      const considered = runtime.db
+        .select({ tmdb_id: recommendations.tmdb_id })
+        .from(recommendations)
+        .where(eq(recommendations.user_id, user.id))
+        .limit(60)
+        .all().length
+      const picks = await askFeed(runtime, user, queryText)
+      return c.json({ picks, considered }, 200)
     },
   )
 
@@ -546,6 +643,15 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
     createRoute({
       method: 'post',
       path: '/api/v1/feed/refresh',
+      request: {
+        query: z.object({
+          language: z.string().nullable().optional(),
+          genre: z.string().nullable().optional(),
+          content_type: z.string().nullable().optional(),
+          theatrical: z.coerce.boolean().optional(),
+          recently_added: z.coerce.boolean().optional(),
+        }),
+      },
       responses: {
         202: {
           description: 'Feed rebuild requested',
@@ -570,7 +676,7 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
       path: '/api/v1/titles/{tmdb_id}/feedback',
       request: {
         params: z.object({ tmdb_id: z.coerce.number().int() }),
-        body: { content: { 'application/json': { schema: z.object({ kind: FeedbackKindSchema }) } } },
+        body: { content: { 'application/json': { schema: FeedbackUpdateSchema } } },
       },
       responses: {
         200: {
@@ -908,7 +1014,10 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
     createRoute({
       method: 'get',
       path: '/api/v1/titles/{tmdb_id}',
-      request: { params: z.object({ tmdb_id: z.coerce.number().int() }) },
+      request: {
+        params: z.object({ tmdb_id: z.coerce.number().int() }),
+        query: z.object({ include_radarr: z.coerce.boolean().optional() }),
+      },
       responses: {
         200: { description: 'Full film details', content: { 'application/json': { schema: TitleDetailSchema } } },
         404: { description: 'Not found', content: { 'application/json': { schema: ErrorSchema } } },
@@ -1005,7 +1114,14 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
       path: '/api/v1/titles/{tmdb_id}/series',
       request: { params: z.object({ tmdb_id: z.coerce.number().int() }) },
       responses: {
-        200: { description: 'Movie series collection', content: { 'application/json': { schema: MovieSeriesSchema.nullable() } } },
+        200: {
+          description: 'Movie series collection',
+          content: { 'application/json': { schema: MovieSeriesSchema } },
+        },
+        404: {
+          description: 'Not part of a collection',
+          content: { 'application/json': { schema: ErrorSchema } },
+        },
       },
     }),
     async (c) => {
@@ -1017,7 +1133,7 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
       else title = await backfillTitleMetadata(runtime.db, tmdb, title)
 
       if (!title.collection_id || title.collection_id <= 0) {
-        return c.json(null, 200)
+        throw new HTTPException(404, { message: 'This film is not part of a series' })
       }
       const coll = await fetchCollection(tmdb, title.collection_id)
       const rawParts = Array.isArray(coll.parts) ? (coll.parts as Record<string, unknown>[]) : []
@@ -1098,26 +1214,30 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
       path: '/api/v1/titles/{tmdb_id}/themes',
       request: {
         params: z.object({ tmdb_id: z.coerce.number().int() }),
-        query: z.object({ refresh: z.coerce.boolean().optional() }),
+        query: z.object({
+          force: z.coerce.boolean().optional(),
+          refresh: z.coerce.boolean().optional(),
+        }),
       },
       responses: {
-        200: { description: 'Generated themes note', content: { 'application/json': { schema: z.object({ themes_note: z.string() }) } } },
+        200: { description: 'Updated TitleDetail with themes note', content: { 'application/json': { schema: TitleDetailSchema } } },
         503: { description: 'AI not configured', content: { 'application/json': { schema: ErrorSchema } } },
       },
     }),
     async (c) => {
       const user = requireUser(runtime, c)
       const { tmdb_id } = c.req.valid('param')
-      const { refresh } = c.req.valid('query')
+      const { force, refresh } = c.req.valid('query')
       const llm = providerFromSettings(runtime, 'themes', user.id)
       if (!llm) throw new HTTPException(503, { message: 'Configure an AI provider in Settings first' })
       let title = runtime.db.select().from(titles).where(eq(titles.tmdb_id, tmdb_id)).get()
       if (!title) title = await ensureTitle(runtime.db, requireTmdb(runtime), tmdb_id)
-      const themes_note = await generateThemesNote(runtime.db, title, llm, {
+      await generateThemesNote(runtime.db, title, llm, {
         userId: user.id,
-        force: Boolean(refresh),
+        force: Boolean(force || refresh),
       })
-      return c.json({ themes_note }, 200)
+      const refreshed = runtime.db.select().from(titles).where(eq(titles.tmdb_id, tmdb_id)).get()!
+      return c.json(await buildTitleDetail(user, refreshed), 200)
     },
   )
 
@@ -1127,22 +1247,29 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
       path: '/api/v1/titles/{tmdb_id}/watchability',
       request: {
         params: z.object({ tmdb_id: z.coerce.number().int() }),
-        query: z.object({ refresh: z.coerce.boolean().optional() }),
+        query: z.object({
+          force: z.coerce.boolean().optional(),
+          refresh: z.coerce.boolean().optional(),
+        }),
       },
       responses: {
-        200: { description: 'Family watchability', content: { 'application/json': { schema: FamilyWatchabilitySchema } } },
+        200: { description: 'Updated TitleDetail with family watchability', content: { 'application/json': { schema: TitleDetailSchema } } },
         503: { description: 'AI not configured', content: { 'application/json': { schema: ErrorSchema } } },
       },
     }),
     async (c) => {
       const user = requireUser(runtime, c)
       const { tmdb_id } = c.req.valid('param')
-      const { refresh } = c.req.valid('query')
+      const { force, refresh } = c.req.valid('query')
       const llm = providerFromSettings(runtime, 'watchability', user.id)
       if (!llm) throw new HTTPException(503, { message: 'Configure an AI provider in Settings first' })
       let title = runtime.db.select().from(titles).where(eq(titles.tmdb_id, tmdb_id)).get()
       if (!title) title = await ensureTitle(runtime.db, requireTmdb(runtime), tmdb_id)
-      return c.json(await generateFamilyWatchability(runtime.db, title, llm, { force: Boolean(refresh) }), 200)
+      await generateFamilyWatchability(runtime.db, title, llm, {
+        force: Boolean(force || refresh),
+      })
+      const refreshed = runtime.db.select().from(titles).where(eq(titles.tmdb_id, tmdb_id)).get()!
+      return c.json(await buildTitleDetail(user, refreshed), 200)
     },
   )
 
@@ -1205,20 +1332,15 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
       path: '/api/v1/titles/{tmdb_id}/why',
       request: {
         params: z.object({ tmdb_id: z.coerce.number().int() }),
-        query: z.object({ refresh: z.coerce.boolean().optional() }),
+        query: z.object({
+          force: z.coerce.boolean().optional(),
+          refresh: z.coerce.boolean().optional(),
+        }),
       },
       responses: {
         200: {
-          description: 'Personalized explanation, themes, and family watchability',
-          content: {
-            'application/json': {
-              schema: z.object({
-                explanation: z.string(),
-                themes_note: z.string().nullable(),
-                family_watchability: FamilyWatchabilitySchema.nullable(),
-              }),
-            },
-          },
+          description: 'Updated TitleDetail with personalized explanation, themes, and family watchability',
+          content: { 'application/json': { schema: TitleDetailSchema } },
         },
         503: { description: 'AI not configured', content: { 'application/json': { schema: ErrorSchema } } },
       },
@@ -1226,7 +1348,7 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
     async (c) => {
       const user = requireUser(runtime, c)
       const { tmdb_id } = c.req.valid('param')
-      const { refresh } = c.req.valid('query')
+      const { force, refresh } = c.req.valid('query')
       const llm = providerFromSettings(runtime, 'why', user.id)
       if (!llm) throw new HTTPException(503, { message: 'Configure an AI provider in Settings first' })
       let title = runtime.db.select().from(titles).where(eq(titles.tmdb_id, tmdb_id)).get()
@@ -1236,20 +1358,13 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
         .from(recommendations)
         .where(and(eq(recommendations.user_id, user.id), eq(recommendations.tmdb_id, tmdb_id)))
         .get()
-      const explanation = await explainTitle(runtime.db, user.id, title, llm, {
+      await explainTitle(runtime.db, user.id, title, llm, {
         match: rec?.score ?? null,
         reasons: rec?.reasons ?? [],
-        refresh: Boolean(refresh),
+        refresh: Boolean(force || refresh),
       })
       const updated = runtime.db.select().from(titles).where(eq(titles.tmdb_id, tmdb_id)).get()!
-      return c.json(
-        {
-          explanation,
-          themes_note: updated.themes_note,
-          family_watchability: familyWatchabilityOut(updated.family_watchability),
-        },
-        200,
-      )
+      return c.json(await buildTitleDetail(user, updated), 200)
     },
   )
 
@@ -1263,15 +1378,8 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
       },
       responses: {
         200: {
-          description: 'Opinion clash analysis and hypotheses',
-          content: {
-            'application/json': {
-              schema: z.object({
-                clash: z.string(),
-                hypotheses: z.array(ClashHypothesisSchema),
-              }),
-            },
-          },
+          description: 'Updated TitleDetail with opinion clash analysis and hypotheses',
+          content: { 'application/json': { schema: TitleDetailSchema } },
         },
         400: { description: 'Not rated', content: { 'application/json': { schema: ErrorSchema } } },
         503: { description: 'AI not configured', content: { 'application/json': { schema: ErrorSchema } } },
@@ -1291,7 +1399,7 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
       }
       const rating =
         seen.rating ?? (seen.reaction ? (REACTION_FALLBACK[seen.reaction as ReactionKind] ?? 7.5) : 7.5)
-      const res = await explainClash(
+      await explainClash(
         runtime.db,
         user.id,
         title,
@@ -1302,7 +1410,8 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
         llm,
         { refresh: Boolean(refresh) },
       )
-      return c.json({ clash: res.text, hypotheses: res.hypotheses }, 200)
+      const updated = runtime.db.select().from(titles).where(eq(titles.tmdb_id, tmdb_id)).get()!
+      return c.json(await buildTitleDetail(user, updated), 200)
     },
   )
 
@@ -1323,13 +1432,16 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
       },
       responses: {
         200: {
-          description: 'Updated hypotheses and model effect',
+          description: 'Updated hypotheses, model effect, and rating tags',
           content: {
             'application/json': {
-              schema: z.object({
-                hypotheses: z.array(ClashHypothesisSchema),
-                effect: z.string().nullable(),
-              }),
+              schema: z
+                .object({
+                  clash_hypotheses: z.array(ClashHypothesisSchema),
+                  effect: z.string().nullable(),
+                  tags: z.array(z.string()),
+                })
+                .openapi('ClashHypothesisAnswerResponse'),
             },
           },
         },

@@ -6,28 +6,14 @@ on:
       - main
     tags:
       - 'v*.*.*'
+  pull_request:
   workflow_dispatch:
 
 jobs:
-  server:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: server
-    steps:
-      - uses: actions/checkout@v5
-      - uses: astral-sh/setup-uv@v6
-      - run: uv sync --frozen
-      - run: uv run ruff check .
-      - run: uv run ruff format --check .
-      - run: uv run mypy
-      - run: uv run pytest
-
-  web:
+  check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: astral-sh/setup-uv@v6
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v5
         with:
@@ -36,8 +22,6 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Generated API client matches the server
         run: pnpm gen:api && git diff --exit-code packages/api-client
-      - run: pnpm lint:web
-      - run: pnpm build:web
       - run: pnpm test:core
       - run: pnpm typecheck:core
       - run: pnpm lint:core
@@ -47,6 +31,10 @@ jobs:
       - run: pnpm test:server
       - run: pnpm typecheck:server
       - run: pnpm lint:server
+      - run: pnpm lint:web
+      - run: pnpm build:web
+      - run: pnpm typecheck:mobile
+      - run: pnpm typecheck:tv
 
   docker:
     runs-on: ubuntu-latest
@@ -59,7 +47,10 @@ jobs:
   # with `docker compose pull` and show the new version in the footer.
   publish:
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
-    needs: [server, web, docker]
+    needs: [check, docker]
+    concurrency:
+      group: publish-release
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -68,54 +59,61 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
       - id: version
-        name: Determine version and update package metadata
+        name: Determine version and update server/package.json
         run: |
-          python3 - <<'PY'
-          import os, re, subprocess, tomllib
-          from pathlib import Path
+          node - <<'JS'
+          const fs = require('node:fs')
+          const { execFileSync } = require('node:child_process')
 
-          ref = os.environ["GITHUB_REF"]
-          pyproject_path = Path("server/pyproject.toml")
-          data = tomllib.loads(pyproject_path.read_text())
-          p_ver = tuple(int(x) for x in data["project"]["version"].split("."))
+          const ref = process.env.GITHUB_REF || ''
+          const pkgPath = 'server/package.json'
+          const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'))
+          const parseVer = (s) => s.split('.').map((n) => Number.parseInt(n, 10))
+          const cmp = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]
+          const pkgVer = parseVer(pkg.version)
 
-          if ref.startswith("refs/tags/v"):
-              ver_str = ref.removeprefix("refs/tags/v")
-              ver = tuple(int(x) for x in ver_str.split("."))
-              create_release = False
-          else:
-              tags = subprocess.check_output(["git", "tag", "-l", "v*.*.*"], text=True).splitlines()
-              semver_tags = []
-              for t in tags:
-                  m = re.fullmatch(r"v(\d+)\.(\d+)\.(\d+)", t.strip())
-                  if m:
-                      semver_tags.append(tuple(int(x) for x in m.groups()))
-              latest_tag = max(semver_tags, default=(0, 0, 0))
-              ver = p_ver if p_ver > latest_tag else (latest_tag[0], latest_tag[1], latest_tag[2] + 1)
-              ver_str = f"{ver[0]}.{ver[1]}.{ver[2]}"
-              create_release = True
+          let ver
+          let createRelease = false
+          if (ref.startsWith('refs/tags/v')) {
+            ver = parseVer(ref.slice('refs/tags/v'.length))
+          } else {
+            const rawTags = execFileSync('git', ['tag', '-l', 'v*.*.*'], { encoding: 'utf8' })
+              .split('\n')
+              .map((t) => t.trim())
+              .filter((t) => /^v\d+\.\d+\.\d+$/.test(t))
+              .map((t) => parseVer(t.slice(1)))
+            const latest = rawTags.sort(cmp).at(-1) || [0, 0, 0]
+            ver = cmp(pkgVer, latest) > 0 ? pkgVer : [latest[0], latest[1], latest[2] + 1]
+            createRelease = true
+          }
 
-          old_ver = data["project"]["version"]
-          if old_ver != ver_str:
-              pyproject_path.write_text(
-                  pyproject_path.read_text().replace(f'version = "{old_ver}"', f'version = "{ver_str}"', 1)
-              )
-              lock_path = Path("server/uv.lock")
-              lock_path.write_text(
-                  re.sub(
-                      r'(name = "iwanttowatch"\r?\nversion = )"[^"]+"',
-                      rf'\g<1>"{ver_str}"',
-                      lock_path.read_text(),
-                      count=1,
-                  )
-              )
+          const verStr = ver.join('.')
+          if (pkg.version !== verStr) {
+            pkg.version = verStr
+            fs.writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`)
+          }
 
-          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
-              out.write(f"version={ver_str}\n")
-              out.write(f"major_minor={ver[0]}.{ver[1]}\n")
-              out.write(f"create_release={'true' if create_release else 'false'}\n")
-          PY
+          fs.appendFileSync(
+            process.env.GITHUB_OUTPUT,
+            `version=${verStr}\nmajor_minor=${ver[0]}.${ver[1]}\ncreate_release=${createRelease}\n`,
+          )
+          JS
+      - name: Create git tag before building
+        if: steps.version.outputs.create_release == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v${{ steps.version.outputs.version }}"
+          if ! git rev-parse "$TAG" >/dev/null 2>&1; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag "$TAG" "${{ github.sha }}"
+            git push origin "$TAG"
+          fi
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
@@ -141,7 +139,7 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-      - name: Create git tag and GitHub release
+      - name: Create GitHub release
         if: steps.version.outputs.create_release == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

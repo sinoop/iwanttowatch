@@ -14,11 +14,16 @@ export const ErrorSchema = z.object({
   detail: z.string(),
 })
 
+/** Nullable wrapper for a named `.openapi('Name')` schema that emits OpenAPI 3.1 `{ anyOf: [$ref, { type: 'null' }] }` without mutating the registered component. */
+export function nullableRef<T extends z.ZodTypeAny>(schema: T) {
+  return z.union([schema, z.null()])
+}
+
 export const LanguageCodeSchema = z.string().regex(/^[a-z]{2,3}$/)
 export const RegionCodeSchema = z.string().regex(/^[A-Z]{2}$/)
 export const BirthYearSchema = z.number().int().min(1900).max(2100)
 export const ReactionSchema = z.enum(['disliked', 'okay', 'liked', 'loved'])
-export const FeedbackKindSchema = z.enum(['up', 'down', 'dismissed', 'snoozed'])
+export const FeedbackKindSchema = z.enum(['up', 'down', 'dismissed', 'snoozed', 'seen'])
 
 export const PersonRefSchema = z.object({
   id: z.number().int(),
@@ -39,52 +44,62 @@ export const OfferSchema = z.object({
   kind: z.enum(['flatrate', 'free', 'ads', 'rent', 'buy']),
 })
 
-export const TitleAvailabilitySchema = z.object({
-  tmdb_id: z.number().int(),
-  on_jellyfin: z.boolean(),
-  offers: z.array(OfferSchema),
-  other_offers: z.array(OfferSchema),
-  link: z.string().nullable(),
-  checked_at: z.string().nullable(),
-  stale: z.boolean(),
-  in_theaters: z.boolean(),
-})
+export const TitleAvailabilitySchema = z
+  .object({
+    tmdb_id: z.number().int(),
+    on_jellyfin: z.boolean(),
+    offers: z.array(OfferSchema),
+    other_offers: z.array(OfferSchema),
+    link: z.string().nullable(),
+    checked_at: z.string().nullable(),
+    stale: z.boolean(),
+    in_theaters: z.boolean(),
+  })
+  .openapi('TitleAvailability')
 
-export const ContentAdvisoryItemSchema = z.object({
-  level: z.enum(['none', 'mild', 'moderate', 'severe', 'unknown']),
-  note: z.string().default(''),
-})
+export const ContentAdvisoryItemSchema = z
+  .object({
+    level: z.enum(['none', 'mild', 'moderate', 'severe', 'unknown']),
+    note: z.string().default(''),
+  })
+  .openapi('ContentAdvisoryItem')
 
-export const FamilyWatchabilitySchema = z.object({
-  score: z.number().int().min(1).max(10),
-  recommended_age: z.string().nullable(),
-  summary: z.string(),
-  sex_nudity: ContentAdvisoryItemSchema,
-  violence_gore: ContentAdvisoryItemSchema,
-  profanity: ContentAdvisoryItemSchema,
-  substances: ContentAdvisoryItemSchema,
-  frightening: ContentAdvisoryItemSchema,
-})
+export const FamilyWatchabilitySchema = z
+  .object({
+    score: z.number().int().min(1).max(10),
+    recommended_age: z.string().nullable(),
+    summary: z.string(),
+    sex_nudity: ContentAdvisoryItemSchema,
+    violence_gore: ContentAdvisoryItemSchema,
+    profanity: ContentAdvisoryItemSchema,
+    substances: ContentAdvisoryItemSchema,
+    frightening: ContentAdvisoryItemSchema,
+  })
+  .openapi('FamilyWatchability')
 
-export const AudienceReceptionSchema = z.object({
-  consensus: z.enum(['acclaimed', 'positive', 'mixed', 'divisive', 'negative', 'insufficient']),
-  summary: z.string(),
-  praised: z.array(z.string()),
-  criticisms: z.array(z.string()),
-  best_for: z.string(),
-  review_count: z.number().int(),
-  web_grounded: z.boolean(),
-})
+export const AudienceReceptionSchema = z
+  .object({
+    consensus: z.enum(['acclaimed', 'positive', 'mixed', 'divisive', 'negative', 'insufficient']),
+    summary: z.string(),
+    praised: z.array(z.string()),
+    criticisms: z.array(z.string()),
+    best_for: z.string(),
+    review_count: z.number().int(),
+    web_grounded: z.boolean(),
+  })
+  .openapi('AudienceReception')
 
-export const ClashHypothesisSchema = z.object({
-  id: z.string(),
-  question: z.string(),
-  kind: z.string(),
-  tag_id: z.string().nullable().default(null),
-  feature_key: z.string().nullable().default(null),
-  answer: z.boolean().nullable().default(null),
-  effect: z.string().nullable().default(null),
-})
+export const ClashHypothesisSchema = z
+  .object({
+    id: z.string(),
+    question: z.string(),
+    kind: z.string(),
+    tag_id: z.string().nullable().default(null),
+    feature_key: z.string().nullable().default(null),
+    answer: z.boolean().nullable().default(null),
+    effect: z.string().nullable().default(null),
+  })
+  .openapi('ClashHypothesis')
 
 export const TmdbReviewSchema = z.object({
   id: z.string(),
@@ -95,10 +110,56 @@ export const TmdbReviewSchema = z.object({
   url: z.string().nullable(),
 })
 
-export const TitleCollectionSchema = z.object({
-  id: z.number().int(),
-  name: z.string(),
-})
+export const TitleCollectionSchema = z
+  .object({
+    id: z.number().int(),
+    name: z.string(),
+  })
+  .openapi('TitleCollection')
+
+export const LanguageCountSchema = z
+  .object({
+    language: z.string(),
+    count: z.number().int(),
+  })
+  .openapi('LanguageCount')
+
+export const PlatformCountSchema = z
+  .object({
+    key: z.string(),
+    name: z.string(),
+    logo_path: z.string().nullable(),
+    count: z.number().int(),
+    free: z.boolean().default(false),
+  })
+  .openapi('PlatformCount')
+
+export const CandidateSchema = z
+  .object({
+    tmdb_id: z.number().int(),
+    title: z.string(),
+    original_title: z.string(),
+    original_language: z.string(),
+    year: z.number().int().nullable(),
+    poster_path: z.string().nullable(),
+    votes: z.number().int().optional(),
+    why: z.string().nullable().optional(),
+  })
+  .openapi('Candidate')
+
+export const RadarrMovieStatusSchema = z
+  .object({
+    configured: z.boolean(),
+    movie_id: z.number().int().nullable(),
+    title: z.string().nullable(),
+    has_file: z.boolean().default(false),
+    monitored: z.boolean().default(false),
+    is_available: z.boolean().default(false),
+    status: z.string().nullable(),
+    radarr_url: z.string().nullable(),
+    error: z.string().nullable(),
+  })
+  .openapi('RadarrMovieStatus')
 
 export function imdbScoreOf(
   title: Pick<TitleRow, 'imdb_id' | 'imdb_rating' | 'imdb_votes'>,
@@ -115,22 +176,24 @@ export function audienceReceptionOut(raw: unknown) {
   return normalizeAudienceReception(raw)
 }
 
-export const MeSchema = z.object({
-  id: z.number().int(),
-  username: z.string(),
-  display_name: z.string(),
-  is_admin: z.boolean(),
-  region: z.string(),
-  languages: z.array(z.string()),
-  subscriptions: z.array(z.number().int()),
-  show_rent_buy: z.boolean(),
-  show_continue_watching: z.boolean(),
-  birth_year: z.number().int().nullable(),
-  is_child: z.boolean(),
-  max_certificate: z.string().nullable(),
-  default_content_type: z.string(),
-  recently_added_days: z.number().int(),
-})
+export const MeSchema = z
+  .object({
+    id: z.number().int(),
+    username: z.string(),
+    display_name: z.string(),
+    is_admin: z.boolean(),
+    region: z.string(),
+    languages: z.array(z.string()),
+    subscriptions: z.array(z.number().int()),
+    show_rent_buy: z.boolean(),
+    show_continue_watching: z.boolean(),
+    birth_year: z.number().int().nullable(),
+    is_child: z.boolean(),
+    max_certificate: z.string().nullable(),
+    default_content_type: z.string(),
+    recently_added_days: z.number().int(),
+  })
+  .openapi('Me')
 
 export type MeOut = z.infer<typeof MeSchema>
 
@@ -236,43 +299,47 @@ export const RadarrSettingsSchema = z.object({
   error: z.string().nullable(),
 })
 
-export const ServerSettingsSchema = z.object({
-  version: z.string(),
-  update_check_enabled: z.boolean(),
-  latest_version: z.string().nullable(),
-  latest_release_url: z.string().nullable(),
-  update_available: z.boolean(),
-  update_checked_at: z.string().nullable(),
-  tmdb_configured: z.boolean(),
-  mcp_enabled: z.boolean(),
-  home_assistant_enabled: z.boolean(),
-  profiling_enabled: z.boolean(),
-  ai_auto_analyze: z.boolean(),
-  db_compact_enabled: z.boolean(),
-  db_compact_days: z.number().int(),
-  db_compact_last_at: z.string().nullable(),
-  db_size_bytes: z.number().int(),
-  llm: LlmSettingsSchema,
-  jellyfin: JellyfinSettingsSchema,
-  imdb: ImdbSettingsSchema,
-  radarr: RadarrSettingsSchema,
-})
+export const ServerSettingsSchema = z
+  .object({
+    version: z.string(),
+    update_check_enabled: z.boolean(),
+    latest_version: z.string().nullable(),
+    latest_release_url: z.string().nullable(),
+    update_available: z.boolean(),
+    update_checked_at: z.string().nullable(),
+    tmdb_configured: z.boolean(),
+    mcp_enabled: z.boolean(),
+    home_assistant_enabled: z.boolean(),
+    profiling_enabled: z.boolean(),
+    ai_auto_analyze: z.boolean(),
+    db_compact_enabled: z.boolean(),
+    db_compact_days: z.number().int(),
+    db_compact_last_at: z.string().nullable(),
+    db_size_bytes: z.number().int(),
+    llm: LlmSettingsSchema,
+    jellyfin: JellyfinSettingsSchema,
+    imdb: ImdbSettingsSchema,
+    radarr: RadarrSettingsSchema,
+  })
+  .openapi('ServerSettings')
 
 export type ServerSettingsOut = z.infer<typeof ServerSettingsSchema>
 
-export const LlmCallOutSchema = z.object({
-  id: z.number().int(),
-  created_at: z.string(),
-  purpose: z.string(),
-  provider: z.string(),
-  model: z.string(),
-  user: z.string().nullable(),
-  system: z.string(),
-  prompt: z.string(),
-  reply: z.string().nullable(),
-  error: z.string().nullable(),
-  duration_ms: z.number().int(),
-})
+export const LlmCallOutSchema = z
+  .object({
+    id: z.number().int(),
+    created_at: z.string(),
+    purpose: z.string(),
+    provider: z.string(),
+    model: z.string(),
+    user: z.string().nullable(),
+    system: z.string(),
+    prompt: z.string(),
+    reply: z.string().nullable(),
+    error: z.string().nullable(),
+    duration_ms: z.number().int(),
+  })
+  .openapi('LlmCallOut')
 
 export const LlmActivitySchema = z.object({
   total: z.number().int(),

@@ -1,0 +1,41 @@
+{
+  "name": "@iwanttowatch/server",
+  "private": true,
+  "version": "0.1.1",
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "bin": {
+    "iwanttowatch": "./src/cli.ts"
+  },
+  "scripts": {
+    "dev": "tsx watch src/cli.ts serve",
+    "start": "tsx src/cli.ts serve",
+    "cli": "tsx src/cli.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint"
+  },
+  "dependencies": {
+    "@hono/node-server": "^1.19.0",
+    "@hono/zod-openapi": "^1.0.0",
+    "@iwanttowatch/core": "workspace:*",
+    "@iwanttowatch/engine": "workspace:*",
+    "@node-rs/argon2": "^2.0.2",
+    "better-sqlite3": "^12.0.0",
+    "drizzle-orm": "^0.45.0",
+    "hono": "^4.10.0",
+    "tsx": "^4.20.0",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/node": "^22.0.0",
+    "oxlint": "^1.89.0",
+    "typescript": "~5.9.3",
+    "vitest": "^4.0.0"
+  }
+}

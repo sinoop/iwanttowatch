@@ -94,9 +94,6 @@ jobs:
             fi
             sleep 10
           done
-          if [ -z "$TAG" ]; then
-            TAG=$(gh release view --json tagName -q .tagName 2>/dev/null || true)
-          fi
           if [ -n "$TAG" ]; then
             gh release upload "$TAG" "$APK_PATH" --clobber
           fi

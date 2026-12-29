@@ -1,10 +1,12 @@
 # iWantToWatch
 
-Self-hosted movie recommender: Python API server, React web app, shared generated TypeScript client.
+Self-hosted movie recommender: unified TypeScript API server and recommendation engine, React web app, React Native mobile/TV apps, and shared generated TypeScript client.
 
 ## Layout
 
-- `server/` — FastAPI app in `src/iwanttowatch`; engine and session in `db.py`; models in `models.py`; TMDb client in `tmdb.py`; metadata and title matching in `catalog.py`; IMDb/Letterboxd import and its background worker in `imports.py`; Jellyfin client, library sync, and its worker in `jellyfin.py`; streaming offers per region (TMDb/JustWatch) in `availability.py`; taste scoring (features, neighbour and ridge models, calibration, diversity, evaluation) in `recommender.py`; candidate gathering, feed builds, and their worker in `feed.py`; group picks and taste links in `together.py`; child profiles, per-country certificates, and themes notes in `children.py`; mood tags in `moods.py`; Ollama/Gemini providers in `llm.py`; effective ratings, taste summary, and persona in `taste.py`; database backups and their worker in `backups.py`; the fixed rating-tag vocabulary in `tags.py`; routes in `api/`; Alembic migrations in `migrations/versions/`. Tests in `server/tests`.
+- `packages/core/` — Pure TypeScript domain logic & `fetch`-based clients shared by both the server and standalone mobile mode: fixed rating-tag vocabulary (`tags.ts`), mood tags (`moods.ts`), per-country age certificates (`certificates.ts`), title matching (`matching.ts`), IMDb/Letterboxd/Netflix importers (`importers.ts`), Watch Together helpers (`together.ts`), pure `Float32Array`/`Float64Array` taste scoring (`recommender.ts`), taste math & prompt parsers (`taste.ts`), and `fetch` clients (`tmdb.ts`, `wikidata.ts`, `llm.ts`, `jellyfin.ts`, `radarr.ts`).
+- `packages/engine/` — Shared Drizzle ORM SQLite schema & DDL (`src/db/`), core services (`src/services/`: catalog, availability, llm, children, remakes, reception, taste, imports, feed, together), and core Hono + `@hono/zod-openapi` routes (`src/routes/`).
+- `server/` — Node 26 Hono server (`@iwanttowatch/server`) mounting `@iwanttowatch/engine`, plus server-only household auth/invites/sessions (`auth.ts`, `invites.ts`, `session.ts`, `crypto.ts`), guest voting (`vote.ts`), background workers (`feedWorker.ts`, `importWorker.ts`, `jellyfinWorker.ts`, `backups.ts`), IMDb daily ratings index (`imdb.ts`), Radarr/Acquisition Radar & Declutter (`radarrService.ts`, `radar.ts`, `declutter.ts`), Home Assistant & MCP integrations (`routes/integrations.ts`, `routes/mcp.ts`), SPA static serving (`static.ts`), and CLI (`cli.ts`: `serve`, `openapi`, `eval`, `eval-llm`, `migrate-legacy-db`). Tests in `server/tests`.
 - `web/` — React + Vite + Tailwind; talks to the API only through `@iwanttowatch/api-client`.
 - `mobile/` — Expo / React Native phone app (Android and iOS); renders `@iwanttowatch/native` and adds streaming-app deep links and an offline cache.
 - `tv/` — Expo / React Native Android TV app; renders `@iwanttowatch/native` with D-pad focus and native Jellyfin and streaming app launching.
@@ -19,7 +21,7 @@ Every change must be made in its own git worktree inside `.git_worktrees/<task-n
    ```sh
    git worktree add .git_worktrees/<task-name> -b <task-name> main
    ```
-2. **Edit and run checks only inside the worktree.** Every file path, editor action, and shell command must point at `.git_worktrees/<task-name>/...`. Before running server or web checks in a new worktree, install its local dependencies (`pnpm install --frozen-lockfile` from the worktree root and `cd server && uv sync --frozen`, or `./.agents/setup`) so workspace packages and virtualenvs resolve inside the worktree rather than the main checkout.
+2. **Edit and run checks only inside the worktree.** Every file path, editor action, and shell command must point at `.git_worktrees/<task-name>/...`. Before running checks in a new worktree, install its local dependencies (`pnpm install --frozen-lockfile` from the worktree root, or `./.agents/setup`) so workspace packages resolve inside the worktree rather than the main checkout.
 3. **Stage, commit, and push selectively** from inside `.git_worktrees/<task-name>/`:
    - Never use `git add .`. Stage only the files you changed (`git add <file1> <file2>`) or specific hunks (`git add -p`).
    - Run `git add`, `git commit`, and `git push` as separate commands rather than chaining them with `&&`, and always push the worktree branch to `origin` after committing:
@@ -51,13 +53,12 @@ Every change must be made in its own git worktree inside `.git_worktrees/<task-n
 
 ## Commands
 
-- Server checks (from `server/`): `uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pytest`
-- Web checks (from the repo root): `pnpm lint:web && pnpm build:web`
+- Backend checks (from the repo root): `pnpm test:core && pnpm typecheck:core && pnpm lint:core && pnpm test:engine && pnpm typecheck:engine && pnpm lint:engine && pnpm test:server && pnpm typecheck:server && pnpm lint:server`
+- Web & native checks (from the repo root): `pnpm lint:web && pnpm build:web && pnpm typecheck:mobile && pnpm typecheck:tv`
 - After changing API routes or schemas: `pnpm gen:api` (from the repo root) and commit the generated files.
-- After changing models: `uv run alembic revision --autogenerate -m "..."` (from `server/`); `test_migrations_match_models` fails if a migration is missing.
 - Full stack: `docker compose up --build`.
-- LLM features are optional: code must work when `provider_from_settings` returns None. Prompts carry taste data only, never usernames or server details.
-- Tests fake TMDb with `respx` (see `fake_tmdb` in `server/tests/test_imports.py`; the shared `mock` and `client` fixtures are in `conftest.py`) and Jellyfin with `FakeJellyfin` in `server/tests/test_jellyfin.py`; `IWANTTOWATCH_TMDB_BASE_URL` points the server at a local stub for manual testing.
+- LLM features are optional: code must work when `providerFromSettings` returns `null`. Prompts carry taste data only, never usernames or server details.
+- Tests fake TMDb/Jellyfin/Radarr/LLM via injected `fetchFn` stubs (see `packages/engine/tests/engine.test.ts` and `server/tests/*.test.ts`); `IWANTTOWATCH_TMDB_BASE_URL` points the server at a local stub for manual testing.
 
 ## Conventions
 
