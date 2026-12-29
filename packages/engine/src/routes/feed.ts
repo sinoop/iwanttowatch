@@ -18,6 +18,7 @@ import {
   explanations,
   feedBuilds,
   feedback,
+  groupShortlist,
   libraryItems,
   opinionClashes,
   recommendations,
@@ -648,11 +649,19 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
         const tmdb = requireTmdb(runtime)
         await ensureTitle(runtime.db, tmdb, tmdb_id)
       }
-      runtime.db
-        .insert(shortlist)
-        .values({ user_id: user.id, tmdb_id, added_at: utcnowIso() })
-        .onConflictDoNothing()
-        .run()
+      const already = runtime.db
+        .select({ tmdb_id: shortlist.tmdb_id })
+        .from(shortlist)
+        .where(and(eq(shortlist.user_id, user.id), eq(shortlist.tmdb_id, tmdb_id)))
+        .get()
+      if (!already) {
+        runtime.db
+          .insert(shortlist)
+          .values({ user_id: user.id, tmdb_id, added_at: utcnowIso() })
+          .onConflictDoNothing()
+          .run()
+        await runtime.onShortlistAdded?.(user, tmdb_id)
+      }
       return c.body(null, 204)
     },
   )
@@ -686,6 +695,7 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
               schema: z.object({
                 tmdb_ids: z.array(z.number().int()).min(1).max(200),
                 save: z.boolean().default(true),
+                scope: z.enum(['user', 'group']).default('user'),
               }),
             },
           },
@@ -695,53 +705,204 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
         200: {
           description: 'Batch shortlist result',
           content: {
-            'application/json': { schema: z.object({ updated: z.number().int(), failed: z.number().int() }) },
+            'application/json': {
+              schema: z.object({
+                updated_count: z.number().int(),
+                failed_count: z.number().int(),
+                errors: z.array(z.string()),
+              }),
+            },
           },
         },
       },
     }),
     async (c) => {
       const user = requireUser(runtime, c)
-      const { tmdb_ids, save } = c.req.valid('json')
+      const { tmdb_ids, save, scope } = c.req.valid('json')
+      const uniqueIds = [...new Set(tmdb_ids)]
       if (!save) {
-        runtime.db
-          .delete(shortlist)
-          .where(and(eq(shortlist.user_id, user.id), inArray(shortlist.tmdb_id, tmdb_ids)))
-          .run()
-        return c.json({ updated: tmdb_ids.length, failed: 0 }, 200)
+        if (scope === 'group') {
+          runtime.db
+            .delete(groupShortlist)
+            .where(inArray(groupShortlist.tmdb_id, uniqueIds))
+            .run()
+        } else {
+          runtime.db
+            .delete(shortlist)
+            .where(and(eq(shortlist.user_id, user.id), inArray(shortlist.tmdb_id, uniqueIds)))
+            .run()
+        }
+        return c.json({ updated_count: uniqueIds.length, failed_count: 0, errors: [] }, 200)
       }
       const tmdb = getTmdbClient(runtime)
       const existing = new Set(
         runtime.db
           .select({ tmdb_id: titles.tmdb_id })
           .from(titles)
-          .where(inArray(titles.tmdb_id, tmdb_ids))
+          .where(inArray(titles.tmdb_id, uniqueIds))
           .all()
           .map((r) => r.tmdb_id),
       )
-      const missing = tmdb_ids.filter((id) => !existing.has(id))
+      const missing = uniqueIds.filter((id) => !existing.has(id))
       if (missing.length > 0 && tmdb) {
         const ensured = await ensureTitles(runtime.db, tmdb, missing)
         for (const id of ensured.keys()) existing.add(id)
       }
-      let updated = 0
-      let failed = 0
+      let updatedCount = 0
+      let failedCount = 0
+      const errors: string[] = []
       const now = utcnowIso()
-      for (const id of tmdb_ids) {
+      for (const id of uniqueIds) {
         if (!existing.has(id)) {
-          failed++
+          failedCount++
+          errors.push(`TMDb ${id}: not found`)
           continue
         }
-        runtime.db
-          .insert(shortlist)
-          .values({ user_id: user.id, tmdb_id: id, added_at: now })
-          .onConflictDoNothing()
-          .run()
-        updated++
+        if (scope === 'group') {
+          runtime.db
+            .insert(groupShortlist)
+            .values({ tmdb_id: id, added_by: user.id, added_at: now })
+            .onConflictDoNothing()
+            .run()
+        } else {
+          const had = runtime.db
+            .select({ tmdb_id: shortlist.tmdb_id })
+            .from(shortlist)
+            .where(and(eq(shortlist.user_id, user.id), eq(shortlist.tmdb_id, id)))
+            .get()
+          if (!had) {
+            runtime.db
+              .insert(shortlist)
+              .values({ user_id: user.id, tmdb_id: id, added_at: now })
+              .onConflictDoNothing()
+              .run()
+            await runtime.onShortlistAdded?.(user, id)
+          }
+        }
+        updatedCount++
       }
-      return c.json({ updated, failed }, 200)
+      return c.json({ updated_count: updatedCount, failed_count: failedCount, errors }, 200)
     },
   )
+
+  async function buildTitleDetail(
+    user: typeof users.$inferSelect,
+    title: typeof titles.$inferSelect,
+  ) {
+    const { db } = runtime
+    const tmdb = getTmdbClient(runtime)
+    const tmdb_id = title.tmdb_id
+
+    const rec = db
+      .select()
+      .from(recommendations)
+      .where(and(eq(recommendations.user_id, user.id), eq(recommendations.tmdb_id, tmdb_id)))
+      .get()
+
+    let match: number | null = rec ? Math.round(rec.score * 100) : null
+    let reasons: string[] = rec ? rec.reasons : []
+    if (match === null) {
+      const cachedScore = getCachedSingleScore(user.id, tmdb_id)
+      if (cachedScore !== undefined) {
+        match = Math.round(cachedScore * 100)
+      } else {
+        const scored = scoreCandidateFilms(db, user, [tmdb_id]).get(tmdb_id)
+        if (scored) {
+          match = Math.round(scored.score * 100)
+          reasons = scored.reasons
+        }
+      }
+    }
+
+    const av = tmdb
+      ? (await getAvailability(db, tmdb, [tmdb_id], user.region)).get(tmdb_id)
+      : db
+          .select()
+          .from(availabilityTable)
+          .where(and(eq(availabilityTable.tmdb_id, tmdb_id), eq(availabilityTable.region, user.region)))
+          .get()
+    const allOffers = av?.offers ?? []
+    const owners = libraryOwners(db, user)
+    const libItem =
+      owners.length > 0
+        ? db
+            .select()
+            .from(libraryItems)
+            .where(and(inArray(libraryItems.user_id, owners), eq(libraryItems.tmdb_id, tmdb_id)))
+            .get()
+        : undefined
+
+    const saved = Boolean(
+      db
+        .select({ tmdb_id: shortlist.tmdb_id })
+        .from(shortlist)
+        .where(and(eq(shortlist.user_id, user.id), eq(shortlist.tmdb_id, tmdb_id)))
+        .get(),
+    )
+    const expl = db
+      .select()
+      .from(explanations)
+      .where(and(eq(explanations.user_id, user.id), eq(explanations.tmdb_id, tmdb_id)))
+      .get()
+    const clash = db
+      .select()
+      .from(opinionClashes)
+      .where(and(eq(opinionClashes.user_id, user.id), eq(opinionClashes.tmdb_id, tmdb_id)))
+      .get()
+
+    return {
+      tmdb_id: title.tmdb_id,
+      title: title.title,
+      original_title: title.original_title,
+      original_language: title.original_language,
+      year: title.year,
+      release_date: title.release_date,
+      status: title.status,
+      runtime: title.runtime,
+      certificate: title.certifications[user.region] ?? null,
+      poster_path: title.poster_path,
+      backdrop_path: title.backdrop_path || null,
+      overview: title.overview,
+      tagline: title.tagline,
+      genres: title.genres,
+      moods: moodsFor(rowToTitleRecord(title)),
+      directors: title.directors,
+      cast: title.cast,
+      match,
+      reasons,
+      seen: seenStatusFor(runtime, user.id, tmdb_id),
+      availability: {
+        tmdb_id: title.tmdb_id,
+        on_jellyfin: Boolean(libItem),
+        offers: watchableOffers(allOffers, user.subscriptions),
+        other_offers: user.show_rent_buy
+          ? otherOffers(allOffers, user.subscriptions)
+          : otherOffers(allOffers, user.subscriptions).filter(
+              (o) => o.kind !== 'rent' && o.kind !== 'buy',
+            ),
+        link: av?.link ?? null,
+        checked_at: av?.checked_at ?? null,
+        stale: av ? isAvailabilityStale(av.checked_at) : false,
+        in_theaters: false,
+      },
+      jellyfin_url: null,
+      trailer_url: trailerUrlFor(title.trailer_key),
+      collection:
+        title.collection_id && title.collection_id > 0 && title.collection_name
+          ? { id: title.collection_id, name: title.collection_name }
+          : null,
+      imdb: imdbScoreOf(title),
+      themes_note: title.themes_note,
+      family_watchability: familyWatchabilityOut(title.family_watchability),
+      audience_reception: audienceReceptionOut(title.audience_reception),
+      shortlisted: saved,
+      assigned_children: [],
+      explanation: expl?.text ?? null,
+      clash: clash?.text ?? null,
+      clash_hypotheses: clash?.hypotheses ?? [],
+      radarr: null,
+    }
+  }
 
   app.openapi(
     createRoute({
@@ -767,118 +928,7 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
         title = await backfillTitleMetadata(db, tmdb, title)
       }
 
-      const rec = db
-        .select()
-        .from(recommendations)
-        .where(and(eq(recommendations.user_id, user.id), eq(recommendations.tmdb_id, tmdb_id)))
-        .get()
-
-      let match: number | null = rec ? Math.round(rec.score * 100) : null
-      let reasons: string[] = rec ? rec.reasons : []
-      if (match === null) {
-        const cachedScore = getCachedSingleScore(user.id, tmdb_id)
-        if (cachedScore !== undefined) {
-          match = Math.round(cachedScore * 100)
-        } else {
-          const scored = scoreCandidateFilms(db, user, [tmdb_id]).get(tmdb_id)
-          if (scored) {
-            match = Math.round(scored.score * 100)
-            reasons = scored.reasons
-          }
-        }
-      }
-
-      const av = tmdb
-        ? (await getAvailability(db, tmdb, [tmdb_id], user.region)).get(tmdb_id)
-        : db
-            .select()
-            .from(availabilityTable)
-            .where(and(eq(availabilityTable.tmdb_id, tmdb_id), eq(availabilityTable.region, user.region)))
-            .get()
-      const allOffers = av?.offers ?? []
-      const owners = libraryOwners(db, user)
-      const libItem =
-        owners.length > 0
-          ? db
-              .select()
-              .from(libraryItems)
-              .where(and(inArray(libraryItems.user_id, owners), eq(libraryItems.tmdb_id, tmdb_id)))
-              .get()
-          : undefined
-
-      const saved = Boolean(
-        db
-          .select({ tmdb_id: shortlist.tmdb_id })
-          .from(shortlist)
-          .where(and(eq(shortlist.user_id, user.id), eq(shortlist.tmdb_id, tmdb_id)))
-          .get(),
-      )
-      const expl = db
-        .select()
-        .from(explanations)
-        .where(and(eq(explanations.user_id, user.id), eq(explanations.tmdb_id, tmdb_id)))
-        .get()
-      const clash = db
-        .select()
-        .from(opinionClashes)
-        .where(and(eq(opinionClashes.user_id, user.id), eq(opinionClashes.tmdb_id, tmdb_id)))
-        .get()
-
-      return c.json(
-        {
-          tmdb_id: title.tmdb_id,
-          title: title.title,
-          original_title: title.original_title,
-          original_language: title.original_language,
-          year: title.year,
-          release_date: title.release_date,
-          status: title.status,
-          runtime: title.runtime,
-          certificate: title.certifications[user.region] ?? null,
-          poster_path: title.poster_path,
-          backdrop_path: title.backdrop_path || null,
-          overview: title.overview,
-          tagline: title.tagline,
-          genres: title.genres,
-          moods: moodsFor(rowToTitleRecord(title)),
-          directors: title.directors,
-          cast: title.cast,
-          match,
-          reasons,
-          seen: seenStatusFor(runtime, user.id, tmdb_id),
-          availability: {
-            tmdb_id: title.tmdb_id,
-            on_jellyfin: Boolean(libItem),
-            offers: watchableOffers(allOffers, user.subscriptions),
-            other_offers: user.show_rent_buy
-              ? otherOffers(allOffers, user.subscriptions)
-              : otherOffers(allOffers, user.subscriptions).filter(
-                  (o) => o.kind !== 'rent' && o.kind !== 'buy',
-                ),
-            link: av?.link ?? null,
-            checked_at: av?.checked_at ?? null,
-            stale: av ? isAvailabilityStale(av.checked_at) : false,
-            in_theaters: false,
-          },
-          jellyfin_url: null,
-          trailer_url: trailerUrlFor(title.trailer_key),
-          collection:
-            title.collection_id && title.collection_id > 0 && title.collection_name
-              ? { id: title.collection_id, name: title.collection_name }
-              : null,
-          imdb: imdbScoreOf(title),
-          themes_note: title.themes_note,
-          family_watchability: familyWatchabilityOut(title.family_watchability),
-          audience_reception: audienceReceptionOut(title.audience_reception),
-          shortlisted: saved,
-          assigned_children: [],
-          explanation: expl?.text ?? null,
-          clash: clash?.text ?? null,
-          clash_hypotheses: clash?.hypotheses ?? [],
-          radarr: null,
-        },
-        200,
-      )
+      return c.json(await buildTitleDetail(user, title), 200)
     },
   )
 
@@ -1122,26 +1172,30 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
       path: '/api/v1/titles/{tmdb_id}/reception',
       request: {
         params: z.object({ tmdb_id: z.coerce.number().int() }),
-        query: z.object({ refresh: z.coerce.boolean().optional() }),
+        query: z.object({
+          force: z.coerce.boolean().optional(),
+          refresh: z.coerce.boolean().optional(),
+        }),
       },
       responses: {
-        200: { description: 'Audience reception summary', content: { 'application/json': { schema: AudienceReceptionSchema } } },
+        200: { description: 'Updated TitleDetail with audience reception summary', content: { 'application/json': { schema: TitleDetailSchema } } },
         503: { description: 'AI not configured', content: { 'application/json': { schema: ErrorSchema } } },
       },
     }),
     async (c) => {
       const user = requireUser(runtime, c)
       const { tmdb_id } = c.req.valid('param')
-      const { refresh } = c.req.valid('query')
+      const { force, refresh } = c.req.valid('query')
       const llm = providerFromSettings(runtime, 'reception', user.id)
       if (!llm) throw new HTTPException(503, { message: 'Configure an AI provider in Settings first' })
       let title = runtime.db.select().from(titles).where(eq(titles.tmdb_id, tmdb_id)).get()
       if (!title) title = await ensureTitle(runtime.db, requireTmdb(runtime), tmdb_id)
-      const reception = await generateAudienceReception(runtime, title, llm, {
+      await generateAudienceReception(runtime, title, llm, {
         tmdb: getTmdbClient(runtime),
-        force: Boolean(refresh),
+        force: Boolean(force || refresh),
       })
-      return c.json(reception, 200)
+      const refreshed = runtime.db.select().from(titles).where(eq(titles.tmdb_id, tmdb_id)).get()!
+      return c.json(await buildTitleDetail(user, refreshed), 200)
     },
   )
 

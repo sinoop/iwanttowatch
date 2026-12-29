@@ -56,6 +56,8 @@ import {
   type UpdateChecker,
 } from '../updates'
 import { JELLYFIN_API_KEY_SETTING, JELLYFIN_URL_SETTING } from './auth'
+import { HOME_ASSISTANT_KEY_SETTING, createHomeAssistantKey } from './integrations'
+import { MCP_KEY_SETTING, createMcpKey } from './mcp'
 
 export const DEBUG_PROFILING_SETTING = 'debug_profiling'
 export {
@@ -487,6 +489,76 @@ export function createAdminSettingsRouter(
       requireAdmin(runtime, c)
       deps.logBuffer.clear()
       return c.json({ total: 0, entries: [] }, 200)
+    },
+  )
+
+  app.openapi(
+    createRoute({
+      method: 'post',
+      path: '/api/v1/settings/mcp',
+      responses: {
+        200: {
+          description: 'Generated MCP bearer API key (shown once)',
+          content: { 'application/json': { schema: z.object({ key: z.string() }) } },
+        },
+      },
+    }),
+    (c) => {
+      requireAdmin(runtime, c)
+      return c.json({ key: createMcpKey(runtime.db) }, 200)
+    },
+  )
+
+  app.openapi(
+    createRoute({
+      method: 'delete',
+      path: '/api/v1/settings/mcp',
+      responses: {
+        200: {
+          description: 'Disabled MCP server by clearing its key',
+          content: { 'application/json': { schema: ServerSettingsSchema } },
+        },
+      },
+    }),
+    (c) => {
+      requireAdmin(runtime, c)
+      setSetting(runtime.db, MCP_KEY_SETTING, null)
+      return c.json(buildServerSettings(runtime, true), 200)
+    },
+  )
+
+  app.openapi(
+    createRoute({
+      method: 'post',
+      path: '/api/v1/settings/home-assistant',
+      responses: {
+        200: {
+          description: 'Generated Home Assistant bearer API key (shown once)',
+          content: { 'application/json': { schema: z.object({ key: z.string() }) } },
+        },
+      },
+    }),
+    (c) => {
+      requireAdmin(runtime, c)
+      return c.json({ key: createHomeAssistantKey(runtime.db) }, 200)
+    },
+  )
+
+  app.openapi(
+    createRoute({
+      method: 'delete',
+      path: '/api/v1/settings/home-assistant',
+      responses: {
+        200: {
+          description: 'Disconnected Home Assistant by clearing its key',
+          content: { 'application/json': { schema: ServerSettingsSchema } },
+        },
+      },
+    }),
+    (c) => {
+      requireAdmin(runtime, c)
+      setSetting(runtime.db, HOME_ASSISTANT_KEY_SETTING, null)
+      return c.json(buildServerSettings(runtime, true), 200)
     },
   )
 

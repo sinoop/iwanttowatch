@@ -500,7 +500,7 @@ describe('@iwanttowatch/engine end-to-end API', () => {
 
     const receptionRes = await app.request('/api/v1/titles/100/reception', { method: 'POST' })
     expect(receptionRes.status).toBe(200)
-    expect((await receptionRes.json()).consensus).toBe('acclaimed')
+    expect((await receptionRes.json()).audience_reception.consensus).toBe('acclaimed')
 
     const whyRes = await app.request('/api/v1/titles/101/why', { method: 'POST' })
     expect(whyRes.status).toBe(200)
@@ -663,14 +663,14 @@ describe('@iwanttowatch/engine end-to-end API', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ tmdb_ids: [100, 101], save: true }),
     })
-    expect(await bSl.json()).toEqual({ updated: 2, failed: 0 })
+    expect(await bSl.json()).toEqual({ updated_count: 2, failed_count: 0, errors: [] })
 
     const bRx = await app.request('/api/v1/titles/batch/reaction', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ tmdb_ids: [100, 101], reaction: 'liked' }),
     })
-    expect(await bRx.json()).toEqual({ updated: 2, failed: 0 })
+    expect(await bRx.json()).toEqual({ updated_count: 2, failed_count: 0, errors: [] })
 
     // LLM purposes toggle & auto-analyze
     const purpRes = await app.request('/api/v1/settings/llm/purposes', {

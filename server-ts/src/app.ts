@@ -58,6 +58,7 @@ import {
   RADARR_QUALITY_PROFILE_SETTING,
   RADARR_ROOT_FOLDER_SETTING,
   RADARR_URL_SETTING,
+  autoSyncIfUnstreamable,
   getLanguageRootFolders,
   isRadarrAutoSyncEnabled,
 } from './radarrService'
@@ -69,8 +70,10 @@ import {
 } from './routes/auth'
 import { createBackupsRouter } from './routes/backups'
 import { createDeclutterRouter } from './routes/declutter'
+import { HOME_ASSISTANT_KEY_SETTING, createIntegrationsRouter } from './routes/integrations'
 import { createInvitesRouter, type InvitesRouterOptions } from './routes/invites'
 import { createJellyfinRouter } from './routes/jellyfin'
+import { MCP_KEY_SETTING, createMcpRouter } from './routes/mcp'
 import { createRadarRouter } from './routes/radar'
 import { createVoteRouter, type VoteRouterOptions } from './routes/vote'
 import { getSession, sessionMiddleware } from './session'
@@ -167,8 +170,8 @@ function buildServerExtras(
     latest_release_url: updateStatus.latest_release_url,
     update_available: updateStatus.update_available,
     update_checked_at: updateStatus.checked_at,
-    mcp_enabled: getSetting(db, 'mcp_key_hash') !== null,
-    home_assistant_enabled: getSetting(db, 'home_assistant_key_hash') !== null,
+    mcp_enabled: getSetting(db, MCP_KEY_SETTING) !== null,
+    home_assistant_enabled: getSetting(db, HOME_ASSISTANT_KEY_SETTING) !== null,
     profiling_enabled: getSetting(db, DEBUG_PROFILING_SETTING) === 'on',
     db_compact_enabled: getSetting(db, DB_COMPACT_ENABLED_SETTING) === 'on',
     db_compact_days: compactDays,
@@ -299,6 +302,10 @@ export function createServerApp(options: CreateServerAppOptions = {}): ServerApp
     lookupImdbRatings:
       options.lookupImdbRatings ??
       ((imdbIds) => lookupImdbRatings(config.dataDir, imdbIds) ?? new Map()),
+    onShortlistAdded: async (user, tmdbId) => {
+      const tmdb = getTmdbClient(runtime)
+      if (tmdb) await autoSyncIfUnstreamable(runtime, tmdb, user, tmdbId)
+    },
   })
 
   feedWorker = new FeedWorker(runtime, {
@@ -365,7 +372,7 @@ export function createServerApp(options: CreateServerAppOptions = {}): ServerApp
   app.use('*', accessLogMiddleware(logBuffer))
   app.use('*', sessionMiddleware(secretKey))
 
-  // Server-only household, connector & worker routes
+  // Server-only household, connector, integration & worker routes
   app.route(
     '/',
     createAuthRouter(runtime, {
@@ -381,6 +388,7 @@ export function createServerApp(options: CreateServerAppOptions = {}): ServerApp
   app.route('/', createJellyfinRouter(runtime, jellyfinWorker))
   app.route('/', createRadarRouter(runtime))
   app.route('/', createDeclutterRouter(runtime))
+  app.route('/', createIntegrationsRouter(runtime))
   app.route(
     '/',
     createAdminSettingsRouter(runtime, {
@@ -395,6 +403,9 @@ export function createServerApp(options: CreateServerAppOptions = {}): ServerApp
 
   // Shared cross-platform engine routes
   app.route('/', createEngineApp(runtime))
+
+  // Read-only MCP endpoint (excluded from OpenAPI schema)
+  app.route('/', createMcpRouter(runtime))
 
   // Healthcheck (excluded from OpenAPI schema)
   app.get('/healthz', (c) => {

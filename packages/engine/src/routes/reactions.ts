@@ -78,8 +78,9 @@ const BatchReactionRequestSchema = z.object({
 })
 
 const BatchReactionResponseSchema = z.object({
-  updated: z.number().int(),
-  failed: z.number().int(),
+  updated_count: z.number().int(),
+  failed_count: z.number().int(),
+  errors: z.array(z.string()),
 })
 
 export function buildTitleReaction(
@@ -353,21 +354,23 @@ export function createReactionsRouter(runtime: EngineRuntime): OpenAPIHono {
         const ensured = await ensureTitles(runtime.db, tmdb, missing)
         for (const id of ensured.keys()) existingRows.add(id)
       }
-      let updated = 0
-      let failed = 0
-      for (const id of body.tmdb_ids) {
+      let updatedCount = 0
+      let failedCount = 0
+      const errors: string[] = []
+      for (const id of new Set(body.tmdb_ids)) {
         if (!existingRows.has(id)) {
-          failed++
+          failedCount++
+          errors.push(`TMDb ${id}: not found`)
           continue
         }
         applyReaction(runtime, user.id, id, {
           reaction: body.reaction ?? null,
           watched: body.watched ?? true,
         })
-        updated++
+        updatedCount++
       }
-      if (updated > 0) runtime.onFeedRefreshRequested?.(user.id, 'rescore')
-      return c.json({ updated, failed }, 200)
+      if (updatedCount > 0) runtime.onFeedRefreshRequested?.(user.id, 'rescore')
+      return c.json({ updated_count: updatedCount, failed_count: failedCount, errors }, 200)
     },
   )
 

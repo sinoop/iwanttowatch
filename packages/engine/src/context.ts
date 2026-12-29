@@ -119,6 +119,8 @@ export interface EngineRuntime {
   getServerSettingsExtras?: (isAdmin: boolean) => ServerSettingsExtras
   /** Optional IMDb lookup hook (provided by Node server when IMDb dataset is enabled). */
   lookupImdbRatings?: (imdbIds: readonly string[]) => Map<string, [number, number]>
+  /** Optional hook fired when a movie is added to a user's shortlist (e.g. Radarr auto-sync). */
+  onShortlistAdded?: (user: UserRow, tmdbId: number) => Promise<void> | void
 }
 
 export interface CreateRuntimeOptions {
@@ -137,6 +139,7 @@ export interface CreateRuntimeOptions {
   onChildDeleted?: (childId: number, c: Context) => void
   getServerSettingsExtras?: (isAdmin: boolean) => ServerSettingsExtras
   lookupImdbRatings?: (imdbIds: readonly string[]) => Map<string, [number, number]>
+  onShortlistAdded?: (user: UserRow, tmdbId: number) => Promise<void> | void
 }
 
 export function createEngineRuntime(options: CreateRuntimeOptions): EngineRuntime {
@@ -156,6 +159,7 @@ export function createEngineRuntime(options: CreateRuntimeOptions): EngineRuntim
     onChildDeleted: options.onChildDeleted,
     getServerSettingsExtras: options.getServerSettingsExtras,
     lookupImdbRatings: options.lookupImdbRatings,
+    onShortlistAdded: options.onShortlistAdded,
   }
 }
 

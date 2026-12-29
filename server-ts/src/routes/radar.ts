@@ -416,57 +416,6 @@ export function createRadarRouter(runtime: EngineRuntime): OpenAPIHono {
 
   app.openapi(
     createRoute({
-      method: 'get',
-      path: '/api/v1/titles/{tmdb_id}/radarr',
-      request: { params: z.object({ tmdb_id: z.coerce.number().int() }) },
-      responses: {
-        200: {
-          description: 'Current Radarr status for a movie',
-          content: { 'application/json': { schema: RadarrMovieStatusSchema } },
-        },
-      },
-    }),
-    async (c) => {
-      requireUser(runtime, c)
-      return c.json(await radarrMovieStatus(runtime, c.req.valid('param').tmdb_id), 200)
-    },
-  )
-
-  app.openapi(
-    createRoute({
-      method: 'post',
-      path: '/api/v1/titles/{tmdb_id}/radarr',
-      request: { params: z.object({ tmdb_id: z.coerce.number().int() }) },
-      responses: {
-        200: {
-          description: 'Queued movie in Radarr and returned updated status',
-          content: { 'application/json': { schema: RadarrMovieStatusSchema } },
-        },
-        400: { description: 'Radarr error', content: { 'application/json': { schema: ErrorSchema } } },
-      },
-    }),
-    async (c) => {
-      requireAdult(runtime, c)
-      const { tmdb_id } = c.req.valid('param')
-      const titleRow = runtime.db.select().from(titles).where(eq(titles.tmdb_id, tmdb_id)).get()
-      try {
-        await queueRadarrMovie(runtime, {
-          tmdbId: tmdb_id,
-          title: titleRow?.title ?? null,
-          year: titleRow?.year ?? null,
-          language: titleRow?.original_language ?? null,
-          search: true,
-        })
-      } catch (err) {
-        if (err instanceof RadarrError) throw new HTTPException(400, { message: err.message })
-        throw err
-      }
-      return c.json(await radarrMovieStatus(runtime, tmdb_id), 200)
-    },
-  )
-
-  app.openapi(
-    createRoute({
       method: 'post',
       path: '/api/v1/titles/batch/radarr',
       request: {
@@ -484,8 +433,8 @@ export function createRadarRouter(runtime: EngineRuntime): OpenAPIHono {
           content: {
             'application/json': {
               schema: z.object({
-                requested: z.number().int(),
-                failed: z.number().int(),
+                queued_count: z.number().int(),
+                failed_count: z.number().int(),
                 errors: z.array(z.string()),
               }),
             },
@@ -536,8 +485,8 @@ export function createRadarRouter(runtime: EngineRuntime): OpenAPIHono {
           .map((t) => [t.tmdb_id, t]),
       )
 
-      let requested = 0
-      let failed = 0
+      let queuedCount = 0
+      let failedCount = 0
       const errors: string[] = []
       for (const tmdbId of uniqueIds) {
         const t = titleMap.get(tmdbId)
@@ -553,13 +502,64 @@ export function createRadarRouter(runtime: EngineRuntime): OpenAPIHono {
             minAvail,
             search: true,
           })
-          requested += 1
+          queuedCount += 1
         } catch (err) {
-          failed += 1
+          failedCount += 1
           errors.push(`${t ? t.title : `TMDb ${tmdbId}`}: ${err instanceof Error ? err.message : String(err)}`)
         }
       }
-      return c.json({ requested, failed, errors }, 200)
+      return c.json({ queued_count: queuedCount, failed_count: failedCount, errors }, 200)
+    },
+  )
+
+  app.openapi(
+    createRoute({
+      method: 'get',
+      path: '/api/v1/titles/{tmdb_id}/radarr',
+      request: { params: z.object({ tmdb_id: z.coerce.number().int() }) },
+      responses: {
+        200: {
+          description: 'Current Radarr status for a movie',
+          content: { 'application/json': { schema: RadarrMovieStatusSchema } },
+        },
+      },
+    }),
+    async (c) => {
+      requireUser(runtime, c)
+      return c.json(await radarrMovieStatus(runtime, c.req.valid('param').tmdb_id), 200)
+    },
+  )
+
+  app.openapi(
+    createRoute({
+      method: 'post',
+      path: '/api/v1/titles/{tmdb_id}/radarr',
+      request: { params: z.object({ tmdb_id: z.coerce.number().int() }) },
+      responses: {
+        200: {
+          description: 'Queued movie in Radarr and returned updated status',
+          content: { 'application/json': { schema: RadarrMovieStatusSchema } },
+        },
+        400: { description: 'Radarr error', content: { 'application/json': { schema: ErrorSchema } } },
+      },
+    }),
+    async (c) => {
+      requireAdult(runtime, c)
+      const { tmdb_id } = c.req.valid('param')
+      const titleRow = runtime.db.select().from(titles).where(eq(titles.tmdb_id, tmdb_id)).get()
+      try {
+        await queueRadarrMovie(runtime, {
+          tmdbId: tmdb_id,
+          title: titleRow?.title ?? null,
+          year: titleRow?.year ?? null,
+          language: titleRow?.original_language ?? null,
+          search: true,
+        })
+      } catch (err) {
+        if (err instanceof RadarrError) throw new HTTPException(400, { message: err.message })
+        throw err
+      }
+      return c.json(await radarrMovieStatus(runtime, tmdb_id), 200)
     },
   )
 
