@@ -1,5 +1,5 @@
 import type { Me } from '@iwanttowatch/api-client'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import * as Linking from 'expo-linking'
 import { View } from 'react-native'
 import { useDeviceContext } from 'twrnc'
@@ -7,6 +7,7 @@ import { api } from './api'
 import Connect from './Connect'
 import Discover from './Discover'
 import Invite from './Invite'
+import LocalOnboarding from './LocalOnboarding'
 import Login from './Login'
 import { NavProvider, matchPath, useNav } from './nav'
 import { PlatformProvider, type NativePlatform } from './platform'
@@ -31,7 +32,7 @@ export function NativeApp({
   defaultServerUrl,
 }: {
   platform: Partial<NativePlatform>
-  /** AsyncStorage key for the server address. */
+  /** AsyncStorage key for the server address or standalone local marker. */
   storageKey: string
   defaultServerUrl?: string
 }) {
@@ -58,47 +59,113 @@ function useLinkToken(kind: 'vote' | 'invite'): string | undefined {
 
 function Main({ defaultServerUrl }: { defaultServerUrl?: string }) {
   const server = useServer()
+  const queryClient = useQueryClient()
   // Guests open a vote link, and new members an invite link, without an account, so both
   // skip setup and sign-in, as on the web.
   const voteToken = useLinkToken('vote')
   const inviteToken = useLinkToken('invite')
   const setup = useQuery({
     queryKey: ['setup'],
-    queryFn: async () => (await api.GET('/api/v1/setup')).data ?? null,
+    queryFn: async () => {
+      const { data, response } = await api.GET('/api/v1/setup')
+      if (!response.ok || !data) {
+        throw new Error(`Server returned HTTP ${response.status}`)
+      }
+      return data
+    },
     enabled: !!server.url,
   })
   const me = useQuery({
     queryKey: ['me'],
-    // A 401 means "signed out", not an error.
-    queryFn: async () => (await api.GET('/api/v1/me')).data ?? null,
+    // Only an explicit 401 means "signed out"; network errors and 502/503/504 during a
+    // server restart throw so cached session/feed data stays usable offline.
+    queryFn: async () => {
+      const { data, response } = await api.GET('/api/v1/me')
+      if (response.status === 401) return null
+      if (!response.ok || !data) {
+        throw new Error(`Server returned HTTP ${response.status}`)
+      }
+      return data
+    },
     enabled: !!server.url,
   })
 
   if (!server.url) return <Connect defaultUrl={defaultServerUrl} />
-  if (voteToken) return <Vote token={voteToken} />
-  if (inviteToken) return <Invite token={inviteToken} />
-  if (setup.isPending || me.isPending) {
+  if (!server.isLocal && voteToken) return <Vote token={voteToken} />
+  if (!server.isLocal && inviteToken) return <Invite token={inviteToken} />
+
+  // Show a spinner only on cold boot when we don't yet have cached setup/me data.
+  if ((setup.isPending && !setup.data) || (me.isPending && me.data === undefined)) {
     return (
       <View style={tw`flex-1 items-center justify-center`}>
         <Spinner size="large" />
       </View>
     )
   }
+
+  // If we already have a cached user (from offline storage or an earlier check) while the
+  // remote server is unreachable or restarting (502/503), keep the app open in offline mode!
+  const remoteOffline = !server.isLocal && (setup.isError || me.isError)
+  if (remoteOffline && me.data) {
+    return (
+      <NavProvider>
+        <Routes
+          me={me.data}
+          offlineMessage={`Server at ${server.url} is unreachable — showing cached data.`}
+          onRetryConnection={() => {
+            void setup.refetch()
+            void me.refetch()
+          }}
+        />
+      </NavProvider>
+    )
+  }
+
   if (!setup.data) {
     return (
       <View style={tw`flex-1 items-center justify-center gap-4 p-8`}>
-        <T style={tw`text-center text-sm text-white/60`}>iWantToWatch server at {server.url} is unreachable. Is it running?</T>
+        <T style={tw`text-center text-sm text-white/60`}>
+          {server.isLocal
+            ? 'Could not start the local iWantToWatch engine on this device.'
+            : `iWantToWatch server at ${server.url} is unreachable. Is it running?`}
+        </T>
         <View style={tw`flex-row gap-2`}>
           <Button onPress={() => void setup.refetch()}>Try again</Button>
           <Button variant="ghost" onPress={() => void server.disconnect()}>
-            Change server
+            {server.isLocal ? 'Back' : 'Change server'}
           </Button>
         </View>
       </View>
     )
   }
-  if (!setup.data.complete) return <SetupWizard />
-  if (!me.data) return <Login />
+
+  if (!setup.data.complete) {
+    return server.isLocal ? (
+      <LocalOnboarding
+        onComplete={(created) => {
+          queryClient.setQueryData(['me'], created)
+          queryClient.setQueryData(['setup'], { complete: true, jellyfin_login: false })
+        }}
+      />
+    ) : (
+      <SetupWizard />
+    )
+  }
+
+  if (!me.data) {
+    if (server.isLocal) {
+      return (
+        <LocalOnboarding
+          onComplete={(created) => {
+            queryClient.setQueryData(['me'], created)
+            queryClient.setQueryData(['setup'], { complete: true, jellyfin_login: false })
+          }}
+        />
+      )
+    }
+    return <Login />
+  }
+
   return (
     <NavProvider>
       <Routes me={me.data} />
@@ -106,12 +173,24 @@ function Main({ defaultServerUrl }: { defaultServerUrl?: string }) {
   )
 }
 
-function Routes({ me }: { me: Me }) {
+function Routes({
+  me,
+  offlineMessage,
+  onRetryConnection,
+}: {
+  me: Me
+  offlineMessage?: string | null
+  onRetryConnection?: () => void
+}) {
   const { path } = useNav()
   let page = <Discover me={me} />
   if (path === '/together') page = <Together me={me} />
   else if (path === '/taste' || path === '/taste/grain' || path === '/taste/people') page = <Taste me={me} />
   else if (!me.is_child && matchPath('/taste/imports/:jobId', path)) page = <Review />
   else if (!me.is_child && path.startsWith('/settings')) page = <Settings me={me} />
-  return <Shell me={me}>{page}</Shell>
+  return (
+    <Shell me={me} offlineMessage={offlineMessage} onRetryConnection={onRetryConnection}>
+      {page}
+    </Shell>
+  )
 }

@@ -1,4 +1,7 @@
+import type { Capabilities } from '@iwanttowatch/api-client'
+
 export type SettingsGroup = 'personal' | 'admin'
+export type CapabilityKey = keyof Capabilities
 
 export interface SettingsSubpageMeta {
   id: string
@@ -7,6 +10,7 @@ export interface SettingsSubpageMeta {
   keywords: string[]
   adminOnly?: boolean
   hideForChild?: boolean
+  requires?: CapabilityKey
 }
 
 export interface SettingsSectionMeta {
@@ -16,6 +20,7 @@ export interface SettingsSectionMeta {
   description: string
   keywords: string[]
   adminOnly?: boolean
+  requires?: CapabilityKey
   subpages?: SettingsSubpageMeta[]
 }
 
@@ -50,6 +55,7 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
         label: 'Jellyfin Account',
         description: 'Link your personal Jellyfin account to sync watch history and favourites.',
         keywords: ['jellyfin', 'account', 'link', 'sign in', 'watch history', 'favourites'],
+        requires: 'jellyfin',
       },
       {
         id: 'taste-profile',
@@ -84,7 +90,7 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
         id: 'your-data',
         label: 'Your Data',
         description: 'Export all of your ratings and feedback as JSON or restore from a previous export.',
-        keywords: ['export', 'restore', 'json', 'download', 'backup', 'your data'],
+        keywords: ['export', 'restore', 'json', 'download', 'backup', 'your data', 'move to server'],
       },
     ],
   },
@@ -108,6 +114,7 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
         description: 'Create and revoke one-time invite links for new household members.',
         keywords: ['invites', 'invite link', 'add user', 'household', 'member'],
         adminOnly: true,
+        requires: 'multi_user',
       },
       {
         id: 'child-profiles',
@@ -136,6 +143,7 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
         label: 'Jellyfin',
         description: 'Connect your Jellyfin server URL, API key, library sync, and webhook.',
         keywords: ['jellyfin', 'server', 'webhook', 'library', 'sync', 'api key'],
+        requires: 'jellyfin',
       },
       {
         id: 'radarr',
@@ -157,18 +165,21 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
           'root folder',
           'shortlist',
         ],
+        requires: 'radarr',
       },
       {
         id: 'imdb',
         label: 'IMDb',
         description: 'Enable daily public IMDb ratings and vote counts on film cards and scoring.',
         keywords: ['imdb', 'ratings', 'dataset', 'votes', 'public rating'],
+        requires: 'imdb_dataset',
       },
       {
         id: 'home-assistant',
         label: 'Home Assistant',
         description: 'Create or replace the key the Home Assistant integration signs in with.',
         keywords: ['home assistant', 'hass', 'hacs', 'integration', 'api key', 'token', 'smart home'],
+        requires: 'home_assistant',
       },
     ],
   },
@@ -246,6 +257,7 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
     description: 'Taste-driven library pruning: reclaim storage by safely removing disliked, abandoned, redundant, and cold movies.',
     keywords: ['declutter', 'prune', 'delete', 'storage', 'reclaim', 'low quality', 'disliked', 'abandoned', 'redundant', 'low match'],
     adminOnly: true,
+    requires: 'declutter',
   },
   {
     id: 'system',
@@ -254,6 +266,7 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
     description: 'Server logs, update checks, performance profiling, database compaction, backups, and MCP debugging access.',
     keywords: ['system', 'maintenance', 'admin'],
     adminOnly: true,
+    requires: 'server_backups',
     subpages: [
       {
         id: 'logs',
@@ -284,12 +297,14 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
         label: 'Debugging (MCP)',
         description: 'Manage the read-only Model Context Protocol server token.',
         keywords: ['mcp', 'debugging', 'token', 'model context protocol'],
+        requires: 'mcp',
       },
       {
         id: 'backups',
         label: 'Server Backups',
         description: 'Create, inspect, and download SQLite database backups.',
         keywords: ['backups', 'sqlite', 'snapshot', 'restore', 'download'],
+        requires: 'server_backups',
       },
     ],
   },
@@ -336,21 +351,40 @@ const LEGACY_HASH_TO_SUBPAGE: Record<string, Record<string, string>> = {
   },
 }
 
+export interface SettingsVisibilityOpts {
+  isAdmin: boolean
+  isChild: boolean
+  capabilities?: Capabilities
+}
+
+function hasCapability(req: CapabilityKey | undefined, caps: Capabilities | undefined): boolean {
+  if (!req || !caps) return true
+  return caps[req] === true
+}
+
+export function isSectionVisible(section: SettingsSectionMeta, opts: SettingsVisibilityOpts): boolean {
+  if (section.adminOnly && !opts.isAdmin) return false
+  if (!hasCapability(section.requires, opts.capabilities)) return false
+  if (section.subpages && visibleSubpages(section, opts).length === 0) return false
+  return true
+}
+
 export function visibleSubpages(
   section: SettingsSectionMeta,
-  opts: { isAdmin: boolean; isChild: boolean },
+  opts: SettingsVisibilityOpts,
 ): SettingsSubpageMeta[] {
   if (!section.subpages) return []
   return section.subpages.filter((sub) => {
     if (sub.adminOnly && !opts.isAdmin) return false
     if (sub.hideForChild && opts.isChild) return false
+    if (!hasCapability(sub.requires, opts.capabilities)) return false
     return true
   })
 }
 
 export function defaultPathForSection(
   section: SettingsSectionMeta,
-  opts: { isAdmin: boolean; isChild: boolean },
+  opts: SettingsVisibilityOpts,
 ): string {
   const subs = visibleSubpages(section, opts)
   if (subs.length > 0) {
@@ -377,13 +411,10 @@ export interface SettingsSearchEntry {
   searchText: string
 }
 
-export function buildSearchEntries(opts: {
-  isAdmin: boolean
-  isChild: boolean
-}): SettingsSearchEntry[] {
+export function buildSearchEntries(opts: SettingsVisibilityOpts): SettingsSearchEntry[] {
   const entries: SettingsSearchEntry[] = []
   for (const section of SETTINGS_SECTIONS) {
-    if (section.adminOnly && !opts.isAdmin) continue
+    if (!isSectionVisible(section, opts)) continue
     const subs = visibleSubpages(section, opts)
     if (subs.length > 0) {
       for (const sub of subs) {

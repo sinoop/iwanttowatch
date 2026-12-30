@@ -3,7 +3,7 @@ import type { QueryClient } from '@tanstack/react-query'
 
 const STORAGE_KEY = 'iwanttowatch.queryCache.v1'
 const MAX_AGE_MS = 1000 * 60 * 60 * 24 * 7 // 7 days
-const PERSISTED_ROOT_KEYS = new Set(['feed', 'shortlist'])
+const PERSISTED_ROOT_KEYS = new Set(['feed', 'shortlist', 'me', 'setup'])
 
 interface PersistedEntry {
   queryKey: readonly unknown[]

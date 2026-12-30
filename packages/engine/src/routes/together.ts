@@ -19,6 +19,7 @@ import {
   PlatformCountSchema,
   TitleAvailabilitySchema,
   imdbScoreOf,
+  readMultipartForm,
   requireAdult,
   requireTmdb,
   requireUser,
@@ -501,10 +502,10 @@ export function createTogetherRouter(runtime: EngineRuntime): OpenAPIHono {
     async (c) => {
       const user = requireAdult(runtime, c)
       const tmdb = requireTmdb(runtime)
-      const form = await c.req.formData()
-      const name = String(form.get('name') ?? '').trim()
-      const file = form.get('file')
-      if (!name || !(file instanceof File)) {
+      const form = await readMultipartForm(c)
+      const name = (form.fields.name ?? '').trim()
+      const file = form.files.file
+      if (!name || !file) {
         throw new HTTPException(400, { message: 'Name and taste card file are required' })
       }
       let data

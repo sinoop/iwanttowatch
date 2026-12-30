@@ -390,3 +390,145 @@ export function requireTmdb(runtime: EngineRuntime): TmdbClient {
   }
   return tmdb
 }
+
+export interface UploadedFile {
+  name: string
+  size: number
+  bytes: () => Promise<Uint8Array>
+  text: () => Promise<string>
+}
+
+interface BlobLike {
+  name?: unknown
+  size?: unknown
+  arrayBuffer?: () => Promise<ArrayBuffer>
+  text?: () => Promise<string>
+}
+
+/**
+ * Extract an uploaded file from FormData without relying on `instanceof File`,
+ * which can fail in React Native / Hermes or polyfilled runtimes.
+ */
+export function readUploadedFile(form: FormData, field = 'file'): UploadedFile | null {
+  const raw = form.get(field) as unknown
+  if (!raw || typeof raw !== 'object') return null
+  const blob = raw as BlobLike
+  if (typeof blob.arrayBuffer !== 'function' && typeof blob.text !== 'function') return null
+  const name = typeof blob.name === 'string' && blob.name ? blob.name : 'upload'
+  const size = typeof blob.size === 'number' && Number.isFinite(blob.size) ? blob.size : 0
+  return {
+    name,
+    size,
+    bytes: async () => {
+      if (typeof blob.arrayBuffer === 'function') {
+        return new Uint8Array(await blob.arrayBuffer())
+      }
+      return new TextEncoder().encode(await blob.text!())
+    },
+    text: async () => {
+      if (typeof blob.text === 'function') {
+        return await blob.text()
+      }
+      return new TextDecoder().decode(new Uint8Array(await blob.arrayBuffer!()))
+    },
+  }
+}
+
+export interface ParsedMultipart {
+  fields: Record<string, string>
+  files: Record<string, UploadedFile>
+}
+
+function indexOfBytes(haystack: Uint8Array, needle: Uint8Array, from = 0): number {
+  outer: for (let i = from; i <= haystack.length - needle.length; i++) {
+    for (let j = 0; j < needle.length; j++) {
+      if (haystack[i + j] !== needle[j]) continue outer
+    }
+    return i
+  }
+  return -1
+}
+
+function parseRawMultipart(body: Uint8Array, contentType: string): ParsedMultipart {
+  const boundaryMatch = contentType.match(/boundary=(?:"([^"]+)"|([^;\s]+))/i)
+  const boundary = boundaryMatch?.[1] ?? boundaryMatch?.[2]
+  if (!boundary) return { fields: {}, files: {} }
+
+  const encoder = new TextEncoder()
+  const decoder = new TextDecoder()
+  const delimiter = encoder.encode(`--${boundary}`)
+  const headerSep = encoder.encode('\r\n\r\n')
+
+  const fields: Record<string, string> = {}
+  const files: Record<string, UploadedFile> = {}
+
+  let pos = indexOfBytes(body, delimiter, 0)
+  while (pos !== -1) {
+    pos += delimiter.length
+    if (body[pos] === 45 && body[pos + 1] === 45) break // "--" end marker
+    if (body[pos] === 13 && body[pos + 1] === 10) pos += 2 // CRLF
+
+    const next = indexOfBytes(body, delimiter, pos)
+    if (next === -1) break
+
+    const part = body.subarray(pos, next >= 2 && body[next - 2] === 13 && body[next - 1] === 10 ? next - 2 : next)
+    const sepIdx = indexOfBytes(part, headerSep, 0)
+    if (sepIdx !== -1) {
+      const headersText = decoder.decode(part.subarray(0, sepIdx))
+      const payload = part.slice(sepIdx + 4)
+      const disp = headersText
+        .split('\r\n')
+        .find((line) => line.toLowerCase().startsWith('content-disposition:'))
+      const nameMatch = disp?.match(/\bname="([^"]+)"/)
+      const fileMatch = disp?.match(/\bfilename="([^"]*)"/)
+      const fieldName = nameMatch?.[1]
+      if (fieldName) {
+        if (fileMatch) {
+          const fileName = fileMatch[1] || 'upload'
+          files[fieldName] = {
+            name: fileName,
+            size: payload.byteLength,
+            bytes: async () => payload,
+            text: async () => decoder.decode(payload),
+          }
+        } else {
+          fields[fieldName] = decoder.decode(payload)
+        }
+      }
+    }
+    pos = next
+  }
+
+  return { fields, files }
+}
+
+/**
+ * Parse a `multipart/form-data` request safely across Node, web browsers, and React Native Hermes.
+ * Uses native `c.req.formData()` when available and falls back to a pure-TS RFC 2046 parser.
+ */
+export async function readMultipartForm(c: Context): Promise<ParsedMultipart> {
+  const contentType = c.req.header('content-type') ?? ''
+  if (typeof c.req.raw?.formData === 'function') {
+    try {
+      const form = await c.req.formData()
+      const fields: Record<string, string> = {}
+      const files: Record<string, UploadedFile> = {}
+      form.forEach((val, key) => {
+        if (typeof val === 'string') {
+          fields[key] = val
+        } else {
+          const uploaded = readUploadedFile(form, key)
+          if (uploaded) files[key] = uploaded
+        }
+      })
+      if (Object.keys(fields).length > 0 || Object.keys(files).length > 0) {
+        return { fields, files }
+      }
+    } catch {
+      // Fall through to raw RFC 2046 parser (e.g. Hermes whatwg-fetch polyfill)
+    }
+  }
+  const buf = new Uint8Array(await c.req.arrayBuffer())
+  return parseRawMultipart(buf, contentType)
+}
+

@@ -2,9 +2,10 @@ import type { Me } from '@iwanttowatch/api-client'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import { ScrollView, View } from 'react-native'
-import { api, useChildren, useServerSettings } from './api'
+import { api, useCapabilities, useChildren, useServerSettings } from './api'
 import { useNav } from './nav'
 import { usePlatform } from './platform'
+import { useServer } from './server'
 import {
   HouseholdIcon,
   ImportIcon,
@@ -17,7 +18,7 @@ import {
   UserIcon,
   type IconProps,
 } from './settings/SettingsLayout'
-import { SETTINGS_SECTIONS, defaultPathForSection, visibleSubpages } from './settings/settingsCatalog'
+import { SETTINGS_SECTIONS, defaultPathForSection, isSectionVisible, visibleSubpages } from './settings/settingsCatalog'
 import { TASTE_VIEWS } from './tasteViews'
 import { colors, tw } from './tw'
 import { Dialog, Icon, Logo, T, Tap } from './ui'
@@ -116,6 +117,7 @@ const SECTION_ICONS: Record<string, RowIcon> = {
 /** The Settings sections for the sidebar, grouped as on the server, with status badges. */
 function useSettingsMenu(me: Me): { personal: SettingsNavItem[]; admin: SettingsNavItem[] } {
   const settings = useServerSettings()
+  const capabilities = useCapabilities().data
 
   const tmdbConfigured = settings.data?.tmdb_configured ?? false
   const jellyfinConnected = settings.data?.jellyfin.url !== null && settings.data?.jellyfin.url !== undefined
@@ -163,7 +165,7 @@ function useSettingsMenu(me: Me): { personal: SettingsNavItem[]; admin: Settings
     return undefined
   }
 
-  const opts = { isAdmin: me.is_admin, isChild: me.is_child }
+  const opts = { isAdmin: me.is_admin, isChild: me.is_child, capabilities }
 
   const toNavItem = (section: (typeof SETTINGS_SECTIONS)[number]): SettingsNavItem => {
     const subs = visibleSubpages(section, opts)
@@ -176,7 +178,7 @@ function useSettingsMenu(me: Me): { personal: SettingsNavItem[]; admin: Settings
       Icon: SECTION_ICONS[section.id] ?? ServerIcon,
       badge: sectionBadge(section.id),
       subItems:
-        subs.length > 0
+        subs.length > 1
           ? subs.map((sub) => ({
               id: sub.id,
               label: sub.label,
@@ -188,8 +190,8 @@ function useSettingsMenu(me: Me): { personal: SettingsNavItem[]; admin: Settings
   }
 
   return {
-    personal: SETTINGS_SECTIONS.filter((s) => s.group === 'personal').map(toNavItem),
-    admin: me.is_admin ? SETTINGS_SECTIONS.filter((s) => s.group === 'admin').map(toNavItem) : [],
+    personal: SETTINGS_SECTIONS.filter((s) => s.group === 'personal' && isSectionVisible(s, opts)).map(toNavItem),
+    admin: SETTINGS_SECTIONS.filter((s) => s.group === 'admin' && isSectionVisible(s, opts)).map(toNavItem),
   }
 }
 
@@ -282,6 +284,7 @@ export default function Sidebar({
 }) {
   const { path } = useNav()
   const { openUrl } = usePlatform()
+  const server = useServer()
   const serverSettings = useServerSettings().data
   const version = serverSettings?.version
   const updateAvailable = Boolean(serverSettings?.update_available && serverSettings?.latest_version)
@@ -388,7 +391,7 @@ export default function Sidebar({
         {sectionRows(settingsMenu.personal)}
         {settingsMenu.admin.length > 0 && (
           <>
-            <Group label="Server admin" />
+            <Group label={server.isLocal ? 'App & AI' : 'Server admin'} />
             {sectionRows(settingsMenu.admin)}
           </>
         )}
@@ -412,6 +415,11 @@ export default function Sidebar({
               >
                 v{version}
               </T>
+              {server.isLocal && (
+                <View style={tw`rounded-full bg-accent/15 px-1.5 py-0.5`}>
+                  <T style={tw`text-[10px] font-medium text-accent-strong`}>On-device</T>
+                </View>
+              )}
               {updateAvailable && latestVersion && (
                 <Tap
                   accessibilityRole="link"
@@ -442,6 +450,7 @@ export default function Sidebar({
 /** Who is signed in, the child profile switcher, and Sign out. */
 function ProfileFooter({ me }: { me: Me }) {
   const queryClient = useQueryClient()
+  const server = useServer()
   const children = useChildren()
   const isChild = me.is_child
   const [menuOpen, setMenuOpen] = useState(false)
@@ -504,9 +513,11 @@ function ProfileFooter({ me }: { me: Me }) {
       ) : (
         <View style={tw`min-w-0 flex-1 flex-row items-center gap-2.5 px-1.5 py-1`}>{who}</View>
       )}
-      <Tap onPress={() => logout.mutate()} style={tw`rounded-lg px-2 py-1.5`} activeStyle={tw`bg-white/5`}>
-        <T style={tw`text-xs text-white/60`}>Sign out</T>
-      </Tap>
+      {!server.isLocal && (
+        <Tap onPress={() => logout.mutate()} style={tw`rounded-lg px-2 py-1.5`} activeStyle={tw`bg-white/5`}>
+          <T style={tw`text-xs text-white/60`}>Sign out</T>
+        </Tap>
+      )}
 
       <Dialog visible={menuOpen} onClose={() => setMenuOpen(false)} maxWidth={360} label="Switch profile">
         <View style={tw`p-1.5`}>

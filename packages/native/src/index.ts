@@ -1,3 +1,5 @@
 export { NativeApp } from './App'
+export { LOCAL_MODE_URL, useCapabilities } from './api'
+export { ColdStartQuickRate } from './LocalOnboarding'
 export type { NativePlatform } from './platform'
 export { hasRelatedFilms, RelatedFilmsChip, RelatedFilmsSection, useRelatedFilms } from './Remakes'

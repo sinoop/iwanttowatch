@@ -60,12 +60,20 @@ export type InProgressItem = Schemas['InProgressItem']
 export type RatingPromptItem = Schemas['RatingPromptItem']
 export type RecentlyAddedItem = Schemas['RecentlyAddedItem']
 export type RecentlyAddedResponse = Schemas['RecentlyAddedResponse']
+export type OnboardingPick = Schemas['OnboardingPick']
+export type OnboardingPicksResponse = Schemas['OnboardingPicksResponse']
+export type Capabilities = paths['/api/v1/me/capabilities']['get']['responses']['200']['content']['application/json']
 export type FeedSort = NonNullable<NonNullable<paths['/api/v1/feed']['get']['parameters']['query']>['sort']>
 
 /**
  * Typed client for the iWantToWatch REST API.
- * The web app uses the same origin; mobile apps pass their server URL.
+ * The web app uses the same origin; mobile apps pass their server URL or an in-process
+ * local Hono `fetch` transport for standalone mode.
  */
-export function createApiClient(baseUrl = '') {
-  return createClient<paths>({ baseUrl, credentials: 'include' })
+export function createApiClient(baseUrl = '', options?: { fetch?: typeof fetch }) {
+  return createClient<paths>({
+    baseUrl,
+    credentials: 'include',
+    ...(options?.fetch ? { fetch: options.fetch } : {}),
+  })
 }

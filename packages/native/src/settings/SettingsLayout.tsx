@@ -2,6 +2,7 @@ import type { Me } from '@iwanttowatch/api-client'
 import { useState, type ReactNode } from 'react'
 import { Platform, ScrollView, StyleSheet, TextInput, View, type TextStyle } from 'react-native'
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Polyline, Rect, Stop } from 'react-native-svg'
+import { useCapabilities } from '../api'
 import { useNav } from '../nav'
 import { colors, tw } from '../tw'
 import { T, Tap } from '../ui'
@@ -169,9 +170,10 @@ export function GradientFill({ from, opacity }: { from: string; opacity: number 
 /** Search box over every settings page, shown at the top of the Settings menu. */
 export function SettingsSearch({ me, onPick }: { me: Me; onPick: (to: string) => void }) {
   const { path } = useNav()
+  const capabilities = useCapabilities().data
   const [searchQuery, setSearchQuery] = useState('')
   const [searchFocused, setSearchFocused] = useState(false)
-  const opts = { isAdmin: me.is_admin, isChild: me.is_child }
+  const opts = { isAdmin: me.is_admin, isChild: me.is_child, capabilities }
   const normalizedQuery = searchQuery.trim().toLowerCase()
   const searchResults = normalizedQuery
     ? buildSearchEntries(opts).filter((entry) => normalizedQuery.split(/\s+/).every((token) => entry.searchText.includes(token)))

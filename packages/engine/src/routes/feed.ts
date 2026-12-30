@@ -1465,5 +1465,134 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
     },
   )
 
+  const OnboardingPickSchema = z
+    .object({
+      tmdb_id: z.number().int(),
+      title: z.string(),
+      original_title: z.string(),
+      original_language: z.string(),
+      year: z.number().int().nullable(),
+      poster_path: z.string().nullable(),
+      vote_average: z.number().nullable(),
+      overview: z.string(),
+    })
+    .openapi('OnboardingPick')
+
+  const OnboardingPicksResponseSchema = z
+    .object({
+      items: z.array(OnboardingPickSchema),
+      rated_count: z.number().int(),
+    })
+    .openapi('OnboardingPicksResponse')
+
+  app.openapi(
+    createRoute({
+      method: 'get',
+      path: '/api/v1/onboarding/picks',
+      request: {
+        query: z.object({
+          languages: z.string().optional(),
+          limit: z.coerce.number().int().min(6).max(48).default(24),
+          page: z.coerce.number().int().min(1).max(5).default(1),
+        }),
+      },
+      responses: {
+        200: {
+          description: 'Well-known starter films balanced across chosen languages for quick cold-start rating',
+          content: { 'application/json': { schema: OnboardingPicksResponseSchema } },
+        },
+      },
+    }),
+    async (c) => {
+      const user = requireUser(runtime, c)
+      const tmdb = requireTmdb(runtime)
+      const { languages: rawLangs, limit, page } = c.req.valid('query')
+
+      const existingRows = runtime.db
+        .select({ tmdb_id: userTitles.tmdb_id, rating: userTitles.rating, reaction: userTitles.reaction })
+        .from(userTitles)
+        .where(eq(userTitles.user_id, user.id))
+        .all()
+      const seen = new Set<number>(existingRows.map((r) => r.tmdb_id))
+      const ratedCount = existingRows.filter((r) => r.rating !== null || r.reaction !== null).length
+
+      const parsedLangs = (rawLangs ?? '')
+        .split(',')
+        .map((s) => s.trim().toLowerCase())
+        .filter((s) => /^[a-z]{2,3}$/.test(s))
+      const langs = (parsedLangs.length > 0 ? parsedLangs : user.languages.length > 0 ? user.languages : ['en']).slice(0, 6)
+
+      interface TmdbDiscoverMovie {
+        id?: number
+        title?: string
+        original_title?: string
+        original_language?: string
+        release_date?: string
+        poster_path?: string | null
+        vote_average?: number
+        overview?: string
+      }
+
+      const perLangBuckets: Array<Array<z.infer<typeof OnboardingPickSchema>>> = []
+      const DISCOVER_CACHE_MS = 24 * 60 * 60 * 1000
+      for (const lang of langs) {
+        const minVotes = lang === 'en' ? 500 : 40
+        const data = await tmdb.get<{ results?: TmdbDiscoverMovie[] }>(
+          '/discover/movie',
+          {
+            with_original_language: lang,
+            sort_by: 'vote_count.desc',
+            'vote_count.gte': minVotes,
+            'vote_average.gte': 6.0,
+            without_genres: '99',
+            include_adult: false,
+            page,
+          },
+          DISCOVER_CACHE_MS,
+        )
+        const bucket: Array<z.infer<typeof OnboardingPickSchema>> = []
+        for (const raw of data.results ?? []) {
+          const id = Number(raw.id ?? 0)
+          if (!id || seen.has(id)) continue
+          const yearStr = (raw.release_date ?? '').slice(0, 4)
+          const year = /^\d{4}$/.test(yearStr) ? Number.parseInt(yearStr, 10) : null
+          bucket.push({
+            tmdb_id: id,
+            title: raw.title || raw.original_title || 'Untitled',
+            original_title: raw.original_title || raw.title || 'Untitled',
+            original_language: raw.original_language || lang,
+            year,
+            poster_path: raw.poster_path ?? null,
+            vote_average: typeof raw.vote_average === 'number' ? raw.vote_average : null,
+            overview: raw.overview ?? '',
+          })
+        }
+        perLangBuckets.push(bucket)
+      }
+
+      // Round-robin interleave across languages so regional cinema isn't crowded out.
+      const items: Array<z.infer<typeof OnboardingPickSchema>> = []
+      const picked = new Set<number>()
+      let cursor = 0
+      while (items.length < limit) {
+        let addedAny = false
+        for (const bucket of perLangBuckets) {
+          if (cursor < bucket.length && items.length < limit) {
+            const candidate = bucket[cursor]
+            if (candidate && !picked.has(candidate.tmdb_id)) {
+              picked.add(candidate.tmdb_id)
+              items.push(candidate)
+            }
+            addedAny = true
+          }
+        }
+        if (!addedAny) break
+        cursor++
+      }
+
+      return c.json({ items, rated_count: ratedCount }, 200)
+    },
+  )
+
   return app
 }

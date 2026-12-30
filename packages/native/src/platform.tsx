@@ -13,6 +13,8 @@ export interface NativePlatform {
   openOffer: (offer: { providerName: string; title: string; link: string | null }) => Promise<void>
   /** Open a web page, such as a film's IMDb page or Radarr. */
   openUrl: (url: string) => Promise<void>
+  /** Optional factory for an in-process standalone engine fetch transport (Local mode on mobile). */
+  createLocalFetch?: () => Promise<typeof fetch>
 }
 
 const defaultPlatform: NativePlatform = {

@@ -55,7 +55,13 @@ export function sharedProfile(db: EngineDb, userId: number): SharedTastePayload 
 
 export function newShareToken(): string {
   const bytes = new Uint8Array(24)
-  crypto.getRandomValues(bytes)
+  if (typeof globalThis.crypto?.getRandomValues === 'function') {
+    globalThis.crypto.getRandomValues(bytes)
+  } else {
+    for (let i = 0; i < bytes.length; i += 1) {
+      bytes[i] = Math.floor(Math.random() * 256)
+    }
+  }
   return btoa(String.fromCharCode(...bytes))
     .replace(/\+/g, '-')
     .replace(/\//g, '_')

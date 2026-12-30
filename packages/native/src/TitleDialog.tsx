@@ -39,6 +39,7 @@ import {
   refreshAfterReaction,
   type TitlePreview,
   useAssignToChild,
+  useCapabilities,
   useChildren,
   useDeclutterMarked,
   useMarkForDeclutter,
@@ -644,6 +645,7 @@ function Details({
     queryFn: () => fetchTitleDetail(tmdbId),
     staleTime: 60_000,
   })
+  const capabilities = useCapabilities().data
   const radarrQuery = useQuery({
     queryKey: ['title-radarr', tmdbId],
     queryFn: async () => {
@@ -653,7 +655,7 @@ function Details({
       if (error) throw new Error(errorMessage(error))
       return data
     },
-    enabled: !me?.is_child,
+    enabled: !me?.is_child && capabilities?.radarr !== false,
     staleTime: 30_000,
   })
   const related = useQuery({
@@ -3623,7 +3625,8 @@ export function DeclutterMarkButton({
   const wide = useWindowDimensions().width >= 640
   const { openUrl } = usePlatform()
   const me = queryClient.getQueryData<Me>(['me'])
-  const canMark = Boolean(me && !me.is_child)
+  const capabilities = useCapabilities().data
+  const canMark = Boolean(me && !me.is_child && capabilities?.declutter !== false)
   const markedIds = useDeclutterMarked(canMark)
   const mark = useMarkForDeclutter()
   const marked = markedIds.data?.has(tmdbId) ?? false

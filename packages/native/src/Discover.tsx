@@ -4,17 +4,18 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Animated, Easing, Modal, ScrollView, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg'
-import { api, errorMessage, facts, useChildren, useDismissRatingPrompt, useInProgress, useQuickRate, useRadarrBatchSync, useRadarrShortlist, useRatingPrompts, useServerSettings, useShortlist, watchOnQuery, type WatchOn } from './api'
+import { api, errorMessage, facts, useCapabilities, useChildren, useDismissRatingPrompt, useInProgress, useQuickRate, useRadarrBatchSync, useRadarrShortlist, useRatingPrompts, useServerSettings, useShortlist, watchOnQuery, type WatchOn } from './api'
 import { languageName } from './intl'
 import { Link, useNavigate } from './nav'
 import { usePlatform } from './platform'
 import { QuickTags, ReactionIcon } from './RateDialog'
 import HeaderSearch from './Search'
 import { JellyfinLogo, PlatformFilter, WatchBadges } from './Streaming'
+import { ColdStartQuickRate } from './LocalOnboarding'
 import { MultiSelectBar, SelectModeButton, SelectionCheckboxOverlay, useMultiSelect } from './MultiSelect'
 import TitleDialog, { AssignToChildButton, BookmarkIcon, Chips, DownloadIcon, ImdbBadge, MatchBadge } from './TitleDialog'
 import { colors, tw } from './tw'
-import { Button, ErrorText, Grid, Icon, Poster, Select, T, Tap } from './ui'
+import { Button, CloseButton, Dialog, ErrorText, Grid, Icon, Poster, Select, T, Tap } from './ui'
 import { YearFilter } from './YearFilter'
 
 const PAGE = 24
@@ -29,6 +30,7 @@ type ShortlistFilter = 'all' | 'only' | 'hide'
 
 export default function Discover({ me }: { me: Me }) {
   const settings = useServerSettings()
+  const capabilities = useCapabilities().data
   const children = useChildren(!me.is_child)
   // The web keeps In Theatres and Recently added in the URL (?theatrical=true); the apps have no query string.
   const [watchOn, setWatchOn] = useState<WatchOn>('anywhere')
@@ -47,13 +49,16 @@ export default function Discover({ me }: { me: Me }) {
   const ageLimit = ageLimitOffFor !== me.id
   const setAgeLimit = (on: boolean) => setAgeLimitOffFor(on ? null : me.id)
   const [open, setOpen] = useState<number | null>(null)
+  const [quickRateOpen, setQuickRateOpen] = useState(false)
   const [toast, setToast] = useState<Toast | null>(null)
   const queryClient = useQueryClient()
   const refreshFeed = () => queryClient.invalidateQueries({ queryKey: ['feed'] })
 
+  const hasJellyfin = capabilities?.jellyfin !== false
+  const hasRadarr = capabilities?.radarr !== false
   const radarrShortlist = useRadarrShortlist(
     'user',
-    shortlistFilter === 'only' && !!settings.data?.radarr.configured && !me.is_child
+    shortlistFilter === 'only' && hasRadarr && !!settings.data?.radarr.configured && !me.is_child
   )
   const batchSync = useRadarrBatchSync()
   const jellyfinAccount = useQuery({
@@ -63,7 +68,7 @@ export default function Discover({ me }: { me: Me }) {
       if (error) throw new Error(errorMessage(error))
       return data
     },
-    enabled: shortlistFilter === 'only' && !me.is_child,
+    enabled: hasJellyfin && shortlistFilter === 'only' && !me.is_child,
   })
   const jellyfinSync = useMutation({
     mutationFn: async () => {
@@ -95,7 +100,7 @@ export default function Discover({ me }: { me: Me }) {
     onSettled: refreshFeed,
   })
   const shortlist = useShortlist()
-  const inProgress = useInProgress(me.show_continue_watching)
+  const inProgress = useInProgress(hasJellyfin && me.show_continue_watching)
   const hideContinueWatching = useMutation({
     mutationFn: async () => {
       const { data, error } = await api.PUT('/api/v1/me/profile', { body: { show_continue_watching: false } })
@@ -107,7 +112,7 @@ export default function Discover({ me }: { me: Me }) {
       queryClient.invalidateQueries({ queryKey: ['jellyfin', 'in-progress'] })
     },
   })
-  const ratingPrompts = useRatingPrompts()
+  const ratingPrompts = useRatingPrompts(hasJellyfin)
   const dismissRatingPrompt = useDismissRatingPrompt()
   useEffect(() => {
     if (!toast) return
@@ -194,10 +199,14 @@ export default function Discover({ me }: { me: Me }) {
       ) : (
         ratings.data !== undefined &&
         ratings.data < FEW_RATINGS && (
-          <NextStep to="/settings/imports" action="Import ratings">
+          <NextStep
+            to="/settings/imports"
+            action="Import ratings"
+            secondaryAction={{ label: 'Quick-rate films', onPress: () => setQuickRateOpen(true) }}
+          >
             {ratings.data === 0
-              ? 'These picks are well-loved films, not yet yours. Import your IMDb or Letterboxd ratings to teach iWantToWatch your taste.'
-              : `Only ${ratings.data} ratings so far. Import your IMDb or Letterboxd history for picks that match your taste.`}
+              ? 'These picks are well-loved films, not yet yours. Quick-rate a few films or import your IMDb / Letterboxd ratings to teach iWantToWatch your taste.'
+              : `Only ${ratings.data} ratings so far. Quick-rate a few more or import your IMDb / Letterboxd history for picks that match your taste.`}
           </NextStep>
         )
       )}
@@ -355,6 +364,34 @@ export default function Discover({ me }: { me: Me }) {
       )}
 
       <TitleDialog tmdbId={open} onClose={() => setOpen(null)} />
+      <Dialog
+        visible={quickRateOpen}
+        onClose={() => setQuickRateOpen(false)}
+        label="Quick-rate starter films"
+      >
+        <View style={tw`p-5`}>
+          <View style={tw`flex-row items-start justify-between gap-3`}>
+            <View style={tw`flex-1`}>
+              <T accessibilityRole="header" style={tw`text-lg font-semibold text-white`}>
+                Quick-rate films you’ve seen
+              </T>
+              <T style={tw`mt-1 text-sm text-white/60`}>
+                Rate 15–20 films across your languages so Discover learns your taste right away.
+              </T>
+            </View>
+            <CloseButton onPress={() => setQuickRateOpen(false)} />
+          </View>
+          <ColdStartQuickRate
+            languages={me.languages}
+            doneLabel="Refresh my feed"
+            onDone={() => {
+              setQuickRateOpen(false)
+              void api.POST('/api/v1/feed/refresh').catch(() => null)
+              refreshFeed()
+            }}
+          />
+        </View>
+      </Dialog>
       {toast && (
         <UndoToast
           key={
@@ -1379,14 +1416,31 @@ function UndoToast({
   )
 }
 
-function NextStep({ to, action, children }: { to: string; action: string; children: string }) {
+function NextStep({
+  to,
+  action,
+  secondaryAction,
+  children,
+}: {
+  to: string
+  action: string
+  secondaryAction?: { label: string; onPress: () => void }
+  children: string
+}) {
   const navigate = useNavigate()
   return (
     <View style={tw`mt-6 flex-row flex-wrap items-center justify-between gap-4 rounded-xl border border-accent/30 bg-accent/5 p-4`}>
       <T style={[tw`shrink text-sm`, { maxWidth: 500 }]}>{children}</T>
-      <Button accessibilityRole="link" onPress={() => navigate(to)}>
-        {action}
-      </Button>
+      <View style={tw`flex-row flex-wrap items-center gap-2`}>
+        {secondaryAction && (
+          <Button variant="ghost" style={tw`border border-white/15`} onPress={secondaryAction.onPress}>
+            {secondaryAction.label}
+          </Button>
+        )}
+        <Button accessibilityRole="link" onPress={() => navigate(to)}>
+          {action}
+        </Button>
+      </View>
     </View>
   )
 }

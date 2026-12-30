@@ -35,7 +35,9 @@
           }
         }
       ],
-      "expo-sharing"
+      "expo-sharing",
+      "expo-sqlite",
+      "expo-secure-store"
     ]
   }
 }

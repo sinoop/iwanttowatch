@@ -115,9 +115,10 @@ flowchart TD
   - Bundled local Python backend + embedded SQLite database using Tauri or PyInstaller.
   - Toggle between "Local Engine" and "Connect to Remote Server".
 
-### Phase 4 — Standalone Mobile Engine (Local-First)
-- **Goal:** Allow mobile app use without any server infrastructure.
+### Phase 4 — Standalone Mobile Engine (Local-First) — Implemented (2026-12-30)
+- **Goal:** Allow mobile app use without any server infrastructure, using the exact same recommendation engine as the self-hosted server.
 - **Architecture:**
-  - Lightweight client-side candidate gathering via direct TMDb API queries.
-  - Ported scoring algorithm (compact WebAssembly / TypeScript) running nearest-neighbour and cosine affinity locally.
-  - One-click migration path to export ratings and data to a self-hosted Docker server.
+  - Unified TypeScript engine (`@iwanttowatch/core` + `@iwanttowatch/engine`) running in-process inside `mobile/` over `expo-sqlite` (WAL mode) + `expo-secure-store` (for TMDb/LLM API keys), wired through `localHono.fetch(req)` into `@iwanttowatch/api-client`.
+  - Passwordless 3-step onboarding (profile/languages/TMDb key → streaming services → quick-rate 15 starter films via `GET /api/v1/onboarding/picks`) and capability-gated UI (`GET /api/v1/me/capabilities`) hiding server-only integrations.
+  - One-step **"Move to a self-hosted server"** flow (plus manual JSON export/restore) under **Settings → Import & Export → Your Data**.
+  - **TV connection decision:** TV (`tv/`) continues connecting directly to the self-hosted Docker server. Hosting an HTTP server on the phone for TV was evaluated and rejected due to Android Doze / iOS background socket suspension and LAN isolation; Cast/AirPlay handoff remains scoped to Phase 2b.

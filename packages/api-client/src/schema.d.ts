@@ -4527,6 +4527,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/onboarding/picks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    languages?: string;
+                    limit?: number;
+                    page?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Well-known starter films balanced across chosen languages for quick cold-start rating */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OnboardingPicksResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/titles/{tmdb_id}/reaction": {
         parameters: {
             query?: never;
@@ -7994,6 +8033,20 @@ export interface components {
             clash_hypotheses: components["schemas"]["ClashHypothesis"][];
             effect: string | null;
             tags: string[];
+        };
+        OnboardingPicksResponse: {
+            items: components["schemas"]["OnboardingPick"][];
+            rated_count: number;
+        };
+        OnboardingPick: {
+            tmdb_id: number;
+            title: string;
+            original_title: string;
+            original_language: string;
+            year: number | null;
+            poster_path: string | null;
+            vote_average: number | null;
+            overview: string;
         };
         TitleReaction: {
             tmdb_id: number;

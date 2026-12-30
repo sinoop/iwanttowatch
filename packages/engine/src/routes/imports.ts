@@ -4,7 +4,7 @@ import { and, asc, desc, eq } from 'drizzle-orm'
 import { HTTPException } from 'hono/http-exception'
 import type { EngineRuntime } from '../context'
 import { importJobs, importRows } from '../db'
-import { CandidateSchema, ErrorSchema, requireAdult } from '../schemas'
+import { CandidateSchema, ErrorSchema, readMultipartForm, requireAdult } from '../schemas'
 import { createImportJob, resolveManualImportRow, runImportJob } from '../services/imports'
 
 const MAX_UPLOAD_BYTES = 20 * 1024 * 1024
@@ -113,15 +113,18 @@ export function createImportsRouter(runtime: EngineRuntime): OpenAPIHono {
     }),
     async (c) => {
       const user = requireAdult(runtime, c)
-      const form = await c.req.formData()
-      const file = form.get('file')
-      if (!(file instanceof File)) {
+      const form = await readMultipartForm(c)
+      const file = form.files.file
+      if (!file) {
         throw new HTTPException(400, { message: 'Missing uploaded file' })
       }
       if (file.size > MAX_UPLOAD_BYTES) {
         throw new HTTPException(413, { message: 'The file is larger than 20 MB' })
       }
-      const bytes = new Uint8Array(await file.arrayBuffer())
+      const bytes = await file.bytes()
+      if (bytes.byteLength > MAX_UPLOAD_BYTES) {
+        throw new HTTPException(413, { message: 'The file is larger than 20 MB' })
+      }
       let parsed: ReturnType<typeof parseExport>
       try {
         parsed = parseExport(file.name || 'upload.csv', bytes)

@@ -80,11 +80,12 @@ Self-hosted movie recommender that learns your taste from Jellyfin, IMDb, Letter
 
 ![AI Features and per-feature model routing](docs/images/ai-features.webp)
 
-### Mobile, Android TV, PWA & Home Assistant
-- Shared native app (`packages/native`) for **Android & iOS** (`mobile/`, with streaming deep links and offline cache) and **Android TV / Google TV** (`tv/`, with D-pad navigation and native playback), plus an installable **PWA**.
-- Dedicated **[Home Assistant integration](https://github.com/sinoop/ha-iwanttowatch)** exposing top picks, shortlists, search, Ask AI, and Radarr requests as sensors and a sidebar panel.
+### Mobile (Server or Standalone Local Mode), Android TV, PWA & Home Assistant
+- Shared native app (`packages/native`) for **Android & iOS** (`mobile/`) and **Android TV / Google TV** (`tv/`, with D-pad navigation and native playback), plus an installable **PWA**.
+- **Standalone Local Mode (phone):** run iWantToWatch directly on your phone with **no Docker server** — your SQLite database, taste engine, streaming filters, IMDb/Letterboxd/Netflix imports, and optional AI stay privately on-device with just a free TMDb API key, and you can export or move to a self-hosted server anytime from Settings.
+- **Server Mode:** connect phone or TV to your self-hosted container with streaming deep links, offline feed browsing when the server restarts or is unreachable, and dedicated **[Home Assistant integration](https://github.com/sinoop/ha-iwanttowatch)** sensors and sidebar panel.
 
-<img src="docs/images/discover-mobile.webp" alt="Discover feed on mobile" width="340">
+<img src="docs/images/mobile-local-mode.webp" alt="Mobile app choosing between Standalone Local Mode and connecting to a server" width="320"> <img src="docs/images/discover-mobile.webp" alt="Discover feed on mobile" width="320">
 
 ## Quick Start (Docker)
 
@@ -118,7 +119,7 @@ Database backups run daily and automatically before each upgrade.
 | `packages/core/` | Shared recommendation math, importers, and API clients |
 | `packages/engine/` | Shared SQLite schema, core services, and Hono routes |
 | `web/` | Web app (React 19, TypeScript, Vite, Tailwind CSS) |
-| `mobile/` | Android & iOS app (React Native, Expo, `@iwanttowatch/native`) |
+| `mobile/` | Android & iOS app (React Native, Expo, `@iwanttowatch/native`, on-device `expo-sqlite` Local mode) |
 | `tv/` | Android TV / Google TV app (React Native, Expo, `@iwanttowatch/native`) |
 | `packages/native/` | Shared React Native UI matching the web app |
 | `packages/api-client/` | Generated TypeScript API client |

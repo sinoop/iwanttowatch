@@ -3148,6 +3148,72 @@
           "tags"
         ]
       },
+      "OnboardingPicksResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OnboardingPick"
+            }
+          },
+          "rated_count": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "rated_count"
+        ]
+      },
+      "OnboardingPick": {
+        "type": "object",
+        "properties": {
+          "tmdb_id": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "original_title": {
+            "type": "string"
+          },
+          "original_language": {
+            "type": "string"
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "poster_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "vote_average": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "overview": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tmdb_id",
+          "title",
+          "original_title",
+          "original_language",
+          "year",
+          "poster_path",
+          "vote_average",
+          "overview"
+        ]
+      },
       "TitleReaction": {
         "type": "object",
         "properties": {
@@ -10553,6 +10619,54 @@
                   "required": [
                     "detail"
                   ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/onboarding/picks": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "languages",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 6,
+              "maximum": 48,
+              "default": 24
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 5,
+              "default": 1
+            },
+            "required": false,
+            "name": "page",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Well-known starter films balanced across chosen languages for quick cold-start rating",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingPicksResponse"
                 }
               }
             }

@@ -1,4 +1,4 @@
-import { createApiClient, type FeedPage, type Reaction, type TitleDetail, type TitleReaction } from '@iwanttowatch/api-client'
+import { createApiClient, type Capabilities, type FeedPage, type Reaction, type TitleDetail, type TitleReaction } from '@iwanttowatch/api-client'
 import { useMutation, useQueries, useQuery, useQueryClient, type InfiniteData, type QueryClient } from '@tanstack/react-query'
 import * as Clipboard from 'expo-clipboard'
 import { useEffect, useState } from 'react'
@@ -6,24 +6,95 @@ import { languageName } from './intl'
 
 type ApiClient = ReturnType<typeof createApiClient>
 
+export const LOCAL_MODE_URL = 'local://device'
+const LOCAL_ORIGIN = 'http://local.iwanttowatch'
+
+export const ALL_SERVER_CAPABILITIES: Capabilities = {
+  multi_user: true,
+  jellyfin: true,
+  radarr: true,
+  declutter: true,
+  guest_vote_links: true,
+  server_backups: true,
+  home_assistant: true,
+  mcp: true,
+  imdb_dataset: true,
+}
+
+export const LOCAL_ONLY_CAPABILITIES: Capabilities = {
+  multi_user: false,
+  jellyfin: false,
+  radarr: false,
+  declutter: false,
+  guest_vote_links: false,
+  server_backups: false,
+  home_assistant: false,
+  mcp: false,
+  imdb_dataset: false,
+}
+
 let client: ApiClient = createApiClient('')
 let baseUrl = ''
+let customFetch: typeof fetch | null = null
+let localMode = false
 
-/** Points every request at the iWantToWatch server the app is connected to. */
-export function configureApi(url: string) {
+/** Points every request at either a remote iWantToWatch server or the in-process local engine. */
+export function configureApi(url: string, options?: { fetch?: typeof fetch; local?: boolean }) {
+  if (options?.fetch) {
+    baseUrl = LOCAL_ORIGIN
+    customFetch = options.fetch
+    localMode = options.local ?? true
+    client = createApiClient(LOCAL_ORIGIN, { fetch: options.fetch })
+    return
+  }
   baseUrl = url
+  customFetch = null
+  localMode = false
   client = createApiClient(url)
 }
 
-/** The connected server's URL, without a trailing slash. */
+/** The connected server's URL, without a trailing slash (or internal origin in local mode). */
 export function serverUrl() {
   return baseUrl
 }
 
-/** The same typed client the web app uses, following the server chosen with configureApi. */
+/** Whether the app is currently running in standalone on-device Local mode. */
+export function isLocalMode() {
+  return localMode
+}
+
+/** Low-level fetch routed through either the remote server (with cookies) or the local engine. */
+export async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
+  const url = `${baseUrl}${path}`
+  if (customFetch) {
+    return await customFetch(url, init)
+  }
+  return await fetch(url, { credentials: 'include', ...init })
+}
+
+/** The same typed client the web app uses, following the server or local engine chosen with configureApi. */
 export const api: ApiClient = new Proxy({} as ApiClient, {
   get: (_, key) => client[key as keyof ApiClient],
 })
+
+/** Server vs standalone local runtime capabilities; falls back safely on older servers. */
+export function useCapabilities(enabled = true) {
+  const fallback = localMode ? LOCAL_ONLY_CAPABILITIES : ALL_SERVER_CAPABILITIES
+  return useQuery({
+    queryKey: ['capabilities', localMode],
+    queryFn: async () => {
+      try {
+        const { data } = await api.GET('/api/v1/me/capabilities')
+        return data ?? fallback
+      } catch {
+        return fallback
+      }
+    },
+    enabled,
+    staleTime: 60 * 60 * 1000,
+    placeholderData: fallback,
+  })
+}
 
 /** Debounce a search input value for search-as-you-type, with immediate flush on submit. */
 export function useDebouncedSearch(
@@ -904,11 +975,12 @@ export function useInProgress(enabled = true) {
 }
 
 /** Prompts to rate movies recently finished on Jellyfin. */
-export function useRatingPrompts() {
+export function useRatingPrompts(enabled = true) {
   return useQuery({
     queryKey: ['jellyfin', 'rating-prompts'],
     queryFn: async () => (await api.GET('/api/v1/me/rating-prompts')).data ?? [],
-    refetchInterval: 30_000,
+    enabled,
+    refetchInterval: enabled ? 30_000 : false,
   })
 }
 

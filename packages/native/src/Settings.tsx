@@ -1,7 +1,7 @@
-import type { Me } from '@iwanttowatch/api-client'
+import type { Capabilities, Me } from '@iwanttowatch/api-client'
 import { useEffect } from 'react'
 import { View } from 'react-native'
-import { useServerSettings } from './api'
+import { useCapabilities, useServerSettings } from './api'
 import { Link, useNavigate, useParams } from './nav'
 import { AiSettings } from './settings/AiSettings'
 import { DeclutterSettings } from './settings/DeclutterSettings'
@@ -11,18 +11,20 @@ import { IntegrationsSettings } from './settings/IntegrationsSettings'
 import { ProfileSettings } from './settings/ProfileSettings'
 import { SettingsLayout } from './settings/SettingsLayout'
 import { SystemSettings } from './settings/SystemSettings'
-import { SETTINGS_SECTIONS, defaultPathForSection, visibleSubpages } from './settings/settingsCatalog'
+import { SETTINGS_SECTIONS, defaultPathForSection, isSectionVisible, visibleSubpages } from './settings/settingsCatalog'
 import { StreamingSettings } from './Streaming'
 import { tw } from './tw'
 import { T } from './ui'
 
 /** Where the web app renders <Navigate replace>: the path to redirect to, or null to render the page. */
-function redirectFor(me: Me, section: string, subsection: string | undefined): string | null {
-  if (section === 'radar') return me.is_admin ? '/settings/integrations/radarr' : '/settings/profile/languages'
+function redirectFor(me: Me, section: string, subsection: string | undefined, capabilities?: Capabilities): string | null {
+  if (section === 'radar') {
+    return me.is_admin && capabilities?.radarr !== false ? '/settings/integrations/radarr' : '/settings/profile/languages'
+  }
   const sectionMeta = SETTINGS_SECTIONS.find((s) => s.id === section)
   if (!sectionMeta) return '/settings/profile/languages'
-  if (sectionMeta.adminOnly && !me.is_admin) return '/settings/profile/languages'
-  const opts = { isAdmin: me.is_admin, isChild: me.is_child }
+  const opts = { isAdmin: me.is_admin, isChild: me.is_child, capabilities }
+  if (!isSectionVisible(sectionMeta, opts)) return '/settings/profile/languages'
   const subs = visibleSubpages(sectionMeta, opts)
   const activeSub = subsection ? subs.find((s) => s.id === subsection) : undefined
   if (subs.length > 0 && !activeSub) return defaultPathForSection(sectionMeta, opts)
@@ -34,8 +36,9 @@ export default function Settings({ me }: { me: Me }) {
   const { section = 'profile', subsection } = useParams()
   const navigate = useNavigate()
   const settings = useServerSettings()
+  const capabilities = useCapabilities().data
 
-  const redirect = redirectFor(me, section, subsection)
+  const redirect = redirectFor(me, section, subsection, capabilities)
   useEffect(() => {
     if (redirect) navigate(redirect, { replace: true })
   }, [redirect, navigate])
@@ -43,7 +46,7 @@ export default function Settings({ me }: { me: Me }) {
   const sectionMeta = SETTINGS_SECTIONS.find((s) => s.id === section)
   if (redirect || !sectionMeta) return null
 
-  const opts = { isAdmin: me.is_admin, isChild: me.is_child }
+  const opts = { isAdmin: me.is_admin, isChild: me.is_child, capabilities }
   const subs = visibleSubpages(sectionMeta, opts)
   const activeSub = subsection ? subs.find((s) => s.id === subsection) : undefined
 

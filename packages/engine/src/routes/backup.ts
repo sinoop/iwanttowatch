@@ -19,6 +19,7 @@ import {
   LanguageCodeSchema,
   ReactionSchema,
   RegionCodeSchema,
+  readMultipartForm,
   requireAdult,
   requireTmdb,
 } from '../schemas'
@@ -239,9 +240,9 @@ export function createBackupRouter(runtime: EngineRuntime): OpenAPIHono {
       let rawText = ''
       let filename = 'The file'
       if (contentType.includes('multipart/form-data')) {
-        const form = await c.req.formData()
-        const file = form.get('file')
-        if (!(file instanceof File)) {
+        const form = await readMultipartForm(c)
+        const file = form.files.file
+        if (!file) {
           throw new HTTPException(400, { message: 'Missing uploaded file' })
         }
         if (file.size > MAX_UPLOAD_BYTES) {
@@ -249,6 +250,9 @@ export function createBackupRouter(runtime: EngineRuntime): OpenAPIHono {
         }
         filename = file.name || filename
         rawText = await file.text()
+        if (rawText.length > MAX_UPLOAD_BYTES) {
+          throw new HTTPException(413, { message: 'The file is larger than 20 MB' })
+        }
       } else {
         rawText = await c.req.text()
         if (rawText.length > MAX_UPLOAD_BYTES) {

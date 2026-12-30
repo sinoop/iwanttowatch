@@ -2,11 +2,11 @@ import * as DocumentPicker from 'expo-document-picker'
 import { Directory, File, Paths } from 'expo-file-system'
 import * as Sharing from 'expo-sharing'
 import { Platform } from 'react-native'
-import { serverUrl } from './api'
+import { apiFetch, errorMessage, isLocalMode, serverUrl } from './api'
 
 /**
  * File handling the web app does with <input type="file"> and <a download>: pick a file
- * to upload, and download a file from the server to save or share it.
+ * to upload, and download a file from the server (or local engine) to save or share it.
  */
 
 /** A picked file, ready to append to FormData. On the web it is the browser's File. */
@@ -37,21 +37,130 @@ export function formData(fields: Record<string, string | PickedFile>): FormData 
   return body
 }
 
+async function readPickedFile(file: PickedFile): Promise<{ name: string; type: string; bytes: Uint8Array }> {
+  if ('uri' in file) {
+    const nativeFile = new File(file.uri)
+    const bytes = await nativeFile.bytes()
+    return {
+      name: file.name || 'upload',
+      type: file.type || 'application/octet-stream',
+      bytes,
+    }
+  }
+  const blobName = 'name' in file && typeof (file as { name?: unknown }).name === 'string'
+    ? ((file as { name: string }).name || 'upload')
+    : 'upload'
+  return {
+    name: blobName,
+    type: file.type || 'application/octet-stream',
+    bytes: new Uint8Array(await file.arrayBuffer()),
+  }
+}
+
+function concatBytes(chunks: Uint8Array[]): Uint8Array {
+  let total = 0
+  for (const c of chunks) total += c.byteLength
+  const out = new Uint8Array(total)
+  let offset = 0
+  for (const c of chunks) {
+    out.set(c, offset)
+    offset += c.byteLength
+  }
+  return out
+}
+
+export type RawBytesFile = { bytes: Uint8Array; name: string; type: string }
+
+function isRawBytesFile(value: PickedFile | RawBytesFile): value is RawBytesFile {
+  return 'bytes' in value && value.bytes instanceof Uint8Array
+}
+
+export async function encodeMultipartBytes(
+  fields: Record<string, string | PickedFile | RawBytesFile>,
+): Promise<{ contentType: string; body: Uint8Array }> {
+  const boundary = `----iwanttowatch${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`
+  const encoder = new TextEncoder()
+  const chunks: Uint8Array[] = []
+
+  for (const [key, value] of Object.entries(fields)) {
+    chunks.push(encoder.encode(`--${boundary}\r\n`))
+    if (typeof value === 'string') {
+      chunks.push(encoder.encode(`Content-Disposition: form-data; name="${key}"\r\n\r\n`))
+      chunks.push(encoder.encode(value))
+      chunks.push(encoder.encode('\r\n'))
+    } else {
+      const { name, type, bytes } = isRawBytesFile(value) ? value : await readPickedFile(value)
+      const safeName = name.replace(/"/g, '')
+      chunks.push(
+        encoder.encode(
+          `Content-Disposition: form-data; name="${key}"; filename="${safeName}"\r\nContent-Type: ${type}\r\n\r\n`,
+        ),
+      )
+      chunks.push(bytes)
+      chunks.push(encoder.encode('\r\n'))
+    }
+  }
+
+  chunks.push(encoder.encode(`--${boundary}--\r\n`))
+  return {
+    contentType: `multipart/form-data; boundary=${boundary}`,
+    body: concatBytes(chunks),
+  }
+}
+
 /**
- * Download a file from the server (such as /api/v1/me/export) with the session cookie,
- * then open the share sheet so the user can save it or send it on.
+ * Upload multipart form fields to either a remote server or the in-process local engine.
+ * In Local mode, encodes RFC 2046 multipart bytes directly so React Native `{ uri, name, type }`
+ * files work without depending on Hermes `Request.prototype.formData()`.
+ */
+export async function uploadMultipart<T>(
+  path: string,
+  fields: Record<string, string | PickedFile>,
+): Promise<T> {
+  let response: Response
+  if (isLocalMode()) {
+    const { contentType, body } = await encodeMultipartBytes(fields)
+    response = await apiFetch(path, {
+      method: 'POST',
+      headers: { 'Content-Type': contentType },
+      body: body as unknown as BodyInit,
+    })
+  } else {
+    response = await apiFetch(path, {
+      method: 'POST',
+      body: formData(fields),
+    })
+  }
+  const payload = await response.json().catch(() => null)
+  if (!response.ok) {
+    throw new Error(errorMessage(payload))
+  }
+  return payload as T
+}
+
+/**
+ * Download a file from the server or local engine (such as /api/v1/me/export),
+ * then open the share sheet (or browser download on web) so the user can save or send it on.
  */
 export async function downloadAndShare(path: string, filename: string): Promise<void> {
-  const url = serverUrl() + path
-  if (Platform.OS === 'web') {
-    window.open(url, '_blank')
+  if (Platform.OS === 'web' && !isLocalMode()) {
+    window.open(serverUrl() + path, '_blank')
     return
   }
-  // fetch sends the session cookie the API client signed in with; the file system's own
-  // downloader keeps a separate cookie store.
-  const response = await fetch(url, { credentials: 'include' })
+  // apiFetch routes through the session-cookie fetch in server mode or localHono in local mode.
+  const response = await apiFetch(path)
   if (!response.ok) throw new Error(`Download failed (${response.status})`)
   const bytes = new Uint8Array(await response.arrayBuffer())
+  if (Platform.OS === 'web') {
+    const blob = new Blob([bytes as unknown as BlobPart], { type: 'application/json' })
+    const objectUrl = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = objectUrl
+    anchor.download = filename
+    anchor.click()
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 1000)
+    return
+  }
   const dir = new Directory(Paths.cache, 'downloads')
   if (!dir.exists) dir.create({ intermediates: true })
   const file = new File(dir, filename)

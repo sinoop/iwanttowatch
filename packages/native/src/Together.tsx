@@ -2,8 +2,8 @@ import type { ChildProfile, GroupItem, GuestProfile, Me, TogetherOptions, VoteSe
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import { View } from 'react-native'
-import { api, copyToClipboard, errorMessage, facts, serverUrl, useChildren, useRadarrBatchSync, useRadarrShortlist, useServerSettings, watchOnQuery, type WatchOn } from './api'
-import { pickFile, formData, type PickedFile } from './files'
+import { api, copyToClipboard, errorMessage, facts, serverUrl, useCapabilities, useChildren, useRadarrBatchSync, useRadarrShortlist, useServerSettings, watchOnQuery, type WatchOn } from './api'
+import { pickFile, uploadMultipart, type PickedFile } from './files'
 import { Link } from './nav'
 import { usePlatform } from './platform'
 import { QrCode } from './QrCode'
@@ -21,6 +21,7 @@ const chipText = (selected: boolean) => [tw`text-sm`, selected ? tw`text-accent-
 
 export default function Together({ me }: { me: Me }) {
   const settings = useServerSettings()
+  const capabilities = useCapabilities().data
   const children = useChildren(!me.is_child)
   const options = useQuery({
     queryKey: ['together', 'options'],
@@ -38,7 +39,7 @@ export default function Together({ me }: { me: Me }) {
 
   const radarrShortlist = useRadarrShortlist(
     'group',
-    shortlistOnly && !!settings.data?.radarr.configured && !me.is_child
+    shortlistOnly && capabilities?.radarr !== false && !!settings.data?.radarr.configured && !me.is_child
   )
   const batchSync = useRadarrBatchSync()
 
@@ -208,7 +209,7 @@ export default function Together({ me }: { me: Me }) {
         onClose={multi.exitSelection}
       />
 
-      {!me.is_child && <GuestVote users={users} />}
+      {!me.is_child && capabilities?.guest_vote_links !== false && <GuestVote users={users} />}
 
       {(options.error || picks.error || shortlist.error || batchSync.error) && (
         <ErrorText style={tw`mt-6`}>{(options.error ?? picks.error ?? shortlist.error ?? batchSync.error)?.message}</ErrorText>
@@ -673,13 +674,7 @@ function AddFriend({ onAdded }: { onAdded: (guest: GuestProfile) => void }) {
         if (error) throw new Error(errorMessage(error))
         return data
       }
-      const body = formData({ name, file: card!.file })
-      // openapi-fetch sends FormData as-is, letting the platform set the multipart boundary.
-      const { data, error } = await api.POST('/api/v1/guests/card', {
-        body: body as unknown as { name: string; file: string },
-      })
-      if (error) throw new Error(errorMessage(error))
-      return data
+      return await uploadMultipart<GuestProfile>('/api/v1/guests/card', { name, file: card!.file })
     },
     onSuccess: (guest) => {
       queryClient.setQueryData<TogetherOptions>(['together', 'options'], (old) =>

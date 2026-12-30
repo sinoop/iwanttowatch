@@ -19,7 +19,17 @@ const RAIL_WIDTH = 272
  * The web app's Shell: the sidebar (a rail on wide screens and TV, unless collapsed to
  * ☰; a drawer on phones), the page, and the credits footer.
  */
-export default function Shell({ me, children }: { me: Me; children: ReactNode }) {
+export default function Shell({
+  me,
+  offlineMessage,
+  onRetryConnection,
+  children,
+}: {
+  me: Me
+  offlineMessage?: string | null
+  onRetryConnection?: () => void
+  children: ReactNode
+}) {
   const { path, navigate } = useNav()
   const isDiscover = path === '/'
   const settings = useServerSettings()
@@ -68,6 +78,16 @@ export default function Shell({ me, children }: { me: Me; children: ReactNode })
       )}
       <SidebarWidth.Provider value={showRail ? RAIL_WIDTH : 0}>
         <View style={[tw`flex-1`, { paddingTop: insets.top }]}>
+          {offlineMessage && (
+            <View style={tw`flex-row items-center justify-between gap-3 border-b border-amber-400/20 bg-amber-500/15 px-4 py-2`}>
+              <T style={tw`flex-1 text-xs text-amber-200`}>{offlineMessage}</T>
+              {onRetryConnection && (
+                <Tap onPress={onRetryConnection} style={tw`rounded-lg bg-amber-400/20 px-2.5 py-1`}>
+                  <T style={tw`text-xs font-medium text-amber-100`}>Retry</T>
+                </Tap>
+              )}
+            </View>
+          )}
           {showBar && (
             <View style={tw`flex-row flex-wrap items-center gap-3 px-4 pt-4 sm:px-6`}>
               {!showRail && (
@@ -102,9 +122,9 @@ export default function Shell({ me, children }: { me: Me; children: ReactNode })
                 {settings.data?.imdb.enabled && ' Ratings: information courtesy of IMDb. Used with permission.'}
               </T>
               <T style={tw`mt-2 text-xs text-white/35`}>
-                Connected to {server.url}.{' '}
+                {server.isLocal ? 'Running locally on this device (no server).' : `Connected to ${server.url}.`}{' '}
                 <T style={tw`text-xs text-white/50 underline`} onPress={() => void server.disconnect()}>
-                  Change server
+                  {server.isLocal ? 'Switch to a server' : 'Change server'}
                 </T>
               </T>
             </View>

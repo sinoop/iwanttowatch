@@ -2,7 +2,7 @@ import type { Me, TogetherOptions } from '@iwanttowatch/api-client'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { View } from 'react-native'
-import { api, copyToClipboard, errorMessage, serverUrl } from '../api'
+import { api, copyToClipboard, errorMessage, serverUrl, useCapabilities } from '../api'
 import { downloadAndShare } from '../files'
 import { languageName } from '../intl'
 import { JellyfinAccount } from '../JellyfinSettings'
@@ -23,12 +23,13 @@ function displayLanguage(code: string): string {
 }
 
 export function ProfileSettings({ me, subsection = 'languages' }: { me: Me; subsection?: string }) {
+  const capabilities = useCapabilities().data
   if (subsection === 'default-feed') {
     return (
       <View style={tw`gap-6`}>
         <DefaultContentFilter me={me} />
         <RecentlyAddedDays me={me} />
-        <ContinueWatchingPreference me={me} />
+        {capabilities?.jellyfin !== false && <ContinueWatchingPreference me={me} />}
       </View>
     )
   }
@@ -455,6 +456,8 @@ function ShareTasteSection() {
 
 function ShareTaste({ share }: { share: TogetherOptions['share'] }) {
   const queryClient = useQueryClient()
+  const capabilities = useCapabilities().data
+  const canShareLink = capabilities?.guest_vote_links !== false
   const [copied, setCopied] = useState(false)
   const [downloadError, setDownloadError] = useState<string | null>(null)
   const done = () => {
@@ -471,7 +474,7 @@ function ShareTaste({ share }: { share: TogetherOptions['share'] }) {
         Share your taste
       </T>
       <T style={tw`mt-2 text-sm text-white/60`}>
-        Friends on other iWantToWatch servers can add you to their group picks. Both ways share only which films you’ve
+        Friends on other iWantToWatch servers can add you to their group picks. This shares only which films you’ve
         seen and how much you liked them, not your name or account.
       </T>
 
@@ -491,52 +494,56 @@ function ShareTaste({ share }: { share: TogetherOptions['share'] }) {
       </Button>
       {downloadError && <ErrorText style={tw`mt-3`}>{downloadError}</ErrorText>}
 
-      <T style={tw`mt-6 text-sm font-medium text-white/80`}>Share link</T>
-      <T style={tw`mt-1 text-sm text-white/60`}>
-        Stays up to date and can be revoked any time, but your friend’s server must be able to reach this one, such as
-        through a domain or Tailscale.
-      </T>
-      {link ? (
+      {canShareLink && (
         <>
-          <View style={tw`mt-3 flex-row gap-2`}>
-            <Input
-              editable={false}
-              selectTextOnFocus
-              value={link}
-              accessibilityLabel="Your share link"
-              style={tw`min-w-0 flex-1 text-white/80`}
-            />
-            <Button
-              onPress={() => {
-                void copyToClipboard(link).then((ok) => {
-                  if (ok) setCopied(true)
-                })
-              }}
-            >
-              {copied ? 'Copied' : 'Copy'}
-            </Button>
-          </View>
-          <View style={tw`mt-2 flex-row gap-2`}>
-            <Button variant="ghost" style={tw`px-2`} textStyle={tw`text-xs`} onPress={() => create.mutate()} disabled={create.isPending}>
-              New link
-            </Button>
-            <Button
-              variant="ghost"
-              style={tw`px-2`}
-              textStyle={tw`text-xs text-white/60`}
-              onPress={() => revoke.mutate()}
-              disabled={revoke.isPending}
-            >
-              Revoke
-            </Button>
-          </View>
+          <T style={tw`mt-6 text-sm font-medium text-white/80`}>Share link</T>
+          <T style={tw`mt-1 text-sm text-white/60`}>
+            Stays up to date and can be revoked any time, but your friend’s server must be able to reach this one, such as
+            through a domain or Tailscale.
+          </T>
+          {link ? (
+            <>
+              <View style={tw`mt-3 flex-row gap-2`}>
+                <Input
+                  editable={false}
+                  selectTextOnFocus
+                  value={link}
+                  accessibilityLabel="Your share link"
+                  style={tw`min-w-0 flex-1 text-white/80`}
+                />
+                <Button
+                  onPress={() => {
+                    void copyToClipboard(link).then((ok) => {
+                      if (ok) setCopied(true)
+                    })
+                  }}
+                >
+                  {copied ? 'Copied' : 'Copy'}
+                </Button>
+              </View>
+              <View style={tw`mt-2 flex-row gap-2`}>
+                <Button variant="ghost" style={tw`px-2`} textStyle={tw`text-xs`} onPress={() => create.mutate()} disabled={create.isPending}>
+                  New link
+                </Button>
+                <Button
+                  variant="ghost"
+                  style={tw`px-2`}
+                  textStyle={tw`text-xs text-white/60`}
+                  onPress={() => revoke.mutate()}
+                  disabled={revoke.isPending}
+                >
+                  Revoke
+                </Button>
+              </View>
+            </>
+          ) : (
+            <View style={tw`mt-3 flex-row`}>
+              <Button onPress={() => create.mutate()} disabled={create.isPending}>
+                {create.isPending ? 'Creating…' : 'Create share link'}
+              </Button>
+            </View>
+          )}
         </>
-      ) : (
-        <View style={tw`mt-3 flex-row`}>
-          <Button onPress={() => create.mutate()} disabled={create.isPending}>
-            {create.isPending ? 'Creating…' : 'Create share link'}
-          </Button>
-        </View>
       )}
     </View>
   )
