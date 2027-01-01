@@ -151,3 +151,61 @@ export function groupScore(matches: readonly number[]): number {
   const avg = matches.reduce((sum, x) => sum + x, 0) / matches.length
   return avg - MISERY_PENALTY * misery
 }
+
+export type PassAndPlayChoice = 'yes' | 'maybe' | 'no'
+
+export interface PassAndPlayCandidate {
+  tmdb_id: number
+  title: string
+  match?: number | null
+}
+
+export interface PassAndPlayRankedItem<T extends PassAndPlayCandidate> {
+  item: T
+  yes: string[]
+  maybe: string[]
+  no: string[]
+  score: number
+  vetoed: boolean
+}
+
+/**
+ * Rank pass-and-play group voting candidates on a single device.
+ * Mirrors least-misery consensus: films with zero vetoes ("no") always rank ahead
+ * of vetoed films, then by weighted vote score (yes=+2, maybe=+1, no=-3), then
+ * by yes count, then by the Watch Together group match percentage.
+ */
+export function tallyPassAndPlay<T extends PassAndPlayCandidate>(
+  candidates: readonly T[],
+  votesByPlayer: Record<string, Record<number, PassAndPlayChoice>>,
+): PassAndPlayRankedItem<T>[] {
+  const players = Object.keys(votesByPlayer)
+  const ranked: PassAndPlayRankedItem<T>[] = candidates.map((item) => {
+    const yes: string[] = []
+    const maybe: string[] = []
+    const no: string[] = []
+    for (const player of players) {
+      const choice = votesByPlayer[player]?.[item.tmdb_id]
+      if (choice === 'yes') yes.push(player)
+      else if (choice === 'maybe') maybe.push(player)
+      else if (choice === 'no') no.push(player)
+    }
+    const score = yes.length * 2 + maybe.length - no.length * 3
+    return {
+      item,
+      yes,
+      maybe,
+      no,
+      score,
+      vetoed: no.length > 0,
+    }
+  })
+
+  ranked.sort((a, b) => {
+    if (a.vetoed !== b.vetoed) return a.vetoed ? 1 : -1
+    if (b.score !== a.score) return b.score - a.score
+    if (b.yes.length !== a.yes.length) return b.yes.length - a.yes.length
+    return (b.item.match ?? 0) - (a.item.match ?? 0)
+  })
+  return ranked
+}

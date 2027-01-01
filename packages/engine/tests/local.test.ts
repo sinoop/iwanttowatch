@@ -230,4 +230,52 @@ describe('createLocalEngineApp (standalone local mode)', () => {
     const exported = await (await local.fetch('/api/v1/me/export')).json()
     expect(exported.entries.map((e: { tmdb_id: number }) => e.tmdb_id).sort()).toEqual([101, 102])
   })
+
+  it('supports optional on-device LLM bridge status, activation, and deactivation', async () => {
+    const { db, sqlite } = openNodeDatabase(':memory:')
+    try {
+      const local = createLocalEngineApp({
+        db,
+        rescoreDebounceMs: 0,
+        onDeviceLlm: {
+          isAvailable: async () => ({
+            available: true,
+            engine: 'Gemini Nano (AICore)',
+            model: 'gemini-nano-v1',
+          }),
+          generate: async () => 'OK',
+        },
+      })
+
+      await local.fetch('/api/v1/setup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ display_name: 'Alex', region: 'IN', languages: ['en'] }),
+      })
+
+      const status = await (await local.fetch('/api/v1/settings/llm/on-device/status')).json()
+      expect(status).toEqual({
+        available: true,
+        engine: 'Gemini Nano (AICore)',
+        model: 'gemini-nano-v1',
+        reason: null,
+      })
+
+      const enableResp = await local.fetch('/api/v1/settings/llm', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ provider: 'on_device' }),
+      })
+      expect(enableResp.status).toBe(200)
+      const enabled = await enableResp.json()
+      expect(enabled.llm.order).toEqual(['on_device'])
+
+      const disableResp = await local.fetch('/api/v1/settings/llm/on_device', { method: 'DELETE' })
+      expect(disableResp.status).toBe(200)
+      const disabled = await disableResp.json()
+      expect(disabled.llm.order).toEqual([])
+    } finally {
+      sqlite.close()
+    }
+  })
 })

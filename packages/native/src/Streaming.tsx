@@ -1,6 +1,6 @@
 import type { Me, PlatformCount, TitleAvailability } from '@iwanttowatch/api-client'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Image, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg'
 import { api, errorMessage, type WatchOn } from './api'
@@ -145,6 +145,114 @@ export function StreamingSettings({ me }: { me: Me }) {
         </Button>
       )}
       <JustWatchCredit style={tw`mt-4 text-white/40`} />
+    </View>
+  )
+}
+
+export function StreamingAlertsCard() {
+  const { alerts } = usePlatform()
+  const [enabled, setEnabled] = useState(false)
+  const [loaded, setLoaded] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [lastChecked, setLastChecked] = useState<string | null>(null)
+  const [message, setMessage] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!alerts) return
+    let active = true
+    Promise.all([alerts.isEnabled(), alerts.getLastCheckedAt()])
+      .then(([on, checkedAt]) => {
+        if (!active) return
+        setEnabled(on)
+        setLastChecked(checkedAt)
+        setLoaded(true)
+      })
+      .catch(() => {
+        if (active) setLoaded(true)
+      })
+    return () => {
+      active = false
+    }
+  }, [alerts])
+
+  if (!alerts) return null
+
+  const toggleAlerts = async (next: boolean) => {
+    setBusy(true)
+    setError(null)
+    setMessage(null)
+    try {
+      const res = await alerts.setEnabled(next)
+      setEnabled(res.enabled)
+      if (res.permissionDenied) {
+        setError('Notification permission was denied. Enable notifications in your phone settings.')
+      } else if (res.enabled) {
+        setMessage('Alerts enabled — we will notify you when a shortlisted film becomes streamable.')
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const checkNow = async () => {
+    setBusy(true)
+    setError(null)
+    setMessage(null)
+    try {
+      const result = await alerts.checkNow()
+      setLastChecked(new Date().toISOString())
+      if (result.alerts.length > 0) {
+        setMessage(
+          `Found ${result.alerts.length} newly streamable film${result.alerts.length === 1 ? '' : 's'}: ${result.alerts
+            .map((a) => `${a.title} (${a.newProviders.join(', ')})`)
+            .join('; ')}`,
+        )
+      } else {
+        setMessage(`Checked ${result.checked} shortlisted film${result.checked === 1 ? '' : 's'} — no new streaming arrivals yet.`)
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <View style={tw`mt-6 max-w-xl rounded-xl border border-white/10 p-5`}>
+      <T accessibilityRole="header" style={tw`font-semibold text-white`}>
+        Streaming availability alerts
+      </T>
+      <T style={tw`mt-2 text-sm text-white/60`}>
+        Get a local notification on this phone when a film on your shortlist arrives on one of your subscribed streaming
+        services.
+      </T>
+      <Checkbox
+        checked={enabled}
+        disabled={!loaded || busy}
+        onChange={(next) => void toggleAlerts(next)}
+        label="Notify when a shortlisted film becomes streamable"
+        style={tw`mt-4`}
+      />
+      {lastChecked && (
+        <T style={tw`mt-2 text-xs text-white/45`}>
+          Last checked: {new Date(lastChecked).toLocaleString()}
+        </T>
+      )}
+      <View style={tw`mt-4 flex-row flex-wrap items-center gap-3`}>
+        <Button
+          variant="ghost"
+          style={tw`border border-white/10`}
+          disabled={busy}
+          onPress={() => void checkNow()}
+        >
+          {busy ? 'Checking…' : 'Check shortlist now'}
+        </Button>
+      </View>
+      {error && <ErrorText style={tw`mt-3`}>{error}</ErrorText>}
+      {message && <T style={tw`mt-3 text-sm text-emerald-300`}>{message}</T>}
     </View>
   )
 }

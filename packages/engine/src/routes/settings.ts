@@ -54,6 +54,7 @@ import {
   OLLAMA_SEARXNG_URL_SETTING,
   OLLAMA_URL_SETTING,
   OLLAMA_WEB_SEARCH_KEY_SETTING,
+  ON_DEVICE_MODEL_SETTING,
   ORDER_SETTING,
   disabledPurposes,
   getOpenAiEndpoints,
@@ -841,6 +842,64 @@ export function createEngineSettingsRouter(runtime: EngineRuntime): OpenAPIHono 
 
   app.openapi(
     createRoute({
+      method: 'get',
+      path: '/api/v1/settings/llm/on-device/status',
+      responses: {
+        200: {
+          description: 'Availability of optional on-device AI runtime (Gemini Nano / Apple Foundation Models)',
+          content: {
+            'application/json': {
+              schema: z.object({
+                available: z.boolean(),
+                engine: z.string(),
+                model: z.string().nullable(),
+                reason: z.string().nullable(),
+              }),
+            },
+          },
+        },
+      },
+    }),
+    async (c) => {
+      requireAdmin(runtime, c)
+      if (!runtime.onDeviceLlm) {
+        return c.json(
+          {
+            available: false,
+            engine: 'On-device AI',
+            model: null,
+            reason: 'On-device AI is only supported on compatible mobile devices in Local mode.',
+          },
+          200,
+        )
+      }
+      try {
+        const status = await runtime.onDeviceLlm.isAvailable()
+        return c.json(
+          {
+            available: Boolean(status.available),
+            engine: status.engine || 'On-device AI',
+            model: status.model ?? null,
+            reason: status.reason ?? null,
+          },
+          200,
+        )
+      } catch (err) {
+        return c.json(
+          {
+            available: false,
+            engine: 'On-device AI',
+            model: null,
+            reason: err instanceof Error ? err.message : String(err),
+          },
+          200,
+        )
+      }
+    },
+  )
+
+  app.openapi(
+    createRoute({
       method: 'put',
       path: '/api/v1/settings/llm',
       request: { body: { content: { 'application/json': { schema: LlmSettingsUpdateSchema } } } },
@@ -860,6 +919,38 @@ export function createEngineSettingsRouter(runtime: EngineRuntime): OpenAPIHono 
       const body = c.req.valid('json')
       const { db } = runtime
       requireValidProvider(body.provider)
+
+      if (body.provider === 'on_device') {
+        if (!runtime.onDeviceLlm) {
+          throw new HTTPException(400, {
+            message: 'On-device AI is not available on this device.',
+          })
+        }
+        const status = await runtime.onDeviceLlm.isAvailable()
+        if (!status.available) {
+          throw new HTTPException(400, {
+            message: status.reason || `${status.engine} is not available on this device.`,
+          })
+        }
+        const model = (body.model ?? '').trim() || status.model || 'on-device-default'
+        try {
+          const testProvider = makeTestProvider(runtime, 'on_device', model, {})
+          const reply = await testProvider.generate('Answer with one word.', 'Say OK.')
+          if (!reply.trim()) {
+            throw new LlmError('The on-device model returned an empty answer')
+          }
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err)
+          throw new HTTPException(400, { message: `Test failed: ${message}` })
+        }
+        setSetting(db, ON_DEVICE_MODEL_SETTING, model)
+        const order = llmOrder(db)
+        if (!order.includes('on_device')) {
+          order.push('on_device')
+          setSetting(db, ORDER_SETTING, order.join(','))
+        }
+        return c.json(buildServerSettings(runtime, true), 200)
+      }
 
       const isOpenAi = isOpenAiProvider(body.provider)
       const eps = isOpenAi ? getOpenAiEndpoints(runtime) : []

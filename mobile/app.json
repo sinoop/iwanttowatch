@@ -37,7 +37,9 @@
       ],
       "expo-sharing",
       "expo-sqlite",
-      "expo-secure-store"
+      "expo-secure-store",
+      "expo-notifications",
+      "./plugins/withAndroidWidget"
     ]
   }
 }

@@ -4,7 +4,7 @@
  */
 
 import { OpenAPIHono, z } from '@hono/zod-openapi'
-import { TmdbClient, cleanApiKey } from '@iwanttowatch/core'
+import { TmdbClient, cleanApiKey, type OnDeviceLlmBridge } from '@iwanttowatch/core'
 import { and, asc, eq } from 'drizzle-orm'
 import { HTTPException } from 'hono/http-exception'
 import { createEngineApp } from './app'
@@ -49,6 +49,8 @@ export interface CreateLocalEngineOptions {
   rateLimitPerSecond?: number
   /** Debounce delay in ms before running in-process feed rescore/build (default 400ms). */
   rescoreDebounceMs?: number
+  /** Optional platform bridge for on-device LLM (Gemini Nano / Apple Foundation Models). */
+  onDeviceLlm?: OnDeviceLlmBridge
 }
 
 export interface LocalEngineHost {
@@ -157,6 +159,7 @@ export function createLocalEngineApp(options: CreateLocalEngineOptions): LocalEn
     fetchFn: options.fetchFn,
     sleepFn: options.sleepFn,
     rateLimitPerSecond: options.rateLimitPerSecond,
+    onDeviceLlm: options.onDeviceLlm,
     capabilities: LOCAL_CAPABILITIES,
     resolveUser: () => resolveUser(),
     resolveParentUser: () => getAdultUser(),

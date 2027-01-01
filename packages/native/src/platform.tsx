@@ -5,6 +5,16 @@ import { createContext, useContext, type ReactNode } from 'react'
  * What differs between the phone and TV apps: how films are opened in Jellyfin or a
  * streaming app, and whether the screen is driven by a D-pad remote.
  */
+export interface MobileAlertsController {
+  isEnabled: () => Promise<boolean>
+  setEnabled: (enabled: boolean) => Promise<{ enabled: boolean; permissionDenied?: boolean }>
+  getLastCheckedAt: () => Promise<string | null>
+  checkNow: () => Promise<{
+    checked: number
+    alerts: { tmdb_id: number; title: string; newProviders: string[] }[]
+  }>
+}
+
 export interface NativePlatform {
   isTv: boolean
   /** Play a film in Jellyfin. url is the film's page on the Jellyfin server. */
@@ -15,6 +25,8 @@ export interface NativePlatform {
   openUrl: (url: string) => Promise<void>
   /** Optional factory for an in-process standalone engine fetch transport (Local mode on mobile). */
   createLocalFetch?: () => Promise<typeof fetch>
+  /** Optional local-notification controller for shortlist streaming availability alerts (mobile). */
+  alerts?: MobileAlertsController
 }
 
 const defaultPlatform: NativePlatform = {

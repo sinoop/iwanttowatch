@@ -82,7 +82,7 @@ Self-hosted movie recommender that learns your taste from Jellyfin, IMDb, Letter
 
 ### Mobile (Server or Standalone Local Mode), Android TV, PWA & Home Assistant
 - Shared native app (`packages/native`) for **Android & iOS** (`mobile/`) and **Android TV / Google TV** (`tv/`, with D-pad navigation and native playback), plus an installable **PWA**.
-- **Standalone Local Mode (phone):** run iWantToWatch directly on your phone with **no Docker server** — your SQLite database, taste engine, streaming filters, IMDb/Letterboxd/Netflix imports, and optional AI stay privately on-device with just a free TMDb API key, and you can export or move to a self-hosted server anytime from Settings.
+- **Standalone Local Mode (phone):** run iWantToWatch directly on your phone with **no Docker server** — your SQLite database, taste engine, streaming filters, IMDb/Letterboxd/Netflix imports, **Pass & Play** single-phone group voting, **encrypted cloud/file backups** (iCloud Drive / Google Drive / local), **streaming availability notifications**, Android **"Tonight's Picks" home-screen widget**, and optional cloud or **on-device AI** stay privately on-device with just a free TMDb API key, and you can move to a self-hosted server anytime from Settings.
 - **Server Mode:** connect phone or TV to your self-hosted container with streaming deep links, offline feed browsing when the server restarts or is unreachable, and dedicated **[Home Assistant integration](https://github.com/sinoop/ha-iwanttowatch)** sensors and sidebar panel.
 
 <img src="docs/images/mobile-local-mode.webp" alt="Mobile app choosing between Standalone Local Mode and connecting to a server" width="320"> <img src="docs/images/discover-mobile.webp" alt="Discover feed on mobile" width="320">

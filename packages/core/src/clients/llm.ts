@@ -50,7 +50,7 @@ export const TOGGLEABLE_PURPOSES = [
 ] as const
 
 export type ToggleablePurpose = (typeof TOGGLEABLE_PURPOSES)[number]
-export const PROVIDERS = ['ollama', 'gemini', 'openai', 'claude'] as const
+export const PROVIDERS = ['ollama', 'gemini', 'openai', 'claude', 'on_device'] as const
 export type ProviderName = (typeof PROVIDERS)[number]
 export type ModelTier = 'Light' | 'Medium' | 'Heavy'
 
@@ -896,5 +896,57 @@ export async function listAvailableModels(
     return [...byId.entries()].sort(([a], [b]) => a.localeCompare(b))
   }
 
+  if (provider === 'on_device') {
+    return [['on-device-default', 'Light']]
+  }
+
   throw new LlmError(`Unknown provider '${provider}'`)
+}
+
+export interface OnDeviceLlmStatus {
+  available: boolean
+  engine: string
+  model?: string
+  reason?: string
+}
+
+export interface OnDeviceLlmBridge {
+  isAvailable(): Promise<OnDeviceLlmStatus>
+  generate(system: string, user: string, options?: LlmGenerateOptions): Promise<string>
+}
+
+/**
+ * Provider delegating structured text generation to a platform-supplied on-device LLM
+ * bridge (e.g. Android AICore / Gemini Nano or iOS Apple Foundation Models).
+ */
+export class OnDeviceProvider implements LlmProvider {
+  readonly name = 'on_device'
+  readonly model: string
+  private readonly bridge: OnDeviceLlmBridge
+
+  constructor(bridge: OnDeviceLlmBridge, model = 'on-device-default') {
+    this.bridge = bridge
+    this.model = model
+  }
+
+  async generate(
+    system: string,
+    user: string,
+    options?: LlmGenerateOptions,
+  ): Promise<string> {
+    const status = await this.bridge.isAvailable()
+    if (!status.available) {
+      throw new LlmError(status.reason || `${status.engine} is not available on this device.`)
+    }
+    try {
+      const text = await this.bridge.generate(system, user, options)
+      if (!text || !text.trim()) {
+        throw new LlmError(`${status.engine} returned an empty response.`)
+      }
+      return text
+    } catch (error) {
+      if (error instanceof LlmError) throw error
+      throw new LlmError(`${status.engine} error: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
 }

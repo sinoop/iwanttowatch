@@ -14,6 +14,7 @@ import {
   GeminiProvider,
   LlmError,
   OllamaProvider,
+  OnDeviceProvider,
   OpenAICompatibleProvider,
   TOGGLEABLE_PURPOSES,
   cleanApiKey,
@@ -52,6 +53,7 @@ export const OPENAI_ENDPOINTS_SETTING = 'openai_endpoints'
 export const CLAUDE_KEY_SETTING = 'claude_api_key'
 export const CLAUDE_MODEL_SETTING = 'claude_model'
 export const CLAUDE_MODELS_SETTING = 'claude_models'
+export const ON_DEVICE_MODEL_SETTING = 'on_device_model'
 export const AI_AUTO_ANALYZE_SETTING = 'ai_auto_analyze'
 
 const KEEP_CALLS = 200
@@ -200,6 +202,10 @@ export function setPurposeModels(
 }
 
 export function modelsFor(runtime: EngineRuntime, providerId: string): string[] {
+  if (providerId === 'on_device') {
+    const stored = getSetting(runtime.db, ON_DEVICE_MODEL_SETTING)
+    return [stored || 'on-device-default']
+  }
   if (isOpenAiProvider(providerId)) {
     const ep = getOpenAiEndpoints(runtime).find((e) => e.id === providerId)
     if (!ep) return []
@@ -292,6 +298,11 @@ export function makeTestProvider(
       baseUrl: opts.openaiUrl || DEFAULT_OPENAI_URL,
       transport,
     })
+  } else if (providerId === 'on_device') {
+    if (!runtime.onDeviceLlm) {
+      throw new LlmError('On-device AI is not available on this device.')
+    }
+    inner = new OnDeviceProvider(runtime.onDeviceLlm, model || 'on-device-default')
   } else {
     throw new LlmError(`Unknown provider '${providerId}'`)
   }
@@ -455,6 +466,15 @@ function buildSingleProvider(
         baseUrl: ep.base_url,
         transport,
       }),
+    }
+  }
+
+  if (providerId === 'on_device') {
+    if (!runtime.onDeviceLlm) return null
+    const model = modelOverride || getSetting(runtime.db, ON_DEVICE_MODEL_SETTING) || 'on-device-default'
+    return {
+      model,
+      provider: new OnDeviceProvider(runtime.onDeviceLlm, model),
     }
   }
 

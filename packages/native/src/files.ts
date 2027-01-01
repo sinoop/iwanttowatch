@@ -171,3 +171,59 @@ export async function downloadAndShare(path: string, filename: string): Promise<
     await Sharing.shareAsync(file.uri, { dialogTitle: filename })
   }
 }
+
+/** Read a picked file as UTF-8 text on both React Native and web. */
+export async function readPickedFileText(file: PickedFile): Promise<string> {
+  const { bytes } = await readPickedFile(file)
+  return new TextDecoder().decode(bytes)
+}
+
+/** Upload raw bytes as a multipart file field (e.g. decrypted backup JSON) to server or local engine. */
+export async function uploadRawBytesMultipart<T>(
+  path: string,
+  field: string,
+  file: RawBytesFile,
+): Promise<T> {
+  const { contentType, body } = await encodeMultipartBytes({ [field]: file })
+  const response = await apiFetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': contentType },
+    body: body as unknown as BodyInit,
+  })
+  const payload = await response.json().catch(() => null)
+  if (!response.ok) {
+    throw new Error(errorMessage(payload))
+  }
+  return payload as T
+}
+
+/**
+ * Save a generated text file (such as an encrypted backup) and open the OS share / Files sheet
+ * so users can store it directly in iCloud Drive, Google Drive, or local storage.
+ */
+export async function saveTextAndShare(
+  content: string,
+  filename: string,
+  mimeType = 'application/json',
+): Promise<void> {
+  const bytes = new TextEncoder().encode(content)
+  if (Platform.OS === 'web') {
+    const blob = new Blob([bytes as unknown as BlobPart], { type: mimeType })
+    const objectUrl = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = objectUrl
+    anchor.download = filename
+    anchor.click()
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 1000)
+    return
+  }
+  const dir = new Directory(Paths.cache, 'downloads')
+  if (!dir.exists) dir.create({ intermediates: true })
+  const file = new File(dir, filename)
+  if (file.exists) file.delete()
+  file.create()
+  file.write(bytes)
+  if (await Sharing.isAvailableAsync()) {
+    await Sharing.shareAsync(file.uri, { dialogTitle: filename, mimeType })
+  }
+}

@@ -1,14 +1,27 @@
 import type { ImportJob } from '@iwanttowatch/api-client'
+import { decryptBackup, encryptBackup, isEncryptedBackup } from '@iwanttowatch/core'
+import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { api, apiFetch, errorMessage, useImports, useServerSettings } from '../api'
-import { downloadAndShare, encodeMultipartBytes, pickFile, uploadMultipart, type PickedFile } from '../files'
+import {
+  downloadAndShare,
+  encodeMultipartBytes,
+  pickFile,
+  readPickedFileText,
+  saveTextAndShare,
+  uploadMultipart,
+  uploadRawBytesMultipart,
+  type PickedFile,
+} from '../files'
 import { Link, useNavigate } from '../nav'
 import { normaliseServerUrl, useServer } from '../server'
 import { tw } from '../tw'
 import { Button, ErrorText, Field, T, Tap } from '../ui'
 import { mono } from './SettingsLayout'
+
+const LAST_ENCRYPTED_BACKUP_KEY = '@iwanttowatch:last_encrypted_backup'
 
 const SOURCE_NAMES: Record<string, string> = {
   imdb: 'IMDb',
@@ -175,9 +188,26 @@ function YourDataSection({ tmdbReady }: { tmdbReady: boolean }) {
   const queryClient = useQueryClient()
   const server = useServer()
   const [exportError, setExportError] = useState<string | null>(null)
+  const [pendingEncrypted, setPendingEncrypted] = useState<{ name: string; content: string } | null>(null)
+  const [restorePassphrase, setRestorePassphrase] = useState('')
+  const [decryptError, setDecryptError] = useState<string | null>(null)
+
   const restore = useMutation({
-    mutationFn: (file: PickedFile) => uploadMultipart<RestoreResult>('/api/v1/me/import', { file }),
+    mutationFn: async (input: { kind: 'file'; file: PickedFile } | { kind: 'json'; name: string; text: string }) => {
+      if (input.kind === 'json') {
+        const bytes = new TextEncoder().encode(input.text)
+        return uploadRawBytesMultipart<RestoreResult>('/api/v1/me/import', 'file', {
+          bytes,
+          name: input.name,
+          type: 'application/json',
+        })
+      }
+      return uploadMultipart<RestoreResult>('/api/v1/me/import', { file: input.file })
+    },
     onSuccess: () => {
+      setPendingEncrypted(null)
+      setRestorePassphrase('')
+      setDecryptError(null)
       for (const key of ['me', 'ratings', 'feed', 'persona', 'availability']) {
         queryClient.invalidateQueries({ queryKey: [key] })
       }
@@ -186,8 +216,31 @@ function YourDataSection({ tmdbReady }: { tmdbReady: boolean }) {
   const done = restore.data
 
   const choose = async () => {
+    setDecryptError(null)
     const picked = await pickFile(JSON_TYPES)
-    if (picked) restore.mutate(picked.file)
+    if (!picked) return
+    try {
+      const text = await readPickedFileText(picked.file)
+      if (isEncryptedBackup(text)) {
+        setPendingEncrypted({ name: picked.name, content: text })
+        setRestorePassphrase('')
+        return
+      }
+      restore.mutate({ kind: 'json', name: picked.name, text })
+    } catch {
+      restore.mutate({ kind: 'file', file: picked.file })
+    }
+  }
+
+  const unlockAndRestore = () => {
+    if (!pendingEncrypted) return
+    setDecryptError(null)
+    try {
+      const plainJson = decryptBackup(pendingEncrypted.content, restorePassphrase)
+      restore.mutate({ kind: 'json', name: pendingEncrypted.name, text: plainJson })
+    } catch (e) {
+      setDecryptError(e instanceof Error ? e.message : String(e))
+    }
   }
 
   return (
@@ -216,8 +269,8 @@ function YourDataSection({ tmdbReady }: { tmdbReady: boolean }) {
 
         <T style={tw`mt-6 text-sm font-medium text-white/80`}>Restore from an export</T>
         <T style={tw`mt-1 text-sm text-white/60`}>
-          Adds the file’s ratings and feedback to your account; where both have the same film, the file wins. Your
-          country, languages, and streaming services are set from the file too.
+          Supports both plain JSON exports and encrypted backups. Adds the file’s ratings and feedback to your account;
+          where both have the same film, the file wins.
         </T>
         <Button
           variant="ghost"
@@ -226,8 +279,38 @@ function YourDataSection({ tmdbReady }: { tmdbReady: boolean }) {
           disabled={!tmdbReady || restore.isPending}
           accessibilityHint={tmdbReady ? undefined : 'Add a TMDb API key in Integrations first'}
         >
-          {restore.isPending ? 'Restoring…' : 'Choose export file'}
+          {restore.isPending ? 'Restoring…' : 'Choose export or encrypted backup'}
         </Button>
+        {pendingEncrypted && (
+          <View style={tw`mt-4 max-w-md gap-3 rounded-xl border border-accent/30 bg-accent/5 p-4`}>
+            <T style={tw`text-sm font-medium text-white`}>
+              Encrypted backup detected ({pendingEncrypted.name})
+            </T>
+            <Field
+              label="Backup passphrase"
+              secureTextEntry
+              placeholder="Enter passphrase to decrypt"
+              value={restorePassphrase}
+              onChangeText={setRestorePassphrase}
+            />
+            {decryptError && <ErrorText>{decryptError}</ErrorText>}
+            <View style={tw`flex-row gap-2`}>
+              <Button disabled={restore.isPending || !restorePassphrase} onPress={unlockAndRestore}>
+                {restore.isPending ? 'Restoring…' : 'Decrypt & restore'}
+              </Button>
+              <Button
+                variant="ghost"
+                onPress={() => {
+                  setPendingEncrypted(null)
+                  setRestorePassphrase('')
+                  setDecryptError(null)
+                }}
+              >
+                Cancel
+              </Button>
+            </View>
+          </View>
+        )}
         {!tmdbReady && (
           <T style={tw`mt-2 text-sm text-amber-300`}>
             Restoring needs a TMDb API key. Add one in{' '}
@@ -247,7 +330,86 @@ function YourDataSection({ tmdbReady }: { tmdbReady: boolean }) {
         )}
       </View>
 
+      <EncryptedBackupCard />
       {server.isLocal && <MoveToServerCard />}
+    </View>
+  )
+}
+
+function EncryptedBackupCard() {
+  const [passphrase, setPassphrase] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [lastBackup, setLastBackup] = useState<string | null>(null)
+  const [status, setStatus] = useState<string | null>(null)
+
+  useEffect(() => {
+    void AsyncStorage.getItem(LAST_ENCRYPTED_BACKUP_KEY)
+      .then((val) => {
+        if (val) setLastBackup(val)
+      })
+      .catch(() => null)
+  }, [])
+
+  const backup = useMutation({
+    mutationFn: async () => {
+      if (passphrase.length < 4) throw new Error('Choose a passphrase of at least 4 characters.')
+      if (passphrase !== confirm) throw new Error('Passphrases do not match.')
+      const resp = await apiFetch('/api/v1/me/export')
+      if (!resp.ok) throw new Error(`Export failed (${resp.status}).`)
+      const plainJson = await resp.text()
+      const encrypted = encryptBackup(plainJson, passphrase)
+      const date = new Date().toISOString().slice(0, 10)
+      const filename = `iwanttowatch-backup-${date}.iwtw.json`
+      await saveTextAndShare(encrypted, filename, 'application/json')
+      const nowIso = new Date().toISOString()
+      await AsyncStorage.setItem(LAST_ENCRYPTED_BACKUP_KEY, nowIso).catch(() => null)
+      setLastBackup(nowIso)
+      setPassphrase('')
+      setConfirm('')
+      setStatus(`Saved encrypted backup (${filename}).`)
+    },
+    onMutate: () => setStatus(null),
+  })
+
+  return (
+    <View style={tw`rounded-xl border border-white/10 p-5`}>
+      <T accessibilityRole="header" style={tw`font-semibold text-white`}>
+        Encrypted cloud / file backup
+      </T>
+      <T style={tw`mt-2 text-sm text-white/60`}>
+        Encrypt your ratings and taste profile on-device (PBKDF2-SHA256 + XChaCha20-Poly1305) before saving to iCloud
+        Drive, Google Drive, or local storage. Only someone with your passphrase can decrypt it.
+      </T>
+      {lastBackup && (
+        <T style={tw`mt-2 text-xs text-white/45`}>
+          Last encrypted backup: {new Date(lastBackup).toLocaleString()}
+        </T>
+      )}
+      <View style={tw`mt-4 max-w-md gap-3`}>
+        <Field
+          label="Passphrase"
+          secureTextEntry
+          placeholder="At least 4 characters"
+          value={passphrase}
+          onChangeText={setPassphrase}
+        />
+        <Field
+          label="Confirm passphrase"
+          secureTextEntry
+          placeholder="Repeat passphrase"
+          value={confirm}
+          onChangeText={setConfirm}
+        />
+        {backup.error && <ErrorText>{backup.error.message}</ErrorText>}
+        {status && <T style={tw`text-sm text-emerald-300`}>{status}</T>}
+        <Button
+          style={tw`mt-1 self-start`}
+          disabled={backup.isPending || passphrase.length < 4 || confirm.length === 0}
+          onPress={() => backup.mutate()}
+        >
+          {backup.isPending ? 'Encrypting…' : 'Save encrypted backup'}
+        </Button>
+      </View>
     </View>
   )
 }

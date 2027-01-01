@@ -1,9 +1,10 @@
 import type { ImportJob } from '@iwanttowatch/api-client'
+import { decryptBackup, encryptBackup, isEncryptedBackup } from '@iwanttowatch/core'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { api, errorMessage, useImports, useServerSettings } from '../api'
-import { Button, ErrorText } from '../ui'
+import { Button, ErrorText, Field } from '../ui'
 
 const SOURCE_NAMES: Record<string, string> = {
   imdb: 'IMDb',
@@ -172,6 +173,10 @@ function ImportRow({ job }: { job: ImportJob }) {
 function YourDataSection({ tmdbReady }: { tmdbReady: boolean }) {
   const queryClient = useQueryClient()
   const input = useRef<HTMLInputElement>(null)
+  const [pendingEncrypted, setPendingEncrypted] = useState<{ name: string; content: string } | null>(null)
+  const [restorePassphrase, setRestorePassphrase] = useState('')
+  const [decryptError, setDecryptError] = useState<string | null>(null)
+
   const restore = useMutation({
     mutationFn: async (file: File) => {
       const body = new FormData()
@@ -183,6 +188,9 @@ function YourDataSection({ tmdbReady }: { tmdbReady: boolean }) {
       return data
     },
     onSuccess: () => {
+      setPendingEncrypted(null)
+      setRestorePassphrase('')
+      setDecryptError(null)
       for (const key of ['me', 'ratings', 'feed', 'persona', 'availability']) {
         queryClient.invalidateQueries({ queryKey: [key] })
       }
@@ -193,64 +201,188 @@ function YourDataSection({ tmdbReady }: { tmdbReady: boolean }) {
   })
   const done = restore.data
 
+  const handleFilePick = async (file: File) => {
+    setDecryptError(null)
+    const text = await file.text()
+    if (isEncryptedBackup(text)) {
+      setPendingEncrypted({ name: file.name, content: text })
+      setRestorePassphrase('')
+      return
+    }
+    restore.mutate(file)
+  }
+
+  const unlockAndRestore = () => {
+    if (!pendingEncrypted) return
+    setDecryptError(null)
+    try {
+      const plainJson = decryptBackup(pendingEncrypted.content, restorePassphrase)
+      const file = new File([plainJson], pendingEncrypted.name, { type: 'application/json' })
+      restore.mutate(file)
+    } catch (e) {
+      setDecryptError(e instanceof Error ? e.message : String(e))
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <section className="rounded-xl border border-white/10 p-5">
+        <h2 className="font-semibold text-white">Your data</h2>
+        <p className="mt-2 text-sm text-white/60">
+          Download your ratings, watches, favourites, feedback, and streaming settings as one file, to keep a
+          backup or move to another iWantToWatch server.
+        </p>
+        <a
+          href="/api/v1/me/export"
+          download
+          className="mt-4 inline-block rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-black hover:bg-accent-strong focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none"
+        >
+          Export my data
+        </a>
+
+        <h3 className="mt-6 text-sm font-medium text-white/80">Restore from an export</h3>
+        <p className="mt-1 text-sm text-white/60">
+          Supports both plain JSON exports and encrypted backups. Adds the file’s ratings and feedback to your account;
+          where both have the same film, the file wins.
+        </p>
+        <input
+          ref={input}
+          type="file"
+          accept=".json,application/json"
+          className="hidden"
+          aria-label="iWantToWatch export file"
+          onChange={(e) => {
+            const picked = e.target.files?.[0]
+            if (picked) void handleFilePick(picked)
+          }}
+        />
+        <Button
+          variant="ghost"
+          className="mt-3 border border-white/10"
+          onClick={() => input.current?.click()}
+          disabled={!tmdbReady || restore.isPending}
+          title={tmdbReady ? undefined : 'Add a TMDb API key in Integrations first'}
+        >
+          {restore.isPending ? 'Restoring…' : 'Choose export or encrypted backup'}
+        </Button>
+        {pendingEncrypted && (
+          <div className="mt-4 max-w-md space-y-3 rounded-xl border border-accent/30 bg-accent/5 p-4">
+            <p className="text-sm font-medium text-white">
+              Encrypted backup detected ({pendingEncrypted.name})
+            </p>
+            <Field
+              label="Backup passphrase"
+              type="password"
+              placeholder="Enter passphrase to decrypt"
+              value={restorePassphrase}
+              onChange={(e) => setRestorePassphrase(e.target.value)}
+            />
+            {decryptError && <ErrorText>{decryptError}</ErrorText>}
+            <div className="flex gap-2">
+              <Button disabled={restore.isPending || !restorePassphrase} onClick={unlockAndRestore}>
+                {restore.isPending ? 'Restoring…' : 'Decrypt & restore'}
+              </Button>
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setPendingEncrypted(null)
+                  setRestorePassphrase('')
+                  setDecryptError(null)
+                }}
+              >
+                Cancel
+              </Button>
+            </div>
+          </div>
+        )}
+        {!tmdbReady && (
+          <p className="mt-2 text-sm text-amber-300">
+            Restoring needs a TMDb API key. Add one in{' '}
+            <Link to="/settings/integrations" className="underline">
+              Integrations
+            </Link>
+            .
+          </p>
+        )}
+        {restore.error && (
+          <div className="mt-3">
+            <ErrorText>{restore.error.message}</ErrorText>
+          </div>
+        )}
+        {done && (
+          <p role="status" className="mt-3 text-sm text-emerald-300">
+            Restored {done.entries} {done.entries === 1 ? 'rating or watch' : 'ratings and watches'} and {done.feedback}{' '}
+            {done.feedback === 1 ? 'feedback choice' : 'feedback choices'}
+            {done.skipped > 0 ? `; ${done.skipped} TMDb no longer has were skipped` : ''}. Your feed is being rebuilt.
+          </p>
+        )}
+      </section>
+
+      <WebEncryptedBackupCard />
+    </div>
+  )
+}
+
+function WebEncryptedBackupCard() {
+  const [passphrase, setPassphrase] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [status, setStatus] = useState<string | null>(null)
+
+  const backup = useMutation({
+    mutationFn: async () => {
+      if (passphrase.length < 4) throw new Error('Choose a passphrase of at least 4 characters.')
+      if (passphrase !== confirm) throw new Error('Passphrases do not match.')
+      const resp = await fetch('/api/v1/me/export', { credentials: 'include' })
+      if (!resp.ok) throw new Error(`Export failed (${resp.status}).`)
+      const plainJson = await resp.text()
+      const encrypted = encryptBackup(plainJson, passphrase)
+      const date = new Date().toISOString().slice(0, 10)
+      const filename = `iwanttowatch-backup-${date}.iwtw.json`
+      const blob = new Blob([encrypted], { type: 'application/json' })
+      const url = URL.createObjectURL(blob)
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = filename
+      anchor.click()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+      setPassphrase('')
+      setConfirm('')
+      setStatus(`Downloaded encrypted backup (${filename}).`)
+    },
+    onMutate: () => setStatus(null),
+  })
+
   return (
     <section className="rounded-xl border border-white/10 p-5">
-      <h2 className="font-semibold text-white">Your data</h2>
+      <h2 className="font-semibold text-white">Encrypted cloud / file backup</h2>
       <p className="mt-2 text-sm text-white/60">
-        Download your ratings, watches, favourites, feedback, and streaming settings as one file, to keep a
-        backup or move to another iWantToWatch server.
+        Encrypt your ratings and taste profile in your browser (PBKDF2-SHA256 + XChaCha20-Poly1305) before saving to
+        iCloud Drive, Google Drive, or local storage.
       </p>
-      <a
-        href="/api/v1/me/export"
-        download
-        className="mt-4 inline-block rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-black hover:bg-accent-strong focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none"
-      >
-        Export my data
-      </a>
-
-      <h3 className="mt-6 text-sm font-medium text-white/80">Restore from an export</h3>
-      <p className="mt-1 text-sm text-white/60">
-        Adds the file’s ratings and feedback to your account; where both have the same film, the file wins. Your
-        country, languages, and streaming services are set from the file too.
-      </p>
-      <input
-        ref={input}
-        type="file"
-        accept=".json,application/json"
-        className="hidden"
-        aria-label="iWantToWatch export file"
-        onChange={(e) => e.target.files?.[0] && restore.mutate(e.target.files[0])}
-      />
-      <Button
-        variant="ghost"
-        className="mt-3 border border-white/10"
-        onClick={() => input.current?.click()}
-        disabled={!tmdbReady || restore.isPending}
-        title={tmdbReady ? undefined : 'Add a TMDb API key in Integrations first'}
-      >
-        {restore.isPending ? 'Restoring…' : 'Choose export file'}
-      </Button>
-      {!tmdbReady && (
-        <p className="mt-2 text-sm text-amber-300">
-          Restoring needs a TMDb API key. Add one in{' '}
-          <Link to="/settings/integrations" className="underline">
-            Integrations
-          </Link>
-          .
-        </p>
-      )}
-      {restore.error && (
-        <div className="mt-3">
-          <ErrorText>{restore.error.message}</ErrorText>
-        </div>
-      )}
-      {done && (
-        <p role="status" className="mt-3 text-sm text-emerald-300">
-          Restored {done.entries} {done.entries === 1 ? 'rating or watch' : 'ratings and watches'} and {done.feedback}{' '}
-          {done.feedback === 1 ? 'feedback choice' : 'feedback choices'}
-          {done.skipped > 0 ? `; ${done.skipped} TMDb no longer has were skipped` : ''}. Your feed is being rebuilt.
-        </p>
-      )}
+      <div className="mt-4 max-w-md space-y-3">
+        <Field
+          label="Passphrase"
+          type="password"
+          placeholder="At least 4 characters"
+          value={passphrase}
+          onChange={(e) => setPassphrase(e.target.value)}
+        />
+        <Field
+          label="Confirm passphrase"
+          type="password"
+          placeholder="Repeat passphrase"
+          value={confirm}
+          onChange={(e) => setConfirm(e.target.value)}
+        />
+        {backup.error && <ErrorText>{backup.error.message}</ErrorText>}
+        {status && <p className="text-sm text-emerald-300">{status}</p>}
+        <Button
+          disabled={backup.isPending || passphrase.length < 4 || confirm.length === 0}
+          onClick={() => backup.mutate()}
+        >
+          {backup.isPending ? 'Encrypting…' : 'Download encrypted backup'}
+        </Button>
+      </div>
     </section>
   )
 }

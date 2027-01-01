@@ -9,6 +9,7 @@ import { usePlatform } from './platform'
 import { QrCode } from './QrCode'
 import { PlatformFilter, WatchBadges } from './Streaming'
 import { MultiSelectBar, SelectModeButton, SelectionCheckboxOverlay, useMultiSelect } from './MultiSelect'
+import { PassAndPlayDialog } from './PassAndPlay'
 import TitleDialog, { AssignToChildButton, BookmarkIcon, Chips, DownloadIcon, ImdbBadge, MatchBadge } from './TitleDialog'
 import { colors, tw } from './tw'
 import { Button, CHEVRON_DOWN, Dialog, ErrorText, Field, Grid, Icon, Poster, Select, T, Tap } from './ui'
@@ -36,6 +37,7 @@ export default function Together({ me }: { me: Me }) {
   const [watchOn, setWatchOn] = useState<WatchOn>('anywhere')
   const [shortlistOnly, setShortlistOnly] = useState(false)
   const [open, setOpen] = useState<number | null>(null)
+  const [passAndPlayOpen, setPassAndPlayOpen] = useState(false)
 
   const radarrShortlist = useRadarrShortlist(
     'group',
@@ -151,11 +153,21 @@ export default function Together({ me }: { me: Me }) {
               textStyle={shortlistOnly ? tw`text-accent-strong` : tw`text-white/80`}
             />
             {groupItems.length > 0 && (
-              <SelectModeButton
-                selecting={multi.selecting}
-                count={multi.selectedIds.length}
-                onToggle={multi.toggleSelecting}
-              />
+              <>
+                <Tap
+                  onPress={() => setPassAndPlayOpen(true)}
+                  accessibilityLabel="Pass and play group voting on this device"
+                  style={tw`flex-row items-center gap-1.5 rounded-lg border border-accent/40 bg-accent/10 px-3 py-1.5`}
+                  activeStyle={tw`bg-accent/20`}
+                >
+                  <T style={tw`text-xs font-semibold text-accent-strong`}>Pass & Play</T>
+                </Tap>
+                <SelectModeButton
+                  selecting={multi.selecting}
+                  count={multi.selectedIds.length}
+                  onToggle={multi.toggleSelecting}
+                />
+              </>
             )}
             {shortlistOnly && radarrShortlist.data?.configured && (
               <>
@@ -260,6 +272,19 @@ export default function Together({ me }: { me: Me }) {
         </View>
       )}
 
+      <PassAndPlayDialog
+        visible={passAndPlayOpen}
+        onClose={() => setPassAndPlayOpen(false)}
+        candidates={groupItems}
+        defaultPlayers={[
+          ...household.filter((p) => selected.has(`user:${p.id}`)).map((p) => p.name),
+          ...guests.filter((g) => selected.has(`guest:${g.id}`)).map((g) => g.name),
+        ]}
+        onOpenTitle={(tmdbId) => {
+          setPassAndPlayOpen(false)
+          setOpen(tmdbId)
+        }}
+      />
       <TitleDialog tmdbId={open} onClose={() => setOpen(null)} />
     </View>
   )

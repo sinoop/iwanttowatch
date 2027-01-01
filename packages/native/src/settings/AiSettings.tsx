@@ -5,6 +5,7 @@ import { ScrollView, View } from 'react-native'
 import { api, copyToClipboard, errorMessage } from '../api'
 import { Link } from '../nav'
 import { usePlatform } from '../platform'
+import { useServer } from '../server'
 import { tw } from '../tw'
 import { Button, Checkbox, Dialog, ErrorText, Field, Icon, T, Tap } from '../ui'
 import { OnBadge, ToggleSwitch, mono } from './SettingsLayout'
@@ -96,6 +97,7 @@ const PROVIDER_LABELS: Record<BuiltInProvider, string> = {
 }
 
 function providerLabel(llm: ServerSettings['llm'], p: Provider): string {
+  if (p === 'on_device') return 'On-device AI'
   if (isOpenAiProvider(p)) {
     return endpointOf(llm, p)?.name ?? PROVIDER_LABELS.openai
   }
@@ -103,6 +105,7 @@ function providerLabel(llm: ServerSettings['llm'], p: Provider): string {
 }
 
 function shortProviderLabel(llm: ServerSettings['llm'], p: Provider): string {
+  if (p === 'on_device') return 'On-device'
   if (isOpenAiProvider(p)) {
     return endpointOf(llm, p)?.name ?? 'OpenAI'
   }
@@ -233,7 +236,119 @@ export function AiSettings({
       </View>
     )
   }
-  return <LlmSection me={me} settings={settings} />
+  return (
+    <View style={tw`gap-6`}>
+      <OnDeviceAiCard settings={settings} />
+      <LlmSection me={me} settings={settings} />
+    </View>
+  )
+}
+
+function OnDeviceAiCard({ settings }: { settings: ServerSettings }) {
+  const server = useServer()
+  const queryClient = useQueryClient()
+  const isEnabled = settings.llm.order.includes('on_device')
+  const showCard = server.isLocal || isEnabled
+
+  const statusQuery = useQuery({
+    queryKey: ['llm', 'on-device', 'status'],
+    queryFn: async () => {
+      const { data, error } = await api.GET('/api/v1/settings/llm/on-device/status')
+      if (error) throw new Error(errorMessage(error))
+      return data
+    },
+    enabled: showCard,
+  })
+
+  const enableMutation = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await api.PUT('/api/v1/settings/llm', {
+        body: { provider: 'on_device', set_as_default: true },
+      })
+      if (error) throw new Error(errorMessage(error))
+      return data
+    },
+    onSuccess: (data) => {
+      queryClient.setQueryData(['settings'], data)
+      queryClient.invalidateQueries({ queryKey: ['persona'] })
+    },
+  })
+
+  const disableMutation = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await api.DELETE('/api/v1/settings/llm/{provider}', {
+        params: { path: { provider: 'on_device' } },
+      })
+      if (error) throw new Error(errorMessage(error))
+      return data
+    },
+    onSuccess: (data) => {
+      queryClient.setQueryData(['settings'], data)
+      queryClient.invalidateQueries({ queryKey: ['persona'] })
+    },
+  })
+
+  if (!showCard) return null
+  const status = statusQuery.data
+
+  return (
+    <View style={tw`rounded-xl border border-white/10 p-5`}>
+      <View style={tw`flex-row items-center justify-between gap-3`}>
+        <View style={tw`flex-1`}>
+          <T accessibilityRole="header" style={tw`font-semibold text-white`}>
+            On-device AI (Gemini Nano / Apple Intelligence)
+          </T>
+          <T style={tw`mt-1 text-sm text-white/60`}>
+            Run film notes and taste analysis privately on your phone with zero cloud API calls when your device
+            supports native on-device AI.
+          </T>
+        </View>
+        {isEnabled && <OnBadge on>On</OnBadge>}
+      </View>
+
+      {statusQuery.isPending ? (
+        <T style={tw`mt-3 text-xs text-white/45`}>Checking on-device AI runtime…</T>
+      ) : status?.available ? (
+        <View style={tw`mt-4 gap-3`}>
+          <T style={tw`text-sm text-emerald-300`}>
+            Ready: {status.engine}
+            {status.model ? ` (${status.model})` : ''}
+          </T>
+          <View style={tw`flex-row gap-2`}>
+            {isEnabled ? (
+              <Button
+                variant="ghost"
+                style={tw`border border-white/10`}
+                disabled={disableMutation.isPending}
+                onPress={() => disableMutation.mutate()}
+              >
+                {disableMutation.isPending ? 'Turning off…' : 'Turn off on-device AI'}
+              </Button>
+            ) : (
+              <Button disabled={enableMutation.isPending} onPress={() => enableMutation.mutate()}>
+                {enableMutation.isPending ? 'Testing & enabling…' : 'Enable on-device AI'}
+              </Button>
+            )}
+          </View>
+        </View>
+      ) : (
+        <View style={tw`mt-3 gap-1.5 rounded-lg border border-white/10 bg-white/3 p-3`}>
+          <T style={tw`text-xs font-medium text-white/80`}>Not detected on this device</T>
+          <T style={tw`text-xs text-white/55`}>
+            {status?.reason ||
+              'Native on-device AI requires Android AICore (Gemini Nano) or iOS Apple Intelligence on a supported device.'}
+          </T>
+          <T style={tw`text-xs text-white/45`}>
+            Tip: You can also run a local phone LLM app (like PocketPal or Termux Ollama) and connect it below via
+            OpenAI-compatible or Ollama at <T style={[tw`text-xs text-white/70`, mono]}>http://127.0.0.1:11434</T>.
+          </T>
+        </View>
+      )}
+
+      {enableMutation.error && <ErrorText style={tw`mt-3`}>{enableMutation.error.message}</ErrorText>}
+      {disableMutation.error && <ErrorText style={tw`mt-3`}>{disableMutation.error.message}</ErrorText>}
+    </View>
+  )
 }
 
 function LlmSection({ me, settings }: { me: Me; settings: ServerSettings }) {

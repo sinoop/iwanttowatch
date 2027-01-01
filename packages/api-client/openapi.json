@@ -14198,6 +14198,48 @@
         }
       }
     },
+    "/api/v1/settings/llm/on-device/status": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Availability of optional on-device AI runtime (Gemini Nano / Apple Foundation Models)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "available": {
+                      "type": "boolean"
+                    },
+                    "engine": {
+                      "type": "string"
+                    },
+                    "model": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "reason": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "available",
+                    "engine",
+                    "model",
+                    "reason"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/settings/llm": {
       "put": {
         "requestBody": {

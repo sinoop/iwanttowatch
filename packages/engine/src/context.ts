@@ -1,4 +1,4 @@
-import { DEFAULT_TMDB_BASE_URL, type TmdbClient } from '@iwanttowatch/core'
+import { DEFAULT_TMDB_BASE_URL, type OnDeviceLlmBridge, type TmdbClient } from '@iwanttowatch/core'
 import type { Context } from 'hono'
 import { noopSecretCodec, type EngineDb, type SecretCodec, type UserRow } from './db'
 import { tmdbClientFromSettings } from './services/catalog'
@@ -121,6 +121,8 @@ export interface EngineRuntime {
   lookupImdbRatings?: (imdbIds: readonly string[]) => Map<string, [number, number]>
   /** Optional hook fired when a movie is added to a user's shortlist (e.g. Radarr auto-sync). */
   onShortlistAdded?: (user: UserRow, tmdbId: number) => Promise<void> | void
+  /** Optional platform bridge for on-device LLM (Gemini Nano / Apple Foundation Models). */
+  onDeviceLlm?: OnDeviceLlmBridge
 }
 
 export interface CreateRuntimeOptions {
@@ -140,6 +142,7 @@ export interface CreateRuntimeOptions {
   getServerSettingsExtras?: (isAdmin: boolean) => ServerSettingsExtras
   lookupImdbRatings?: (imdbIds: readonly string[]) => Map<string, [number, number]>
   onShortlistAdded?: (user: UserRow, tmdbId: number) => Promise<void> | void
+  onDeviceLlm?: OnDeviceLlmBridge
 }
 
 export function createEngineRuntime(options: CreateRuntimeOptions): EngineRuntime {
@@ -160,6 +163,7 @@ export function createEngineRuntime(options: CreateRuntimeOptions): EngineRuntim
     getServerSettingsExtras: options.getServerSettingsExtras,
     lookupImdbRatings: options.lookupImdbRatings,
     onShortlistAdded: options.onShortlistAdded,
+    onDeviceLlm: options.onDeviceLlm,
   }
 }
 

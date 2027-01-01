@@ -12,7 +12,7 @@ import { ProfileSettings } from './settings/ProfileSettings'
 import { SettingsLayout } from './settings/SettingsLayout'
 import { SystemSettings } from './settings/SystemSettings'
 import { SETTINGS_SECTIONS, defaultPathForSection, isSectionVisible, visibleSubpages } from './settings/settingsCatalog'
-import { StreamingSettings } from './Streaming'
+import { StreamingAlertsCard, StreamingSettings } from './Streaming'
 import { tw } from './tw'
 import { T } from './ui'
 
@@ -76,6 +76,7 @@ export default function Settings({ me }: { me: Me }) {
               )}
             </View>
           )}
+          <StreamingAlertsCard />
         </>
       )}
       {sectionMeta.id === 'household' && <HouseholdSettings me={me} subsection={activeSub?.id} />}

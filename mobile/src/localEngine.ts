@@ -12,6 +12,7 @@ import * as SecureStore from 'expo-secure-store'
 import * as SQLite from 'expo-sqlite'
 
 import appConfig from '../app.json'
+import { mobileOnDeviceLlm } from './onDeviceLlm'
 
 const DB_NAME = 'iwanttowatch.db'
 const SECURE_PREFIX = 'securestore:'
@@ -66,6 +67,7 @@ async function openLocalHost(): Promise<LocalEngineHost> {
     db,
     secrets,
     version: appConfig.expo.version,
+    onDeviceLlm: mobileOnDeviceLlm,
   })
 }
 
