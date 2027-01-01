@@ -13,6 +13,7 @@ COPY packages/engine/package.json packages/engine/
 COPY server/package.json server/
 RUN pnpm install --frozen-lockfile --filter web...
 COPY packages/api-client packages/api-client
+COPY packages/core packages/core
 COPY web web
 RUN pnpm --filter web build
 
