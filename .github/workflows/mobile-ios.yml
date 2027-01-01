@@ -1,0 +1,119 @@
+name: Build iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'mobile/**'
+      - 'packages/native/**'
+      - 'packages/api-client/**'
+      - 'packages/core/**'
+      - 'packages/engine/**'
+      - '.github/workflows/mobile-ios.yml'
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  build-ipa:
+    name: Build iOS IPA (unsigned)
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate native iOS project
+        run: |
+          cd mobile
+          pnpm expo prebuild --platform ios --clean --no-install
+
+      - name: Install CocoaPods
+        env:
+          LANG: en_US.UTF-8
+        run: |
+          cd mobile/ios
+          pod install --repo-update
+
+      - name: Build unsigned Release app
+        env:
+          LANG: en_US.UTF-8
+          RCT_NO_LAUNCH_PACKAGER: '1'
+        run: |
+          export NODE_BINARY="$(command -v node)"
+          WORKSPACE=$(find mobile/ios -maxdepth 1 -name '*.xcworkspace' | head -n 1)
+          SCHEME=$(basename "$WORKSPACE" .xcworkspace)
+          echo "Building workspace=$WORKSPACE scheme=$SCHEME"
+          xcodebuild \
+            -workspace "$WORKSPACE" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath mobile/ios/build \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          APP_PATH=$(find mobile/ios/build/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -n 1)
+          if [ -z "$APP_PATH" ]; then
+            echo "Built .app bundle not found" >&2
+            exit 1
+          fi
+          mkdir -p mobile/ios/ipa/Payload
+          cp -R "$APP_PATH" mobile/ios/ipa/Payload/
+          (cd mobile/ios/ipa && zip -qry ../iWantToWatch.ipa Payload)
+          ls -lh mobile/ios/iWantToWatch.ipa
+
+      - name: Upload IPA as Workflow Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: iWantToWatch-iOS-IPA
+          path: mobile/ios/iWantToWatch.ipa
+          retention-days: 30
+
+      - name: Attach IPA to GitHub Release
+        if: github.event_name == 'release' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          IPA_PATH="mobile/ios/iWantToWatch.ipa"
+          if [ "${{ github.event_name }}" = "release" ]; then
+            gh release upload "${{ github.event.release.tag_name }}" "$IPA_PATH" --clobber
+            exit 0
+          fi
+          # Wait up to 3 minutes for CI to publish the release for this exact commit
+          TAG=""
+          for _ in $(seq 1 18); do
+            git fetch --tags origin --quiet || true
+            CANDIDATE=$(git tag --points-at "${{ github.sha }}" 'v*.*.*' | sort -V | tail -n 1)
+            if [ -n "$CANDIDATE" ] && gh release view "$CANDIDATE" >/dev/null 2>&1; then
+              TAG="$CANDIDATE"
+              break
+            fi
+            sleep 10
+          done
+          if [ -n "$TAG" ]; then
+            gh release upload "$TAG" "$IPA_PATH" --clobber
+          fi

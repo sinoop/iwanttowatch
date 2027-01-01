@@ -1,33 +1,49 @@
 import * as Linking from 'expo-linking'
 
 /**
- * Open a streaming provider app via deep link or web fallback.
+ * Open a streaming provider app via native deep link (iOS & Android) or web fallback.
+ * On iOS, every scheme checked via `Linking.canOpenURL` must be listed in
+ * `ios.infoPlist.LSApplicationQueriesSchemes` in `mobile/app.json`.
  */
-export async function openStreamingProvider(providerName: string, filmTitle: string, fallbackUrl?: string | null): Promise<void> {
+export async function openStreamingProvider(
+  providerName: string,
+  filmTitle: string,
+  fallbackUrl?: string | null,
+): Promise<void> {
   const normalized = providerName.toLowerCase()
   const encodedTitle = encodeURIComponent(filmTitle)
 
-  let candidateUrl = fallbackUrl
+  const candidates: string[] = []
 
   if (normalized.includes('netflix')) {
-    candidateUrl = `nflx://search?q=${encodedTitle}`
+    candidates.push(`nflx://search?q=${encodedTitle}`)
   } else if (normalized.includes('prime') || normalized.includes('amazon')) {
-    candidateUrl = `primevideo://search?query=${encodedTitle}`
-  } else if (normalized.includes('disney') || normalized.includes('hotstar')) {
-    candidateUrl = `disneyplus://search?q=${encodedTitle}`
+    candidates.push(`primevideo://search?query=${encodedTitle}`)
+  } else if (normalized.includes('hotstar')) {
+    candidates.push(`hotstar://search?q=${encodedTitle}`, `disneyplus://search?q=${encodedTitle}`)
+  } else if (normalized.includes('disney')) {
+    candidates.push(`disneyplus://search?q=${encodedTitle}`)
   } else if (normalized.includes('apple')) {
-    candidateUrl = `videos://search?q=${encodedTitle}`
+    candidates.push(`videos://search?q=${encodedTitle}`)
+  } else if (normalized.includes('hulu')) {
+    candidates.push(`hulu://search?q=${encodedTitle}`)
+  } else if (normalized === 'max' || normalized.includes('hbo')) {
+    candidates.push(`max://search?q=${encodedTitle}`)
+  } else if (normalized.includes('mubi')) {
+    candidates.push(`mubi://search?q=${encodedTitle}`)
+  } else if (normalized.includes('crunchyroll')) {
+    candidates.push(`crunchyroll://search?q=${encodedTitle}`)
   }
 
-  if (candidateUrl && candidateUrl.includes('://') && !candidateUrl.startsWith('http')) {
+  for (const url of candidates) {
     try {
-      const canOpen = await Linking.canOpenURL(candidateUrl)
+      const canOpen = await Linking.canOpenURL(url)
       if (canOpen) {
-        await Linking.openURL(candidateUrl)
+        await Linking.openURL(url)
         return
       }
     } catch {
-      // Fall through to fallback web URL
+      // Try next candidate or fall through to web URL
     }
   }
 

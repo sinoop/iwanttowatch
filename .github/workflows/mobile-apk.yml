@@ -9,6 +9,8 @@ on:
       - 'mobile/**'
       - 'packages/native/**'
       - 'packages/api-client/**'
+      - 'packages/core/**'
+      - 'packages/engine/**'
       - '.github/workflows/mobile-apk.yml'
   release:
     types: [published]

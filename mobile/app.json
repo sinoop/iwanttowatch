@@ -10,7 +10,30 @@
     "backgroundColor": "#0b0d12",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "io.iwanttowatch.mobile"
+      "bundleIdentifier": "io.iwanttowatch.mobile",
+      "infoPlist": {
+        "NSAppTransportSecurity": {
+          "NSAllowsArbitraryLoads": true,
+          "NSAllowsLocalNetworking": true
+        },
+        "NSLocalNetworkUsageDescription": "iWantToWatch connects to your self-hosted iWantToWatch or Jellyfin server on your local network.",
+        "LSApplicationQueriesSchemes": [
+          "nflx",
+          "primevideo",
+          "disneyplus",
+          "hotstar",
+          "videos",
+          "jellyfin",
+          "youtube",
+          "hulu",
+          "max",
+          "mubi",
+          "crunchyroll"
+        ],
+        "UIFileSharingEnabled": true,
+        "LSSupportsOpeningDocumentsInPlace": true,
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "io.iwanttowatch.mobile",
