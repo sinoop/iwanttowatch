@@ -601,7 +601,7 @@ export function createVoteRouter(
         .insert(votes)
         .values({ voter_id: voter.id, tmdb_id, choice })
         .onConflictDoUpdate({
-          target: [votes.voter_id, votes.tmdb_id],
+          target: [votes.voter_id, votes.media_type, votes.tmdb_id],
           set: { choice },
         })
         .run()

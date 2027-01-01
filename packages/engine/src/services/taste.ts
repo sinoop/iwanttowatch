@@ -446,7 +446,7 @@ export async function explainTitle(
   db.insert(explanations)
     .values({ user_id: userId, tmdb_id: title.tmdb_id, text: finalFit, created_at: now })
     .onConflictDoUpdate({
-      target: [explanations.user_id, explanations.tmdb_id],
+      target: [explanations.user_id, explanations.media_type, explanations.tmdb_id],
       set: { text: finalFit, created_at: now },
     })
     .run()
@@ -644,7 +644,7 @@ export async function explainClash(
       created_at: now,
     })
     .onConflictDoUpdate({
-      target: [opinionClashes.user_id, opinionClashes.tmdb_id],
+      target: [opinionClashes.user_id, opinionClashes.media_type, opinionClashes.tmdb_id],
       set: {
         text: summary,
         hypotheses: hypotheses.length > 0 ? hypotheses : null,

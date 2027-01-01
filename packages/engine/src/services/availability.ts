@@ -85,11 +85,13 @@ export function upsertAvailability(
   tmdbId: number,
   region: string,
   result: { offers: AvailabilityOffer[]; link: string | null } | null,
+  mediaType: 'movie' | 'tv' = 'movie',
 ): void {
   if (!result) return
   const checked_at = utcnowIso()
   db.insert(availabilityTable)
     .values({
+      media_type: mediaType,
       tmdb_id: tmdbId,
       region,
       offers: result.offers,
@@ -97,7 +99,7 @@ export function upsertAvailability(
       checked_at,
     })
     .onConflictDoUpdate({
-      target: [availabilityTable.tmdb_id, availabilityTable.region],
+      target: [availabilityTable.media_type, availabilityTable.tmdb_id, availabilityTable.region],
       set: { offers: result.offers, link: result.link, checked_at },
     })
     .run()

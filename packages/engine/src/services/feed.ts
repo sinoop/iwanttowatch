@@ -650,7 +650,7 @@ export async function buildFeed(runtime: EngineRuntime, userId: number): Promise
               db.insert(aiPicks)
                 .values({ user_id: userId, tmdb_id: tmdbId, why: rev.why, rating: rev.rating, added: false })
                 .onConflictDoUpdate({
-                  target: [aiPicks.user_id, aiPicks.tmdb_id],
+                  target: [aiPicks.user_id, aiPicks.media_type, aiPicks.tmdb_id],
                   set: { why: rev.why, rating: rev.rating, added: false },
                 })
                 .run()
@@ -671,7 +671,7 @@ export async function buildFeed(runtime: EngineRuntime, userId: number): Promise
                     added: true,
                   })
                   .onConflictDoUpdate({
-                    target: [aiPicks.user_id, aiPicks.tmdb_id],
+                    target: [aiPicks.user_id, aiPicks.media_type, aiPicks.tmdb_id],
                     set: { why: add.why, rating: add.rating, added: true },
                   })
                   .run()

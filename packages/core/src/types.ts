@@ -20,29 +20,43 @@ export interface FamilyWatchability {
   frightening: WatchabilityCategory
 }
 
+export type MediaType = 'movie' | 'tv'
+export const MOVIE: MediaType = 'movie'
+export const TV: MediaType = 'tv'
+
 /**
- * Minimal movie record required by pure domain algorithms (recommender, tags,
+ * Minimal title record required by pure domain algorithms (recommender, tags,
  * moods, certificates, taste prompts). Both Drizzle Title rows and JSON fixtures
  * conform to this shape.
  */
 export interface TitleRecord {
+  media_type?: MediaType
   tmdb_id: number
   imdb_id?: string | null
+  tvdb_id?: number | null
   title: string
   original_title: string
   original_language: string
   spoken_languages?: string[]
   origin_countries?: string[]
   release_date?: string | null
+  last_air_date?: string | null
+  in_production?: boolean | null
   status?: string | null
+  tv_type?: string | null
   year: number | null
   runtime?: number | null
+  episode_run_time?: number | null
+  number_of_seasons?: number | null
+  number_of_episodes?: number | null
   overview: string
   tagline?: string
   genres: string[]
   keywords: string[]
+  networks?: string[]
   cast: PersonRef[]
   directors: PersonRef[]
+  creators?: PersonRef[]
   writers: PersonRef[]
   alternative_titles?: string[]
   translations?: Record<string, { title?: string; overview?: string }>

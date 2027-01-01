@@ -1,5 +1,6 @@
 /**
- * Clean v1 idempotent SQLite DDL shared by Node (better-sqlite3) and Mobile/TV (expo-sqlite).
+ * Idempotent SQLite DDL + in-place schema upgrade shared by Node (better-sqlite3)
+ * and Mobile/TV (expo-sqlite).
  */
 
 export const SCHEMA_V1_STATEMENTS: readonly string[] = [
@@ -36,23 +37,33 @@ export const SCHEMA_V1_STATEMENTS: readonly string[] = [
     value TEXT NOT NULL
   )`,
   `CREATE TABLE IF NOT EXISTS titles (
-    tmdb_id INTEGER PRIMARY KEY,
+    media_type TEXT NOT NULL DEFAULT 'movie',
+    tmdb_id INTEGER NOT NULL,
     imdb_id TEXT,
+    tvdb_id INTEGER,
     title TEXT NOT NULL,
     original_title TEXT NOT NULL,
     original_language TEXT NOT NULL,
     spoken_languages TEXT NOT NULL DEFAULT '[]',
     origin_countries TEXT NOT NULL DEFAULT '[]',
     release_date TEXT,
+    last_air_date TEXT,
+    in_production INTEGER,
     status TEXT,
+    tv_type TEXT,
     year INTEGER,
     runtime INTEGER,
+    episode_run_time INTEGER,
+    number_of_seasons INTEGER,
+    number_of_episodes INTEGER,
     overview TEXT NOT NULL DEFAULT '',
     tagline TEXT NOT NULL DEFAULT '',
     genres TEXT NOT NULL DEFAULT '[]',
     keywords TEXT NOT NULL DEFAULT '[]',
+    networks TEXT NOT NULL DEFAULT '[]',
     cast TEXT NOT NULL DEFAULT '[]',
     directors TEXT NOT NULL DEFAULT '[]',
+    creators TEXT NOT NULL DEFAULT '[]',
     writers TEXT NOT NULL DEFAULT '[]',
     alternative_titles TEXT NOT NULL DEFAULT '[]',
     translations TEXT NOT NULL DEFAULT '{}',
@@ -71,13 +82,16 @@ export const SCHEMA_V1_STATEMENTS: readonly string[] = [
     trailer_key TEXT,
     collection_id INTEGER,
     collection_name TEXT,
-    fetched_at TEXT NOT NULL
+    fetched_at TEXT NOT NULL,
+    PRIMARY KEY (media_type, tmdb_id)
   )`,
   `CREATE INDEX IF NOT EXISTS idx_titles_imdb_id ON titles(imdb_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_titles_tvdb_id ON titles(tvdb_id)`,
   `CREATE TABLE IF NOT EXISTS user_titles (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    tmdb_id INTEGER NOT NULL REFERENCES titles(tmdb_id),
+    media_type TEXT NOT NULL DEFAULT 'movie',
+    tmdb_id INTEGER NOT NULL,
     source TEXT NOT NULL,
     rating REAL,
     rated_at TEXT,
@@ -87,9 +101,10 @@ export const SCHEMA_V1_STATEMENTS: readonly string[] = [
     reaction TEXT,
     tags TEXT NOT NULL DEFAULT '[]',
     note TEXT,
-    updated_at TEXT NOT NULL
+    updated_at TEXT NOT NULL,
+    FOREIGN KEY (media_type, tmdb_id) REFERENCES titles(media_type, tmdb_id)
   )`,
-  `CREATE UNIQUE INDEX IF NOT EXISTS uq_user_titles_user_tmdb_source ON user_titles(user_id, tmdb_id, source)`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS uq_user_titles_user_tmdb_source ON user_titles(user_id, media_type, tmdb_id, source)`,
   `CREATE INDEX IF NOT EXISTS idx_user_titles_tmdb_id ON user_titles(tmdb_id)`,
   `CREATE TABLE IF NOT EXISTS personas (
     user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -114,6 +129,7 @@ export const SCHEMA_V1_STATEMENTS: readonly string[] = [
     position INTEGER NOT NULL,
     data TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'pending',
+    media_type TEXT NOT NULL DEFAULT 'movie',
     tmdb_id INTEGER,
     candidates TEXT NOT NULL DEFAULT '[]',
     message TEXT
@@ -124,6 +140,7 @@ export const SCHEMA_V1_STATEMENTS: readonly string[] = [
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     item_id TEXT NOT NULL,
+    media_type TEXT NOT NULL DEFAULT 'movie',
     tmdb_id INTEGER,
     name TEXT NOT NULL,
     year INTEGER,
@@ -140,11 +157,13 @@ export const SCHEMA_V1_STATEMENTS: readonly string[] = [
   `CREATE TABLE IF NOT EXISTS rating_prompts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    tmdb_id INTEGER NOT NULL REFERENCES titles(tmdb_id),
+    media_type TEXT NOT NULL DEFAULT 'movie',
+    tmdb_id INTEGER NOT NULL,
     created_at TEXT NOT NULL,
-    dismissed INTEGER NOT NULL DEFAULT 0
+    dismissed INTEGER NOT NULL DEFAULT 0,
+    FOREIGN KEY (media_type, tmdb_id) REFERENCES titles(media_type, tmdb_id)
   )`,
-  `CREATE UNIQUE INDEX IF NOT EXISTS uq_rating_prompts_user_tmdb ON rating_prompts(user_id, tmdb_id)`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS uq_rating_prompts_user_tmdb ON rating_prompts(user_id, media_type, tmdb_id)`,
   `CREATE INDEX IF NOT EXISTS idx_rating_prompts_user_id ON rating_prompts(user_id)`,
   `CREATE INDEX IF NOT EXISTS idx_rating_prompts_tmdb_id ON rating_prompts(tmdb_id)`,
   `CREATE TABLE IF NOT EXISTS connector_status (
@@ -154,46 +173,57 @@ export const SCHEMA_V1_STATEMENTS: readonly string[] = [
     webhook_at TEXT
   )`,
   `CREATE TABLE IF NOT EXISTS availability (
+    media_type TEXT NOT NULL DEFAULT 'movie',
     tmdb_id INTEGER NOT NULL,
     region TEXT NOT NULL,
     offers TEXT NOT NULL DEFAULT '[]',
     link TEXT,
     checked_at TEXT NOT NULL,
-    PRIMARY KEY (tmdb_id, region)
+    PRIMARY KEY (media_type, tmdb_id, region)
   )`,
   `CREATE TABLE IF NOT EXISTS recommendations (
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    tmdb_id INTEGER NOT NULL REFERENCES titles(tmdb_id),
+    media_type TEXT NOT NULL DEFAULT 'movie',
+    tmdb_id INTEGER NOT NULL,
     score REAL NOT NULL,
     rank INTEGER NOT NULL,
     reasons TEXT NOT NULL DEFAULT '[]',
-    PRIMARY KEY (user_id, tmdb_id)
+    PRIMARY KEY (user_id, media_type, tmdb_id),
+    FOREIGN KEY (media_type, tmdb_id) REFERENCES titles(media_type, tmdb_id)
   )`,
   `CREATE TABLE IF NOT EXISTS feedback (
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    tmdb_id INTEGER NOT NULL REFERENCES titles(tmdb_id),
+    media_type TEXT NOT NULL DEFAULT 'movie',
+    tmdb_id INTEGER NOT NULL,
     kind TEXT NOT NULL,
     until TEXT,
     created_at TEXT NOT NULL,
-    PRIMARY KEY (user_id, tmdb_id)
+    PRIMARY KEY (user_id, media_type, tmdb_id),
+    FOREIGN KEY (media_type, tmdb_id) REFERENCES titles(media_type, tmdb_id)
   )`,
   `CREATE TABLE IF NOT EXISTS shortlist (
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    tmdb_id INTEGER NOT NULL REFERENCES titles(tmdb_id),
+    media_type TEXT NOT NULL DEFAULT 'movie',
+    tmdb_id INTEGER NOT NULL,
     added_at TEXT NOT NULL,
-    PRIMARY KEY (user_id, tmdb_id)
+    PRIMARY KEY (user_id, media_type, tmdb_id),
+    FOREIGN KEY (media_type, tmdb_id) REFERENCES titles(media_type, tmdb_id)
   )`,
   `CREATE TABLE IF NOT EXISTS declutter_marks (
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    media_type TEXT NOT NULL DEFAULT 'movie',
     tmdb_id INTEGER NOT NULL,
     marked_at TEXT NOT NULL,
-    PRIMARY KEY (user_id, tmdb_id)
+    PRIMARY KEY (user_id, media_type, tmdb_id)
   )`,
   `CREATE INDEX IF NOT EXISTS idx_declutter_marks_tmdb_id ON declutter_marks(tmdb_id)`,
   `CREATE TABLE IF NOT EXISTS group_shortlist (
-    tmdb_id INTEGER PRIMARY KEY REFERENCES titles(tmdb_id),
+    media_type TEXT NOT NULL DEFAULT 'movie',
+    tmdb_id INTEGER NOT NULL,
     added_by INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    added_at TEXT NOT NULL
+    added_at TEXT NOT NULL,
+    PRIMARY KEY (media_type, tmdb_id),
+    FOREIGN KEY (media_type, tmdb_id) REFERENCES titles(media_type, tmdb_id)
   )`,
   `CREATE TABLE IF NOT EXISTS vote_sessions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -213,9 +243,10 @@ export const SCHEMA_V1_STATEMENTS: readonly string[] = [
   `CREATE INDEX IF NOT EXISTS idx_voters_session_id ON voters(session_id)`,
   `CREATE TABLE IF NOT EXISTS votes (
     voter_id INTEGER NOT NULL REFERENCES voters(id) ON DELETE CASCADE,
+    media_type TEXT NOT NULL DEFAULT 'movie',
     tmdb_id INTEGER NOT NULL,
     choice TEXT NOT NULL,
-    PRIMARY KEY (voter_id, tmdb_id)
+    PRIMARY KEY (voter_id, media_type, tmdb_id)
   )`,
   `CREATE TABLE IF NOT EXISTS taste_shares (
     user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -252,11 +283,13 @@ export const SCHEMA_V1_STATEMENTS: readonly string[] = [
   `CREATE TABLE IF NOT EXISTS scoped_feed_items (
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     scope TEXT NOT NULL,
-    tmdb_id INTEGER NOT NULL REFERENCES titles(tmdb_id),
+    media_type TEXT NOT NULL DEFAULT 'movie',
+    tmdb_id INTEGER NOT NULL,
     score REAL NOT NULL,
     rank INTEGER NOT NULL,
     reasons TEXT NOT NULL DEFAULT '[]',
-    PRIMARY KEY (user_id, scope, tmdb_id)
+    PRIMARY KEY (user_id, scope, media_type, tmdb_id),
+    FOREIGN KEY (media_type, tmdb_id) REFERENCES titles(media_type, tmdb_id)
   )`,
   `CREATE TABLE IF NOT EXISTS api_cache (
     key TEXT PRIMARY KEY,
@@ -265,32 +298,40 @@ export const SCHEMA_V1_STATEMENTS: readonly string[] = [
   )`,
   `CREATE TABLE IF NOT EXISTS ai_picks (
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    tmdb_id INTEGER NOT NULL REFERENCES titles(tmdb_id),
+    media_type TEXT NOT NULL DEFAULT 'movie',
+    tmdb_id INTEGER NOT NULL,
     why TEXT NOT NULL,
     rating REAL,
     added INTEGER NOT NULL DEFAULT 1,
-    PRIMARY KEY (user_id, tmdb_id)
+    PRIMARY KEY (user_id, media_type, tmdb_id),
+    FOREIGN KEY (media_type, tmdb_id) REFERENCES titles(media_type, tmdb_id)
   )`,
   `CREATE TABLE IF NOT EXISTS explanations (
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    tmdb_id INTEGER NOT NULL REFERENCES titles(tmdb_id),
+    media_type TEXT NOT NULL DEFAULT 'movie',
+    tmdb_id INTEGER NOT NULL,
     text TEXT NOT NULL,
     created_at TEXT NOT NULL,
-    PRIMARY KEY (user_id, tmdb_id)
+    PRIMARY KEY (user_id, media_type, tmdb_id),
+    FOREIGN KEY (media_type, tmdb_id) REFERENCES titles(media_type, tmdb_id)
   )`,
   `CREATE TABLE IF NOT EXISTS opinion_clashes (
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    tmdb_id INTEGER NOT NULL REFERENCES titles(tmdb_id),
+    media_type TEXT NOT NULL DEFAULT 'movie',
+    tmdb_id INTEGER NOT NULL,
     text TEXT NOT NULL,
     hypotheses TEXT,
     created_at TEXT NOT NULL,
-    PRIMARY KEY (user_id, tmdb_id)
+    PRIMARY KEY (user_id, media_type, tmdb_id),
+    FOREIGN KEY (media_type, tmdb_id) REFERENCES titles(media_type, tmdb_id)
   )`,
   `CREATE TABLE IF NOT EXISTS outlier_reviews (
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    tmdb_id INTEGER NOT NULL REFERENCES titles(tmdb_id),
+    media_type TEXT NOT NULL DEFAULT 'movie',
+    tmdb_id INTEGER NOT NULL,
     reviewed_at TEXT NOT NULL,
-    PRIMARY KEY (user_id, tmdb_id)
+    PRIMARY KEY (user_id, media_type, tmdb_id),
+    FOREIGN KEY (media_type, tmdb_id) REFERENCES titles(media_type, tmdb_id)
   )`,
   `CREATE TABLE IF NOT EXISTS llm_calls (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -322,9 +363,110 @@ export const SCHEMA_V1_STATEMENTS: readonly string[] = [
 
 export interface SqlExecutor {
   exec(sql: string): unknown
+  prepare?(sql: string): { all(): unknown[] }
+  getAllSync?(sql: string): unknown[]
+}
+
+const REBUILD_TABLES_FOR_MEDIA_TYPE: readonly string[] = [
+  'titles',
+  'user_titles',
+  'rating_prompts',
+  'availability',
+  'recommendations',
+  'feedback',
+  'shortlist',
+  'declutter_marks',
+  'group_shortlist',
+  'votes',
+  'scoped_feed_items',
+  'ai_picks',
+  'explanations',
+  'opinion_clashes',
+  'outlier_reviews',
+]
+
+function queryRows(executor: SqlExecutor, sql: string): Array<Record<string, unknown>> {
+  if (typeof executor.prepare === 'function') {
+    return executor.prepare(sql).all() as Array<Record<string, unknown>>
+  }
+  if (typeof executor.getAllSync === 'function') {
+    return executor.getAllSync(sql) as Array<Record<string, unknown>>
+  }
+  return []
+}
+
+function tableColumns(executor: SqlExecutor, table: string): string[] {
+  return queryRows(executor, `PRAGMA table_info(${table});`)
+    .map((r) => String(r.name ?? ''))
+    .filter(Boolean)
+}
+
+/**
+ * In-place upgrade for pre-Web-Series SQLite databases whose `titles` table lacks
+ * `media_type`. Rebuilds `titles` and all title-referencing tables with composite
+ * `(media_type, tmdb_id)` keys, preserving every existing row as `'movie'`.
+ */
+export function upgradeSchemaToMediaType(executor: SqlExecutor): boolean {
+  const titleCols = tableColumns(executor, 'titles')
+  if (titleCols.length === 0 || titleCols.includes('media_type')) {
+    return false
+  }
+
+  executor.exec('PRAGMA foreign_keys = OFF;')
+  executor.exec('BEGIN TRANSACTION;')
+  try {
+    // 1. Add media_type column to simple surrogate-PK tables without FKs to titles.
+    for (const simpleTable of ['import_rows', 'library_items']) {
+      const cols = tableColumns(executor, simpleTable)
+      if (cols.length > 0 && !cols.includes('media_type')) {
+        executor.exec(
+          `ALTER TABLE ${simpleTable} ADD COLUMN media_type TEXT NOT NULL DEFAULT 'movie';`,
+        )
+      }
+    }
+
+    // 2. Rename all tables needing composite PK/FK rebuilds to __old_<name>.
+    const presentTables = REBUILD_TABLES_FOR_MEDIA_TYPE.filter(
+      (name) => tableColumns(executor, name).length > 0,
+    )
+    for (const name of presentTables) {
+      executor.exec(`ALTER TABLE ${name} RENAME TO __old_${name};`)
+    }
+
+    // 3. Create the new tables and indexes with composite (media_type, tmdb_id) keys.
+    for (const stmt of SCHEMA_V1_STATEMENTS) {
+      executor.exec(stmt)
+    }
+
+    // 4. Copy existing rows into the rebuilt tables (media_type defaults to 'movie').
+    for (const name of presentTables) {
+      const oldCols = new Set(tableColumns(executor, `__old_${name}`))
+      const newCols = tableColumns(executor, name)
+      const shared = newCols.filter((c) => oldCols.has(c))
+      if (shared.length > 0) {
+        const quoted = shared.map((c) => `"${c}"`).join(', ')
+        executor.exec(`INSERT INTO ${name} (${quoted}) SELECT ${quoted} FROM __old_${name};`)
+      }
+      executor.exec(`DROP TABLE __old_${name};`)
+    }
+
+    executor.exec('COMMIT;')
+  } catch (error) {
+    executor.exec('ROLLBACK;')
+    throw error
+  } finally {
+    executor.exec('PRAGMA foreign_keys = ON;')
+  }
+
+  const fkIssues = queryRows(executor, 'PRAGMA foreign_key_check;')
+  if (fkIssues.length > 0) {
+    throw new Error(`media_type schema upgrade left broken foreign keys: ${JSON.stringify(fkIssues.slice(0, 5))}`)
+  }
+  return true
 }
 
 export function applySchemaV1(executor: SqlExecutor): void {
+  upgradeSchemaToMediaType(executor)
   executor.exec('PRAGMA foreign_keys = ON;')
   for (const stmt of SCHEMA_V1_STATEMENTS) {
     executor.exec(stmt)

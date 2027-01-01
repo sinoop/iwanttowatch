@@ -2279,6 +2279,11 @@ export interface paths {
                             radarr_configured: boolean;
                             llm_configured: boolean;
                             high_rated_recommendations: {
+                                /**
+                                 * @default movie
+                                 * @enum {string}
+                                 */
+                                media_type: "movie" | "tv";
                                 tmdb_id: number;
                                 title: string;
                                 /** @default null */
@@ -2299,6 +2304,11 @@ export interface paths {
                                 streaming_services: string[];
                             }[];
                             shortlisted: {
+                                /**
+                                 * @default movie
+                                 * @enum {string}
+                                 */
+                                media_type: "movie" | "tv";
                                 tmdb_id: number;
                                 title: string;
                                 /** @default null */
@@ -2381,6 +2391,11 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
+                            /**
+                             * @default movie
+                             * @enum {string}
+                             */
+                            media_type: "movie" | "tv";
                             tmdb_id: number;
                             title: string;
                             /** @default null */
@@ -3035,6 +3050,11 @@ export interface paths {
                     content: {
                         "application/json": {
                             picks: {
+                                /**
+                                 * @default movie
+                                 * @enum {string}
+                                 */
+                                media_type: "movie" | "tv";
                                 tmdb_id: number;
                                 title: string;
                                 /** @default null */
@@ -7867,14 +7887,21 @@ export interface components {
             shortlist_count: number;
         };
         FeedItem: {
+            /**
+             * @default movie
+             * @enum {string}
+             */
+            media_type: "movie" | "tv";
             tmdb_id: number;
             title: string;
             original_title: string;
             original_language: string;
             year: number | null;
             release_date: string | null;
+            last_air_date?: string | null;
             status: string | null;
             runtime: number | null;
+            number_of_seasons?: number | null;
             certificate: string | null;
             poster_path: string | null;
             genres: string[];
@@ -7918,14 +7945,27 @@ export interface components {
             kind: "up" | "down" | "dismissed" | "snoozed" | "seen";
         };
         TitleDetail: {
+            /**
+             * @default movie
+             * @enum {string}
+             */
+            media_type: "movie" | "tv";
             tmdb_id: number;
+            tvdb_id?: number | null;
             title: string;
             original_title: string;
             original_language: string;
             year: number | null;
             release_date: string | null;
+            last_air_date?: string | null;
+            in_production?: boolean | null;
             status: string | null;
+            tv_type?: string | null;
             runtime: number | null;
+            episode_run_time?: number | null;
+            number_of_seasons?: number | null;
+            number_of_episodes?: number | null;
+            networks?: string[];
             certificate: string | null;
             poster_path: string | null;
             backdrop_path: string | null;
@@ -7934,6 +7974,11 @@ export interface components {
             genres: string[];
             moods: string[];
             directors: {
+                id: number;
+                name: string;
+                profile_path?: string | null;
+            }[];
+            creators?: {
                 id: number;
                 name: string;
                 profile_path?: string | null;
@@ -8436,6 +8481,11 @@ export interface components {
                 birth_year?: number | null;
             };
             entries: {
+                /**
+                 * @default movie
+                 * @enum {string}
+                 */
+                media_type: "movie" | "tv";
                 tmdb_id: number;
                 /** @default  */
                 title: string;
@@ -8464,6 +8514,11 @@ export interface components {
                 note: string | null;
             }[];
             feedback: {
+                /**
+                 * @default movie
+                 * @enum {string}
+                 */
+                media_type: "movie" | "tv";
                 tmdb_id: number;
                 /** @default  */
                 title: string;
@@ -8475,6 +8530,11 @@ export interface components {
             }[];
             /** @default [] */
             shortlist: {
+                /**
+                 * @default movie
+                 * @enum {string}
+                 */
+                media_type: "movie" | "tv";
                 tmdb_id: number;
                 /** @default  */
                 title: string;

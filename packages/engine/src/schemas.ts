@@ -22,6 +22,7 @@ export function nullableRef<T extends z.ZodTypeAny>(schema: T) {
 export const LanguageCodeSchema = z.string().regex(/^[a-z]{2,3}$/)
 export const RegionCodeSchema = z.string().regex(/^[A-Z]{2}$/)
 export const BirthYearSchema = z.number().int().min(1900).max(2100)
+export const MediaTypeSchema = z.enum(['movie', 'tv'])
 export const ReactionSchema = z.enum(['disliked', 'okay', 'liked', 'loved'])
 export const FeedbackKindSchema = z.enum(['up', 'down', 'dismissed', 'snoozed', 'seen'])
 

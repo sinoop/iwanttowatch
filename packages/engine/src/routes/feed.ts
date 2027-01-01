@@ -37,6 +37,7 @@ import {
   FeedbackKindSchema,
   ImdbScoreSchema,
   LanguageCountSchema,
+  MediaTypeSchema,
   PersonRefSchema,
   PlatformCountSchema,
   RadarrMovieStatusSchema,
@@ -84,14 +85,17 @@ import { answerClashHypothesis, explainClash, explainTitle } from '../services/t
 
 const FeedItemSchema = z
   .object({
+    media_type: MediaTypeSchema.default('movie'),
     tmdb_id: z.number().int(),
     title: z.string(),
     original_title: z.string(),
     original_language: z.string(),
     year: z.number().int().nullable(),
     release_date: z.string().nullable(),
+    last_air_date: z.string().nullable().optional(),
     status: z.string().nullable(),
     runtime: z.number().int().nullable(),
+    number_of_seasons: z.number().int().nullable().optional(),
     certificate: z.string().nullable(),
     poster_path: z.string().nullable(),
     genres: z.array(z.string()),
@@ -157,14 +161,23 @@ const SeenStatusSchema = z.object({
 
 const TitleDetailSchema = z
   .object({
+    media_type: MediaTypeSchema.default('movie'),
     tmdb_id: z.number().int(),
+    tvdb_id: z.number().int().nullable().optional(),
     title: z.string(),
     original_title: z.string(),
     original_language: z.string(),
     year: z.number().int().nullable(),
     release_date: z.string().nullable(),
+    last_air_date: z.string().nullable().optional(),
+    in_production: z.boolean().nullable().optional(),
     status: z.string().nullable(),
+    tv_type: z.string().nullable().optional(),
     runtime: z.number().int().nullable(),
+    episode_run_time: z.number().int().nullable().optional(),
+    number_of_seasons: z.number().int().nullable().optional(),
+    number_of_episodes: z.number().int().nullable().optional(),
+    networks: z.array(z.string()).optional(),
     certificate: z.string().nullable(),
     poster_path: z.string().nullable(),
     backdrop_path: z.string().nullable(),
@@ -173,6 +186,7 @@ const TitleDetailSchema = z
     genres: z.array(z.string()),
     moods: z.array(z.string()),
     directors: z.array(PersonRefSchema),
+    creators: z.array(PersonRefSchema).optional(),
     cast: z.array(PersonRefSchema),
     match: z.number().nullable(),
     reasons: z.array(z.string()),
@@ -481,14 +495,17 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
           return {
             rank: rec.rank,
             item: {
+              media_type: t.media_type,
               tmdb_id: t.tmdb_id,
               title: t.title,
               original_title: t.original_title,
               original_language: t.original_language,
               year: t.year,
               release_date: t.release_date,
+              last_air_date: t.last_air_date,
               status: t.status,
               runtime: t.runtime,
+              number_of_seasons: t.number_of_seasons,
               certificate: cert,
               poster_path: t.poster_path,
               genres: t.genres,
@@ -704,7 +721,7 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
         .insert(feedback)
         .values({ user_id: user.id, tmdb_id, kind, until, created_at: now })
         .onConflictDoUpdate({
-          target: [feedback.user_id, feedback.tmdb_id],
+          target: [feedback.user_id, feedback.media_type, feedback.tmdb_id],
           set: { kind, until, created_at: now },
         })
         .run()
@@ -957,14 +974,23 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
       .get()
 
     return {
+      media_type: title.media_type,
       tmdb_id: title.tmdb_id,
+      tvdb_id: title.tvdb_id,
       title: title.title,
       original_title: title.original_title,
       original_language: title.original_language,
       year: title.year,
       release_date: title.release_date,
+      last_air_date: title.last_air_date,
+      in_production: title.in_production,
       status: title.status,
+      tv_type: title.tv_type,
       runtime: title.runtime,
+      episode_run_time: title.episode_run_time,
+      number_of_seasons: title.number_of_seasons,
+      number_of_episodes: title.number_of_episodes,
+      networks: title.networks ?? [],
       certificate: title.certifications[user.region] ?? null,
       poster_path: title.poster_path,
       backdrop_path: title.backdrop_path || null,
@@ -973,6 +999,7 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
       genres: title.genres,
       moods: moodsFor(rowToTitleRecord(title)),
       directors: title.directors,
+      creators: title.creators ?? [],
       cast: title.cast,
       match,
       reasons,

@@ -1,5 +1,5 @@
 import {
-  SCHEMA_V1_STATEMENTS,
+  applySchemaV1,
   createLocalEngineApp,
   noopSecretCodec,
   schema,
@@ -55,10 +55,10 @@ async function createSecureStoreCodec(): Promise<SecretCodec> {
 async function openLocalHost(): Promise<LocalEngineHost> {
   const sqlite = SQLite.openDatabaseSync(DB_NAME)
   sqlite.execSync('PRAGMA journal_mode = WAL;')
-  sqlite.execSync('PRAGMA foreign_keys = ON;')
-  for (const statement of SCHEMA_V1_STATEMENTS) {
-    sqlite.execSync(statement)
-  }
+  applySchemaV1({
+    exec: (sql) => sqlite.execSync(sql),
+    getAllSync: (sql) => sqlite.getAllSync(sql),
+  })
 
   const db = drizzle(sqlite, { schema }) as unknown as EngineDb
   const secrets = await createSecureStoreCodec()

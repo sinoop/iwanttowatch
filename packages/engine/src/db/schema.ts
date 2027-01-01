@@ -9,10 +9,12 @@
 import type {
   ClashHypothesis,
   FamilyWatchability,
+  MediaType,
   PersonRef,
   SharedLabel,
 } from '@iwanttowatch/core'
 import {
+  foreignKey,
   index,
   integer,
   primaryKey,
@@ -40,6 +42,7 @@ export interface AudienceReceptionData {
 }
 
 export interface BallotEntry {
+  media_type?: MediaType
   tmdb_id: number
   match: number | null
   added?: boolean
@@ -87,8 +90,10 @@ export const appSettings = sqliteTable('app_settings', {
 export const titles = sqliteTable(
   'titles',
   {
-    tmdb_id: integer('tmdb_id').primaryKey(),
+    media_type: text('media_type').$type<MediaType>().notNull().default('movie'),
+    tmdb_id: integer('tmdb_id').notNull(),
     imdb_id: text('imdb_id'),
+    tvdb_id: integer('tvdb_id'),
     title: text('title').notNull(),
     original_title: text('original_title').notNull(),
     original_language: text('original_language').notNull(),
@@ -101,15 +106,23 @@ export const titles = sqliteTable(
       .notNull()
       .default([]),
     release_date: text('release_date'),
+    last_air_date: text('last_air_date'),
+    in_production: integer('in_production', { mode: 'boolean' }),
     status: text('status'),
+    tv_type: text('tv_type'),
     year: integer('year'),
     runtime: integer('runtime'),
+    episode_run_time: integer('episode_run_time'),
+    number_of_seasons: integer('number_of_seasons'),
+    number_of_episodes: integer('number_of_episodes'),
     overview: text('overview').notNull().default(''),
     tagline: text('tagline').notNull().default(''),
     genres: text('genres', { mode: 'json' }).$type<string[]>().notNull().default([]),
     keywords: text('keywords', { mode: 'json' }).$type<string[]>().notNull().default([]),
+    networks: text('networks', { mode: 'json' }).$type<string[]>().notNull().default([]),
     cast: text('cast', { mode: 'json' }).$type<PersonRef[]>().notNull().default([]),
     directors: text('directors', { mode: 'json' }).$type<PersonRef[]>().notNull().default([]),
+    creators: text('creators', { mode: 'json' }).$type<PersonRef[]>().notNull().default([]),
     writers: text('writers', { mode: 'json' }).$type<PersonRef[]>().notNull().default([]),
     alternative_titles: text('alternative_titles', { mode: 'json' })
       .$type<string[]>()
@@ -141,7 +154,11 @@ export const titles = sqliteTable(
     collection_name: text('collection_name'),
     fetched_at: text('fetched_at').notNull(),
   },
-  (table) => [index('idx_titles_imdb_id').on(table.imdb_id)],
+  (table) => [
+    primaryKey({ columns: [table.media_type, table.tmdb_id] }),
+    index('idx_titles_imdb_id').on(table.imdb_id),
+    index('idx_titles_tvdb_id').on(table.tvdb_id),
+  ],
 )
 
 export const userTitles = sqliteTable(
@@ -151,9 +168,8 @@ export const userTitles = sqliteTable(
     user_id: integer('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    tmdb_id: integer('tmdb_id')
-      .notNull()
-      .references(() => titles.tmdb_id),
+    media_type: text('media_type').$type<MediaType>().notNull().default('movie'),
+    tmdb_id: integer('tmdb_id').notNull(),
     source: text('source').notNull(),
     rating: real('rating'),
     rated_at: text('rated_at'),
@@ -166,7 +182,16 @@ export const userTitles = sqliteTable(
     updated_at: text('updated_at').notNull(),
   },
   (table) => [
-    uniqueIndex('uq_user_titles_user_tmdb_source').on(table.user_id, table.tmdb_id, table.source),
+    foreignKey({
+      columns: [table.media_type, table.tmdb_id],
+      foreignColumns: [titles.media_type, titles.tmdb_id],
+    }),
+    uniqueIndex('uq_user_titles_user_tmdb_source').on(
+      table.user_id,
+      table.media_type,
+      table.tmdb_id,
+      table.source,
+    ),
     index('idx_user_titles_tmdb_id').on(table.tmdb_id),
   ],
 )
@@ -207,6 +232,7 @@ export const importRows = sqliteTable(
     position: integer('position').notNull(),
     data: text('data', { mode: 'json' }).$type<Record<string, unknown>>().notNull(),
     status: text('status').notNull().default('pending'),
+    media_type: text('media_type').$type<MediaType>().notNull().default('movie'),
     tmdb_id: integer('tmdb_id'),
     candidates: text('candidates', { mode: 'json' })
       .$type<Record<string, unknown>[]>()
@@ -228,6 +254,7 @@ export const libraryItems = sqliteTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     item_id: text('item_id').notNull(),
+    media_type: text('media_type').$type<MediaType>().notNull().default('movie'),
     tmdb_id: integer('tmdb_id'),
     name: text('name').notNull(),
     year: integer('year'),
@@ -252,14 +279,17 @@ export const ratingPrompts = sqliteTable(
     user_id: integer('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    tmdb_id: integer('tmdb_id')
-      .notNull()
-      .references(() => titles.tmdb_id),
+    media_type: text('media_type').$type<MediaType>().notNull().default('movie'),
+    tmdb_id: integer('tmdb_id').notNull(),
     created_at: text('created_at').notNull(),
     dismissed: integer('dismissed', { mode: 'boolean' }).notNull().default(false),
   },
   (table) => [
-    uniqueIndex('uq_rating_prompts_user_tmdb').on(table.user_id, table.tmdb_id),
+    foreignKey({
+      columns: [table.media_type, table.tmdb_id],
+      foreignColumns: [titles.media_type, titles.tmdb_id],
+    }),
+    uniqueIndex('uq_rating_prompts_user_tmdb').on(table.user_id, table.media_type, table.tmdb_id),
     index('idx_rating_prompts_user_id').on(table.user_id),
     index('idx_rating_prompts_tmdb_id').on(table.tmdb_id),
   ],
@@ -275,13 +305,14 @@ export const connectorStatus = sqliteTable('connector_status', {
 export const availability = sqliteTable(
   'availability',
   {
+    media_type: text('media_type').$type<MediaType>().notNull().default('movie'),
     tmdb_id: integer('tmdb_id').notNull(),
     region: text('region').notNull(),
     offers: text('offers', { mode: 'json' }).$type<AvailabilityOffer[]>().notNull().default([]),
     link: text('link'),
     checked_at: text('checked_at').notNull(),
   },
-  (table) => [primaryKey({ columns: [table.tmdb_id, table.region] })],
+  (table) => [primaryKey({ columns: [table.media_type, table.tmdb_id, table.region] })],
 )
 
 export const recommendations = sqliteTable(
@@ -290,14 +321,19 @@ export const recommendations = sqliteTable(
     user_id: integer('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    tmdb_id: integer('tmdb_id')
-      .notNull()
-      .references(() => titles.tmdb_id),
+    media_type: text('media_type').$type<MediaType>().notNull().default('movie'),
+    tmdb_id: integer('tmdb_id').notNull(),
     score: real('score').notNull(),
     rank: integer('rank').notNull(),
     reasons: text('reasons', { mode: 'json' }).$type<string[]>().notNull().default([]),
   },
-  (table) => [primaryKey({ columns: [table.user_id, table.tmdb_id] })],
+  (table) => [
+    primaryKey({ columns: [table.user_id, table.media_type, table.tmdb_id] }),
+    foreignKey({
+      columns: [table.media_type, table.tmdb_id],
+      foreignColumns: [titles.media_type, titles.tmdb_id],
+    }),
+  ],
 )
 
 export const feedback = sqliteTable(
@@ -306,14 +342,19 @@ export const feedback = sqliteTable(
     user_id: integer('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    tmdb_id: integer('tmdb_id')
-      .notNull()
-      .references(() => titles.tmdb_id),
+    media_type: text('media_type').$type<MediaType>().notNull().default('movie'),
+    tmdb_id: integer('tmdb_id').notNull(),
     kind: text('kind').notNull(),
     until: text('until'),
     created_at: text('created_at').notNull(),
   },
-  (table) => [primaryKey({ columns: [table.user_id, table.tmdb_id] })],
+  (table) => [
+    primaryKey({ columns: [table.user_id, table.media_type, table.tmdb_id] }),
+    foreignKey({
+      columns: [table.media_type, table.tmdb_id],
+      foreignColumns: [titles.media_type, titles.tmdb_id],
+    }),
+  ],
 )
 
 export const shortlist = sqliteTable(
@@ -322,12 +363,17 @@ export const shortlist = sqliteTable(
     user_id: integer('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    tmdb_id: integer('tmdb_id')
-      .notNull()
-      .references(() => titles.tmdb_id),
+    media_type: text('media_type').$type<MediaType>().notNull().default('movie'),
+    tmdb_id: integer('tmdb_id').notNull(),
     added_at: text('added_at').notNull(),
   },
-  (table) => [primaryKey({ columns: [table.user_id, table.tmdb_id] })],
+  (table) => [
+    primaryKey({ columns: [table.user_id, table.media_type, table.tmdb_id] }),
+    foreignKey({
+      columns: [table.media_type, table.tmdb_id],
+      foreignColumns: [titles.media_type, titles.tmdb_id],
+    }),
+  ],
 )
 
 export const declutterMarks = sqliteTable(
@@ -336,24 +382,34 @@ export const declutterMarks = sqliteTable(
     user_id: integer('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
+    media_type: text('media_type').$type<MediaType>().notNull().default('movie'),
     tmdb_id: integer('tmdb_id').notNull(),
     marked_at: text('marked_at').notNull(),
   },
   (table) => [
-    primaryKey({ columns: [table.user_id, table.tmdb_id] }),
+    primaryKey({ columns: [table.user_id, table.media_type, table.tmdb_id] }),
     index('idx_declutter_marks_tmdb_id').on(table.tmdb_id),
   ],
 )
 
-export const groupShortlist = sqliteTable('group_shortlist', {
-  tmdb_id: integer('tmdb_id')
-    .primaryKey()
-    .references(() => titles.tmdb_id),
-  added_by: integer('added_by')
-    .notNull()
-    .references(() => users.id, { onDelete: 'cascade' }),
-  added_at: text('added_at').notNull(),
-})
+export const groupShortlist = sqliteTable(
+  'group_shortlist',
+  {
+    media_type: text('media_type').$type<MediaType>().notNull().default('movie'),
+    tmdb_id: integer('tmdb_id').notNull(),
+    added_by: integer('added_by')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    added_at: text('added_at').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.media_type, table.tmdb_id] }),
+    foreignKey({
+      columns: [table.media_type, table.tmdb_id],
+      foreignColumns: [titles.media_type, titles.tmdb_id],
+    }),
+  ],
+)
 
 export const voteSessions = sqliteTable('vote_sessions', {
   id: integer('id').primaryKey({ autoIncrement: true }),
@@ -387,10 +443,11 @@ export const votes = sqliteTable(
     voter_id: integer('voter_id')
       .notNull()
       .references(() => voters.id, { onDelete: 'cascade' }),
+    media_type: text('media_type').$type<MediaType>().notNull().default('movie'),
     tmdb_id: integer('tmdb_id').notNull(),
     choice: text('choice').notNull(),
   },
-  (table) => [primaryKey({ columns: [table.voter_id, table.tmdb_id] })],
+  (table) => [primaryKey({ columns: [table.voter_id, table.media_type, table.tmdb_id] })],
 )
 
 export const tasteShares = sqliteTable('taste_shares', {
@@ -450,14 +507,19 @@ export const scopedFeedItems = sqliteTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     scope: text('scope').notNull(),
-    tmdb_id: integer('tmdb_id')
-      .notNull()
-      .references(() => titles.tmdb_id),
+    media_type: text('media_type').$type<MediaType>().notNull().default('movie'),
+    tmdb_id: integer('tmdb_id').notNull(),
     score: real('score').notNull(),
     rank: integer('rank').notNull(),
     reasons: text('reasons', { mode: 'json' }).$type<string[]>().notNull().default([]),
   },
-  (table) => [primaryKey({ columns: [table.user_id, table.scope, table.tmdb_id] })],
+  (table) => [
+    primaryKey({ columns: [table.user_id, table.scope, table.media_type, table.tmdb_id] }),
+    foreignKey({
+      columns: [table.media_type, table.tmdb_id],
+      foreignColumns: [titles.media_type, titles.tmdb_id],
+    }),
+  ],
 )
 
 export const apiCache = sqliteTable('api_cache', {
@@ -472,14 +534,19 @@ export const aiPicks = sqliteTable(
     user_id: integer('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    tmdb_id: integer('tmdb_id')
-      .notNull()
-      .references(() => titles.tmdb_id),
+    media_type: text('media_type').$type<MediaType>().notNull().default('movie'),
+    tmdb_id: integer('tmdb_id').notNull(),
     why: text('why').notNull(),
     rating: real('rating'),
     added: integer('added', { mode: 'boolean' }).notNull().default(true),
   },
-  (table) => [primaryKey({ columns: [table.user_id, table.tmdb_id] })],
+  (table) => [
+    primaryKey({ columns: [table.user_id, table.media_type, table.tmdb_id] }),
+    foreignKey({
+      columns: [table.media_type, table.tmdb_id],
+      foreignColumns: [titles.media_type, titles.tmdb_id],
+    }),
+  ],
 )
 
 export const explanations = sqliteTable(
@@ -488,13 +555,18 @@ export const explanations = sqliteTable(
     user_id: integer('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    tmdb_id: integer('tmdb_id')
-      .notNull()
-      .references(() => titles.tmdb_id),
+    media_type: text('media_type').$type<MediaType>().notNull().default('movie'),
+    tmdb_id: integer('tmdb_id').notNull(),
     text: text('text').notNull(),
     created_at: text('created_at').notNull(),
   },
-  (table) => [primaryKey({ columns: [table.user_id, table.tmdb_id] })],
+  (table) => [
+    primaryKey({ columns: [table.user_id, table.media_type, table.tmdb_id] }),
+    foreignKey({
+      columns: [table.media_type, table.tmdb_id],
+      foreignColumns: [titles.media_type, titles.tmdb_id],
+    }),
+  ],
 )
 
 export const opinionClashes = sqliteTable(
@@ -503,14 +575,19 @@ export const opinionClashes = sqliteTable(
     user_id: integer('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    tmdb_id: integer('tmdb_id')
-      .notNull()
-      .references(() => titles.tmdb_id),
+    media_type: text('media_type').$type<MediaType>().notNull().default('movie'),
+    tmdb_id: integer('tmdb_id').notNull(),
     text: text('text').notNull(),
     hypotheses: text('hypotheses', { mode: 'json' }).$type<ClashHypothesis[] | null>(),
     created_at: text('created_at').notNull(),
   },
-  (table) => [primaryKey({ columns: [table.user_id, table.tmdb_id] })],
+  (table) => [
+    primaryKey({ columns: [table.user_id, table.media_type, table.tmdb_id] }),
+    foreignKey({
+      columns: [table.media_type, table.tmdb_id],
+      foreignColumns: [titles.media_type, titles.tmdb_id],
+    }),
+  ],
 )
 
 export const outlierReviews = sqliteTable(
@@ -519,12 +596,17 @@ export const outlierReviews = sqliteTable(
     user_id: integer('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    tmdb_id: integer('tmdb_id')
-      .notNull()
-      .references(() => titles.tmdb_id),
+    media_type: text('media_type').$type<MediaType>().notNull().default('movie'),
+    tmdb_id: integer('tmdb_id').notNull(),
     reviewed_at: text('reviewed_at').notNull(),
   },
-  (table) => [primaryKey({ columns: [table.user_id, table.tmdb_id] })],
+  (table) => [
+    primaryKey({ columns: [table.user_id, table.media_type, table.tmdb_id] }),
+    foreignKey({
+      columns: [table.media_type, table.tmdb_id],
+      foreignColumns: [titles.media_type, titles.tmdb_id],
+    }),
+  ],
 )
 
 export const llmCalls = sqliteTable(

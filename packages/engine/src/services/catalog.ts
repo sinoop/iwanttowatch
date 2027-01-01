@@ -20,7 +20,7 @@ import {
   type PersonRef,
   type TitleRecord,
 } from '@iwanttowatch/core'
-import { eq, inArray } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
 import type { EngineRuntime } from '../context'
 import { DrizzleApiCacheStore, getSetting, titles, utcnowIso, type EngineDb, type TitleRow } from '../db'
 
@@ -144,12 +144,19 @@ export function storeTitleDetails(
     collection_name: fields.collection_name ?? null,
     fetched_at,
   }
-  const { tmdb_id: _ignored, ...updateSet } = values
+  const { media_type: _mt, tmdb_id: _ignored, ...updateSet } = {
+    media_type: 'movie' as const,
+    ...values,
+  }
   db.insert(titles)
-    .values(values)
-    .onConflictDoUpdate({ target: titles.tmdb_id, set: updateSet })
+    .values({ media_type: 'movie', ...values })
+    .onConflictDoUpdate({ target: [titles.media_type, titles.tmdb_id], set: updateSet })
     .run()
-  return db.select().from(titles).where(eq(titles.tmdb_id, tmdbId)).get()!
+  return db
+    .select()
+    .from(titles)
+    .where(and(eq(titles.media_type, 'movie'), eq(titles.tmdb_id, tmdbId)))
+    .get()!
 }
 
 export async function ensureTitle(
@@ -157,7 +164,11 @@ export async function ensureTitle(
   tmdb: TmdbClient,
   tmdbId: number,
 ): Promise<TitleRow> {
-  const existing = db.select().from(titles).where(eq(titles.tmdb_id, tmdbId)).get()
+  const existing = db
+    .select()
+    .from(titles)
+    .where(and(eq(titles.media_type, 'movie'), eq(titles.tmdb_id, tmdbId)))
+    .get()
   if (existing && !isTitleStale(existing)) return existing
   const details = await fetchTitleDetails(tmdb, tmdbId)
   return storeTitleDetails(db, tmdbId, details)

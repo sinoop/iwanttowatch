@@ -2102,6 +2102,14 @@
       "FeedItem": {
         "type": "object",
         "properties": {
+          "media_type": {
+            "type": "string",
+            "enum": [
+              "movie",
+              "tv"
+            ],
+            "default": "movie"
+          },
           "tmdb_id": {
             "type": "integer"
           },
@@ -2126,6 +2134,12 @@
               "null"
             ]
           },
+          "last_air_date": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "status": {
             "type": [
               "string",
@@ -2133,6 +2147,12 @@
             ]
           },
           "runtime": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "number_of_seasons": {
             "type": [
               "integer",
               "null"
@@ -2341,8 +2361,22 @@
       "TitleDetail": {
         "type": "object",
         "properties": {
+          "media_type": {
+            "type": "string",
+            "enum": [
+              "movie",
+              "tv"
+            ],
+            "default": "movie"
+          },
           "tmdb_id": {
             "type": "integer"
+          },
+          "tvdb_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "title": {
             "type": "string"
@@ -2365,7 +2399,25 @@
               "null"
             ]
           },
+          "last_air_date": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "in_production": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "status": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tv_type": {
             "type": [
               "string",
               "null"
@@ -2376,6 +2428,30 @@
               "integer",
               "null"
             ]
+          },
+          "episode_run_time": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "number_of_seasons": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "number_of_episodes": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "networks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "certificate": {
             "type": [
@@ -2414,6 +2490,30 @@
             }
           },
           "directors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "profile_path": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ]
+            }
+          },
+          "creators": {
             "type": "array",
             "items": {
               "type": "object",
@@ -4857,6 +4957,14 @@
             "items": {
               "type": "object",
               "properties": {
+                "media_type": {
+                  "type": "string",
+                  "enum": [
+                    "movie",
+                    "tv"
+                  ],
+                  "default": "movie"
+                },
                 "tmdb_id": {
                   "type": "integer"
                 },
@@ -4955,6 +5063,14 @@
             "items": {
               "type": "object",
               "properties": {
+                "media_type": {
+                  "type": "string",
+                  "enum": [
+                    "movie",
+                    "tv"
+                  ],
+                  "default": "movie"
+                },
                 "tmdb_id": {
                   "type": "integer"
                 },
@@ -4995,6 +5111,14 @@
             "items": {
               "type": "object",
               "properties": {
+                "media_type": {
+                  "type": "string",
+                  "enum": [
+                    "movie",
+                    "tv"
+                  ],
+                  "default": "movie"
+                },
                 "tmdb_id": {
                   "type": "integer"
                 },
@@ -7645,6 +7769,14 @@
                       "items": {
                         "type": "object",
                         "properties": {
+                          "media_type": {
+                            "type": "string",
+                            "enum": [
+                              "movie",
+                              "tv"
+                            ],
+                            "default": "movie"
+                          },
                           "tmdb_id": {
                             "type": "integer"
                           },
@@ -7713,6 +7845,14 @@
                       "items": {
                         "type": "object",
                         "properties": {
+                          "media_type": {
+                            "type": "string",
+                            "enum": [
+                              "movie",
+                              "tv"
+                            ],
+                            "default": "movie"
+                          },
                           "tmdb_id": {
                             "type": "integer"
                           },
@@ -7882,6 +8022,14 @@
                   "items": {
                     "type": "object",
                     "properties": {
+                      "media_type": {
+                        "type": "string",
+                        "enum": [
+                          "movie",
+                          "tv"
+                        ],
+                        "default": "movie"
+                      },
                       "tmdb_id": {
                         "type": "integer"
                       },
@@ -8546,6 +8694,14 @@
                       "items": {
                         "type": "object",
                         "properties": {
+                          "media_type": {
+                            "type": "string",
+                            "enum": [
+                              "movie",
+                              "tv"
+                            ],
+                            "default": "movie"
+                          },
                           "tmdb_id": {
                             "type": "integer"
                           },

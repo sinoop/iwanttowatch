@@ -68,6 +68,7 @@ export function createHomeAssistantKey(db: EngineDb): string {
 }
 
 const HomeAssistantMovieSchema = z.object({
+  media_type: z.enum(['movie', 'tv']).default('movie'),
   tmdb_id: z.number().int(),
   title: z.string(),
   year: z.number().int().nullable().default(null),
@@ -210,6 +211,7 @@ function buildHomeAssistantMovie(
   servicesByTmdb: ReadonlyMap<number, string[]>,
 ) {
   return {
+    media_type: title.media_type,
     tmdb_id: title.tmdb_id,
     title: title.title,
     year: title.year,
@@ -412,6 +414,7 @@ export function createIntegrationsRouter(runtime: EngineRuntime): OpenAPIHono {
             ? ((cand as { overview?: string }).overview || null)
             : null
         return {
+          media_type: cached ? cached.media_type : ('movie' as const),
           tmdb_id: cand.tmdb_id,
           title: cached ? cached.title : cand.title,
           year: cached ? cached.year : cand.year,

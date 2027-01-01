@@ -17,6 +17,7 @@ import {
   ErrorSchema,
   FeedbackKindSchema,
   LanguageCodeSchema,
+  MediaTypeSchema,
   ReactionSchema,
   RegionCodeSchema,
   readMultipartForm,
@@ -42,6 +43,7 @@ const ExportedProfileSchema = z.object({
 
 const ExportedEntrySchema = z
   .object({
+    media_type: MediaTypeSchema.default('movie'),
     tmdb_id: z.number().int(),
     title: z.string().default(''),
     year: z.number().int().nullable().default(null),
@@ -67,6 +69,7 @@ const ExportedEntrySchema = z
   })
 
 const ExportedFeedbackSchema = z.object({
+  media_type: MediaTypeSchema.default('movie'),
   tmdb_id: z.number().int(),
   title: z.string().default(''),
   kind: FeedbackKindSchema,
@@ -75,6 +78,7 @@ const ExportedFeedbackSchema = z.object({
 })
 
 const ExportedShortlistItemSchema = z.object({
+  media_type: MediaTypeSchema.default('movie'),
   tmdb_id: z.number().int(),
   title: z.string().default(''),
   added_at: z.string(),
@@ -129,21 +133,30 @@ export function createBackupRouter(runtime: EngineRuntime): OpenAPIHono {
       const entryRows = db
         .select({ entry: userTitles, title: titles })
         .from(userTitles)
-        .innerJoin(titles, eq(titles.tmdb_id, userTitles.tmdb_id))
+        .innerJoin(
+          titles,
+          and(eq(titles.media_type, userTitles.media_type), eq(titles.tmdb_id, userTitles.tmdb_id)),
+        )
         .where(eq(userTitles.user_id, user.id))
-        .orderBy(asc(userTitles.tmdb_id), asc(userTitles.source))
+        .orderBy(asc(userTitles.media_type), asc(userTitles.tmdb_id), asc(userTitles.source))
         .all()
       const fbRows = db
         .select({ fb: feedback, title: titles })
         .from(feedback)
-        .innerJoin(titles, eq(titles.tmdb_id, feedback.tmdb_id))
+        .innerJoin(
+          titles,
+          and(eq(titles.media_type, feedback.media_type), eq(titles.tmdb_id, feedback.tmdb_id)),
+        )
         .where(eq(feedback.user_id, user.id))
-        .orderBy(asc(feedback.tmdb_id))
+        .orderBy(asc(feedback.media_type), asc(feedback.tmdb_id))
         .all()
       const slRows = db
         .select({ sl: shortlist, title: titles })
         .from(shortlist)
-        .innerJoin(titles, eq(titles.tmdb_id, shortlist.tmdb_id))
+        .innerJoin(
+          titles,
+          and(eq(titles.media_type, shortlist.media_type), eq(titles.tmdb_id, shortlist.tmdb_id)),
+        )
         .where(eq(shortlist.user_id, user.id))
         .orderBy(asc(shortlist.added_at))
         .all()
@@ -168,6 +181,7 @@ export function createBackupRouter(runtime: EngineRuntime): OpenAPIHono {
           birth_year: user.birth_year,
         },
         entries: entryRows.map(({ entry, title }) => ({
+          media_type: entry.media_type,
           tmdb_id: entry.tmdb_id,
           title: title.title,
           year: title.year,
@@ -182,6 +196,7 @@ export function createBackupRouter(runtime: EngineRuntime): OpenAPIHono {
           note: entry.note,
         })),
         feedback: fbRows.map(({ fb, title }) => ({
+          media_type: fb.media_type,
           tmdb_id: fb.tmdb_id,
           title: title.title,
           kind: fb.kind as z.infer<typeof FeedbackKindSchema>,
@@ -189,6 +204,7 @@ export function createBackupRouter(runtime: EngineRuntime): OpenAPIHono {
           created_at: fb.created_at,
         })),
         shortlist: slRows.map(({ sl, title }) => ({
+          media_type: sl.media_type,
           tmdb_id: sl.tmdb_id,
           title: title.title,
           added_at: sl.added_at,
@@ -292,6 +308,7 @@ export function createBackupRouter(runtime: EngineRuntime): OpenAPIHono {
           .where(
             and(
               eq(userTitles.user_id, user.id),
+              eq(userTitles.media_type, item.media_type),
               eq(userTitles.tmdb_id, item.tmdb_id),
               eq(userTitles.source, item.source),
             ),
@@ -318,6 +335,7 @@ export function createBackupRouter(runtime: EngineRuntime): OpenAPIHono {
             .insert(userTitles)
             .values({
               user_id: user.id,
+              media_type: item.media_type,
               tmdb_id: item.tmdb_id,
               source: item.source,
               rating: item.rating,
@@ -340,13 +358,14 @@ export function createBackupRouter(runtime: EngineRuntime): OpenAPIHono {
           .insert(feedback)
           .values({
             user_id: user.id,
+            media_type: fb.media_type,
             tmdb_id: fb.tmdb_id,
             kind: fb.kind,
             until: fb.until,
             created_at: fb.created_at,
           })
           .onConflictDoUpdate({
-            target: [feedback.user_id, feedback.tmdb_id],
+            target: [feedback.user_id, feedback.media_type, feedback.tmdb_id],
             set: { kind: fb.kind, until: fb.until, created_at: fb.created_at },
           })
           .run()
@@ -356,9 +375,14 @@ export function createBackupRouter(runtime: EngineRuntime): OpenAPIHono {
         if (!titleMap.has(saved.tmdb_id)) continue
         runtime.db
           .insert(shortlist)
-          .values({ user_id: user.id, tmdb_id: saved.tmdb_id, added_at: saved.added_at })
+          .values({
+            user_id: user.id,
+            media_type: saved.media_type,
+            tmdb_id: saved.tmdb_id,
+            added_at: saved.added_at,
+          })
           .onConflictDoUpdate({
-            target: [shortlist.user_id, shortlist.tmdb_id],
+            target: [shortlist.user_id, shortlist.media_type, shortlist.tmdb_id],
             set: { added_at: saved.added_at },
           })
           .run()
