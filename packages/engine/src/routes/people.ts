@@ -1,4 +1,5 @@
 import { OpenAPIHono, createRoute, z } from '@hono/zod-openapi'
+import { classifyItemType, titleKey, type MediaType } from '@iwanttowatch/core'
 import { and, desc, eq, inArray } from 'drizzle-orm'
 import type { EngineRuntime } from '../context'
 import {
@@ -10,7 +11,13 @@ import {
   userTitles,
   utcnowIso,
 } from '../db'
-import { OfferSchema, requireTmdb, requireUser } from '../schemas'
+import {
+  ItemBadgeTypeSchema,
+  MediaTypeSchema,
+  OfferSchema,
+  requireTmdb,
+  requireUser,
+} from '../schemas'
 import { watchableOffers } from '../services/availability'
 import { LOOKUP_CACHE_MS, ensureTitles } from '../services/catalog'
 import { libraryOwners } from '../services/children'
@@ -53,6 +60,8 @@ const PeopleTasteOverviewSchema = z.object({
 
 const PersonCreditSchema = z
   .object({
+    media_type: MediaTypeSchema.default('movie'),
+    item_type: ItemBadgeTypeSchema.default('movie'),
     tmdb_id: z.number().int(),
     title: z.string(),
     original_title: z.string(),
@@ -255,17 +264,19 @@ export function createPeopleRouter(runtime: EngineRuntime): OpenAPIHono {
       const tmdb = requireTmdb(runtime)
       const data = await tmdb.get<Record<string, unknown>>(
         `/person/${person_id}`,
-        { append_to_response: 'movie_credits' },
+        { append_to_response: 'combined_credits' },
         LOOKUP_CACHE_MS,
       )
 
-      const creditsObj = (data.movie_credits ?? {}) as {
+      const creditsObj = (data.combined_credits ?? data.movie_credits ?? {}) as {
         cast?: Record<string, unknown>[]
         crew?: Record<string, unknown>[]
       }
+      const EXCLUDED_TV_GENRE_IDS = new Set([10763, 10764, 10766, 10767])
       const merged = new Map<
-        number,
+        string,
         {
+          media_type: MediaType
           tmdb_id: number
           title: string
           original_title: string
@@ -278,16 +289,26 @@ export function createPeopleRouter(runtime: EngineRuntime): OpenAPIHono {
           vote_average: number | null
           vote_count: number | null
           popularity: number
+          genre_ids: number[]
         }
       >()
 
       const upsertCredit = (raw: Record<string, unknown>, department: string, roleLabel: string) => {
         const id = Number(raw.id)
         if (!Number.isInteger(id) || id <= 0) return
-        const rel = typeof raw.release_date === 'string' && /^\d{4}/.test(raw.release_date)
-          ? Number.parseInt(raw.release_date.slice(0, 4), 10)
-          : null
-        const existing = merged.get(id)
+        const mediaType: MediaType = raw.media_type === 'tv' ? 'tv' : 'movie'
+        const genreIds = Array.isArray(raw.genre_ids) ? (raw.genre_ids as number[]).map(Number) : []
+        if (mediaType === 'tv' && genreIds.some((gid) => EXCLUDED_TV_GENRE_IDS.has(gid))) return
+        const dateStr =
+          mediaType === 'tv'
+            ? (raw.first_air_date ?? raw.release_date)
+            : (raw.release_date ?? raw.first_air_date)
+        const rel =
+          typeof dateStr === 'string' && /^\d{4}/.test(dateStr)
+            ? Number.parseInt(dateStr.slice(0, 4), 10)
+            : null
+        const key = titleKey(mediaType, id)
+        const existing = merged.get(key)
         if (existing) {
           existing.roles.add(roleLabel)
           if (department === 'Directing' && !existing.job) existing.job = 'Director'
@@ -296,10 +317,13 @@ export function createPeopleRouter(runtime: EngineRuntime): OpenAPIHono {
           }
           return
         }
-        merged.set(id, {
+        merged.set(key, {
+          media_type: mediaType,
           tmdb_id: id,
-          title: String(raw.title || raw.original_title || ''),
-          original_title: String(raw.original_title || raw.title || ''),
+          title: String(raw.title || raw.name || raw.original_title || raw.original_name || ''),
+          original_title: String(
+            raw.original_title || raw.original_name || raw.title || raw.name || '',
+          ),
           year: rel,
           poster_path: typeof raw.poster_path === 'string' ? raw.poster_path : null,
           character: typeof raw.character === 'string' && raw.character ? raw.character : null,
@@ -309,6 +333,7 @@ export function createPeopleRouter(runtime: EngineRuntime): OpenAPIHono {
           vote_average: typeof raw.vote_average === 'number' ? raw.vote_average : null,
           vote_count: typeof raw.vote_count === 'number' ? raw.vote_count : null,
           popularity: typeof raw.popularity === 'number' ? raw.popularity : 0,
+          genre_ids: genreIds,
         })
       }
 
@@ -323,7 +348,7 @@ export function createPeopleRouter(runtime: EngineRuntime): OpenAPIHono {
         upsertCredit(item, 'Acting', 'Actor')
       }
 
-      const creditIds = [...merged.keys()]
+      const creditIds = [...new Set([...merged.values()].map((c) => c.tmdb_id))]
       const titleMap = new Map(
         creditIds.length > 0
           ? runtime.db
@@ -331,7 +356,7 @@ export function createPeopleRouter(runtime: EngineRuntime): OpenAPIHono {
               .from(titles)
               .where(inArray(titles.tmdb_id, creditIds))
               .all()
-              .map((t) => [t.tmdb_id, t])
+              .map((t) => [titleKey(t.media_type, t.tmdb_id), t])
           : [],
       )
       const recMap = new Map(
@@ -341,7 +366,7 @@ export function createPeopleRouter(runtime: EngineRuntime): OpenAPIHono {
               .from(recommendations)
               .where(and(eq(recommendations.user_id, user.id), inArray(recommendations.tmdb_id, creditIds)))
               .all()
-              .map((r) => [r.tmdb_id, r.score])
+              .map((r) => [titleKey(r.media_type, r.tmdb_id), r.score])
           : [],
       )
       const utRows =
@@ -352,23 +377,24 @@ export function createPeopleRouter(runtime: EngineRuntime): OpenAPIHono {
               .where(and(eq(userTitles.user_id, user.id), inArray(userTitles.tmdb_id, creditIds)))
               .all()
           : []
-      const userByTmdb = new Map<number, { rating: number | null; reaction: string | null; watched: boolean }>()
+      const userByKey = new Map<string, { rating: number | null; reaction: string | null; watched: boolean }>()
       for (const r of utRows) {
-        const cur = userByTmdb.get(r.tmdb_id) ?? { rating: null, reaction: null, watched: false }
+        const k = titleKey(r.media_type, r.tmdb_id)
+        const cur = userByKey.get(k) ?? { rating: null, reaction: null, watched: false }
         if (r.rating !== null) cur.rating = r.rating
         if (r.reaction !== null) cur.reaction = r.reaction
         if (r.watched || r.rating !== null || r.reaction !== null) cur.watched = true
-        userByTmdb.set(r.tmdb_id, cur)
+        userByKey.set(k, cur)
       }
       const owners = libraryOwners(runtime.db, user)
       const inLib = new Set(
         owners.length > 0 && creditIds.length > 0
           ? runtime.db
-              .select({ tmdb_id: libraryItems.tmdb_id })
+              .select({ media_type: libraryItems.media_type, tmdb_id: libraryItems.tmdb_id })
               .from(libraryItems)
               .where(and(inArray(libraryItems.user_id, owners), inArray(libraryItems.tmdb_id, creditIds)))
               .all()
-              .map((r) => r.tmdb_id!)
+              .map((r) => titleKey(r.media_type, r.tmdb_id!))
           : [],
       )
       const availMap = new Map(
@@ -383,7 +409,7 @@ export function createPeopleRouter(runtime: EngineRuntime): OpenAPIHono {
                 ),
               )
               .all()
-              .map((a) => [a.tmdb_id, a])
+              .map((a) => [titleKey(a.media_type, a.tmdb_id), a])
           : [],
       )
 
@@ -394,17 +420,18 @@ export function createPeopleRouter(runtime: EngineRuntime): OpenAPIHono {
       let dislikedCount = 0
 
       const filmography = [...merged.values()].map((c) => {
-        const local = titleMap.get(c.tmdb_id)
-        const ut = userByTmdb.get(c.tmdb_id)
+        const k = titleKey(c.media_type, c.tmdb_id)
+        const local = titleMap.get(k)
+        const ut = userByKey.get(k)
         if (ut?.rating != null) ratingsForAffinity.push(ut.rating)
         if (ut?.reaction === 'loved') lovedCount++
         else if (ut?.reaction === 'liked') likedCount++
         else if (ut?.reaction === 'okay') okayCount++
         else if (ut?.reaction === 'disliked') dislikedCount++
 
-        const av = availMap.get(c.tmdb_id)
+        const av = availMap.get(k)
         const playable = watchableOffers(av?.offers ?? [], user.subscriptions)
-        const recScore = recMap.get(c.tmdb_id) ?? getCachedSingleScore(user.id, c.tmdb_id)
+        const recScore = recMap.get(k) ?? getCachedSingleScore(user.id, c.tmdb_id, c.media_type)
         const imdbVotes = local?.imdb_votes ?? null
         const voteCount = c.vote_count ?? 0
         const popularityScore =
@@ -412,7 +439,17 @@ export function createPeopleRouter(runtime: EngineRuntime): OpenAPIHono {
           Math.log10(voteCount + 1) * 10 +
           Math.min(c.popularity, 100) * 0.2
 
+        const itemType = local
+          ? classifyItemType(local)
+          : classifyItemType({
+              media_type: c.media_type,
+              genres: c.genre_ids.includes(99) ? ['Documentary'] : [],
+              keywords: [],
+            })
+
         return {
+          media_type: c.media_type,
+          item_type: itemType,
           tmdb_id: c.tmdb_id,
           title: c.title,
           original_title: c.original_title,
@@ -432,7 +469,7 @@ export function createPeopleRouter(runtime: EngineRuntime): OpenAPIHono {
           user_rating: ut?.rating ?? null,
           user_reaction: ut?.reaction ?? null,
           watched: Boolean(ut?.watched),
-          in_library: inLib.has(c.tmdb_id),
+          in_library: inLib.has(k),
           streaming_services: playable.map((o) => o.name),
           streaming_offers: playable,
         }

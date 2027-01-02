@@ -10,11 +10,15 @@ import {
   extractCollectionFields,
   extractTitleFields,
   extractTrailerKey,
+  extractTvTitleFields,
   movieCandidate,
   personCandidate,
   selectTitleMatch,
+  titleKey,
   titleSimilarity,
+  tvCandidate,
   type LlmProvider,
+  type MediaType,
   type MovieCandidate,
   type PersonCandidate,
   type PersonRef,
@@ -29,6 +33,8 @@ export const TITLE_REFRESH_AFTER_MS = 30 * 24 * 3600 * 1000
 export const LOOKUP_CACHE_MS = 30 * 24 * 3600 * 1000
 export const COLLECTION_CACHE_MS = 7 * 24 * 3600 * 1000
 export const DETAIL_APPENDS = 'credits,keywords,translations,alternative_titles,release_dates,videos'
+export const TV_DETAIL_APPENDS =
+  'aggregate_credits,credits,keywords,translations,alternative_titles,content_ratings,videos,external_ids'
 const CONCURRENCY = 8
 
 export function tmdbClientFromSettings(runtime: EngineRuntime): TmdbClient | null {
@@ -48,23 +54,33 @@ export function tmdbClientFromSettings(runtime: EngineRuntime): TmdbClient | nul
 
 export function rowToTitleRecord(row: TitleRow): TitleRecord {
   return {
+    media_type: row.media_type,
     tmdb_id: row.tmdb_id,
     imdb_id: row.imdb_id,
+    tvdb_id: row.tvdb_id,
     title: row.title,
     original_title: row.original_title,
     original_language: row.original_language,
     spoken_languages: row.spoken_languages,
     origin_countries: row.origin_countries,
     release_date: row.release_date,
+    last_air_date: row.last_air_date,
+    in_production: row.in_production,
     status: row.status,
+    tv_type: row.tv_type,
     year: row.year,
     runtime: row.runtime,
+    episode_run_time: row.episode_run_time,
+    number_of_seasons: row.number_of_seasons,
+    number_of_episodes: row.number_of_episodes,
     overview: row.overview,
     tagline: row.tagline,
     genres: row.genres,
     keywords: row.keywords,
+    networks: row.networks,
     cast: row.cast,
     directors: row.directors,
+    creators: row.creators,
     writers: row.writers,
     alternative_titles: row.alternative_titles,
     translations: row.translations,
@@ -94,7 +110,11 @@ export function isTitleStale(row: TitleRow): boolean {
 export async function fetchTitleDetails(
   tmdb: TmdbClient,
   tmdbId: number,
+  mediaType: MediaType = 'movie',
 ): Promise<Record<string, unknown>> {
+  if (mediaType === 'tv') {
+    return tmdb.get(`/tv/${tmdbId}`, { append_to_response: TV_DETAIL_APPENDS })
+  }
   return tmdb.get(`/movie/${tmdbId}`, { append_to_response: DETAIL_APPENDS })
 }
 
@@ -109,27 +129,38 @@ export function storeTitleDetails(
   db: EngineDb,
   tmdbId: number,
   details: Record<string, unknown>,
+  mediaType: MediaType = 'movie',
 ): TitleRow {
-  const fields = extractTitleFields(details)
+  const fields = mediaType === 'tv' ? extractTvTitleFields(details) : extractTitleFields(details)
   const fetched_at = utcnowIso()
   const values = {
+    media_type: mediaType,
     tmdb_id: tmdbId,
     imdb_id: fields.imdb_id ?? null,
+    tvdb_id: fields.tvdb_id ?? null,
     title: fields.title,
     original_title: fields.original_title,
     original_language: fields.original_language,
     spoken_languages: fields.spoken_languages ?? [],
     origin_countries: fields.origin_countries ?? [],
     release_date: fields.release_date ?? null,
+    last_air_date: fields.last_air_date ?? null,
+    in_production: fields.in_production ?? null,
     status: fields.status ?? null,
+    tv_type: fields.tv_type ?? null,
     year: fields.year ?? null,
     runtime: fields.runtime ?? null,
+    episode_run_time: fields.episode_run_time ?? null,
+    number_of_seasons: fields.number_of_seasons ?? null,
+    number_of_episodes: fields.number_of_episodes ?? null,
     overview: fields.overview,
     tagline: fields.tagline ?? '',
     genres: fields.genres,
     keywords: fields.keywords,
+    networks: fields.networks ?? [],
     cast: fields.cast,
     directors: fields.directors,
+    creators: fields.creators ?? [],
     writers: fields.writers,
     alternative_titles: fields.alternative_titles ?? [],
     translations: fields.translations ?? {},
@@ -144,18 +175,15 @@ export function storeTitleDetails(
     collection_name: fields.collection_name ?? null,
     fetched_at,
   }
-  const { media_type: _mt, tmdb_id: _ignored, ...updateSet } = {
-    media_type: 'movie' as const,
-    ...values,
-  }
+  const { media_type: _mt, tmdb_id: _ignored, ...updateSet } = values
   db.insert(titles)
-    .values({ media_type: 'movie', ...values })
+    .values(values)
     .onConflictDoUpdate({ target: [titles.media_type, titles.tmdb_id], set: updateSet })
     .run()
   return db
     .select()
     .from(titles)
-    .where(and(eq(titles.media_type, 'movie'), eq(titles.tmdb_id, tmdbId)))
+    .where(and(eq(titles.media_type, mediaType), eq(titles.tmdb_id, tmdbId)))
     .get()!
 }
 
@@ -163,15 +191,16 @@ export async function ensureTitle(
   db: EngineDb,
   tmdb: TmdbClient,
   tmdbId: number,
+  mediaType: MediaType = 'movie',
 ): Promise<TitleRow> {
   const existing = db
     .select()
     .from(titles)
-    .where(and(eq(titles.media_type, 'movie'), eq(titles.tmdb_id, tmdbId)))
+    .where(and(eq(titles.media_type, mediaType), eq(titles.tmdb_id, tmdbId)))
     .get()
   if (existing && !isTitleStale(existing)) return existing
-  const details = await fetchTitleDetails(tmdb, tmdbId)
-  return storeTitleDetails(db, tmdbId, details)
+  const details = await fetchTitleDetails(tmdb, tmdbId, mediaType)
+  return storeTitleDetails(db, tmdbId, details, mediaType)
 }
 
 export async function mapWithConcurrency<T, R>(
@@ -195,6 +224,7 @@ export async function ensureTitles(
   db: EngineDb,
   tmdb: TmdbClient,
   tmdbIds: readonly number[],
+  mediaType: MediaType = 'movie',
 ): Promise<Map<number, TitleRow>> {
   const uniqueIds = [...new Set(tmdbIds)]
   const map = new Map<number, TitleRow>()
@@ -203,7 +233,11 @@ export async function ensureTitles(
   // SQLite variable limit safety: chunk IN queries by 500
   for (let i = 0; i < uniqueIds.length; i += 500) {
     const chunk = uniqueIds.slice(i, i + 500)
-    const rows = db.select().from(titles).where(inArray(titles.tmdb_id, chunk)).all()
+    const rows = db
+      .select()
+      .from(titles)
+      .where(and(eq(titles.media_type, mediaType), inArray(titles.tmdb_id, chunk)))
+      .all()
     for (const row of rows) map.set(row.tmdb_id, row)
   }
 
@@ -216,7 +250,7 @@ export async function ensureTitles(
   // Fetch all network data BEFORE writing to SQLite (avoids holding write lock during HTTP).
   const fetched = await mapWithConcurrency(due, CONCURRENCY, async (id) => {
     try {
-      return await fetchTitleDetails(tmdb, id)
+      return await fetchTitleDetails(tmdb, id, mediaType)
     } catch (err) {
       if (err instanceof TmdbNotFound) return null
       throw err
@@ -226,7 +260,7 @@ export async function ensureTitles(
   for (let i = 0; i < due.length; i++) {
     const details = fetched[i]
     if (details) {
-      const stored = storeTitleDetails(db, due[i]!, details)
+      const stored = storeTitleDetails(db, due[i]!, details, mediaType)
       map.set(due[i]!, stored)
     }
   }
@@ -243,12 +277,12 @@ export async function backfillTitleMetadata(
   )
   const needsTrailer = row.trailer_key === null
   const needsBackdrop = row.backdrop_path === null
-  const needsCollection = row.collection_id === null
+  const needsCollection = row.media_type === 'movie' && row.collection_id === null
   if (!needsProfiles && !needsTrailer && !needsBackdrop && !needsCollection) return row
 
   let details: Record<string, unknown>
   try {
-    details = await fetchTitleDetails(tmdb, row.tmdb_id)
+    details = await fetchTitleDetails(tmdb, row.tmdb_id, row.media_type)
   } catch (err) {
     if (err instanceof TmdbError) return row
     throw err
@@ -256,7 +290,10 @@ export async function backfillTitleMetadata(
 
   const patch: Partial<typeof titles.$inferInsert> = {}
   if (needsProfiles) {
-    const credits = (details.credits ?? {}) as { crew?: unknown[]; cast?: unknown[] }
+    const credits = (details.credits ?? details.aggregate_credits ?? {}) as {
+      crew?: unknown[]
+      cast?: unknown[]
+    }
     const byId = new Map<number, string | null>()
     for (const entry of [...(credits.crew ?? []), ...(credits.cast ?? [])]) {
       if (entry && typeof entry === 'object' && 'id' in entry) {
@@ -284,8 +321,15 @@ export async function backfillTitleMetadata(
     patch.collection_name = cname
   }
   if (Object.keys(patch).length > 0) {
-    db.update(titles).set(patch).where(eq(titles.tmdb_id, row.tmdb_id)).run()
-    return db.select().from(titles).where(eq(titles.tmdb_id, row.tmdb_id)).get()!
+    db.update(titles)
+      .set(patch)
+      .where(and(eq(titles.media_type, row.media_type), eq(titles.tmdb_id, row.tmdb_id)))
+      .run()
+    return db
+      .select()
+      .from(titles)
+      .where(and(eq(titles.media_type, row.media_type), eq(titles.tmdb_id, row.tmdb_id)))
+      .get()!
   }
   return row
 }
@@ -301,6 +345,19 @@ export async function searchMovies(
     LOOKUP_CACHE_MS,
   )
   return (data.results ?? []).map(movieCandidate)
+}
+
+export async function searchTv(
+  tmdb: TmdbClient,
+  query: string,
+  year: number | null = null,
+): Promise<MovieCandidate[]> {
+  const data = await tmdb.get<{ results?: Record<string, unknown>[] }>(
+    '/search/tv',
+    { query, first_air_date_year: year ?? undefined, include_adult: 'false' },
+    LOOKUP_CACHE_MS,
+  )
+  return (data.results ?? []).map(tvCandidate)
 }
 
 export async function searchPeople(
@@ -320,16 +377,32 @@ export async function searchCatalogAll(
   query: string,
   year: number | null = null,
 ): Promise<{ movies: MovieCandidate[]; people: PersonCandidate[] }> {
-  const [movies, people] = await Promise.all([
+  const [movies, tvShows, people] = await Promise.all([
     searchMovies(tmdb, query, year),
+    searchTv(tmdb, query, year).catch(() => [] as MovieCandidate[]),
     searchPeople(tmdb, query),
   ])
-  const seenIds = new Set(movies.map((m) => m.tmdb_id))
-  const combined = [...movies]
+  const seenKeys = new Set<string>()
+  const combined: MovieCandidate[] = []
+  // Interleave movies and TV shows by votes/relevance while keeping top matches first
+  for (const m of [...movies, ...tvShows]) {
+    const k = titleKey(m.media_type, m.tmdb_id)
+    if (!seenKeys.has(k)) {
+      seenKeys.add(k)
+      combined.push(m)
+    }
+  }
+  combined.sort((a, b) => {
+    const simA = titleSimilarity(query, a)
+    const simB = titleSimilarity(query, b)
+    if (Math.abs(simA - simB) >= 0.15) return simB - simA
+    return b.votes - a.votes
+  })
   for (const p of people) {
     for (const k of p.known_for) {
-      if (!seenIds.has(k.tmdb_id)) {
-        seenIds.add(k.tmdb_id)
+      const key = titleKey(k.media_type, k.tmdb_id)
+      if (!seenKeys.has(key)) {
+        seenKeys.add(key)
         combined.push(k)
       }
     }

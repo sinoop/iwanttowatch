@@ -24,6 +24,90 @@ export type MediaType = 'movie' | 'tv'
 export const MOVIE: MediaType = 'movie'
 export const TV: MediaType = 'tv'
 
+export type ContentType = 'movies' | 'series' | 'documentaries' | 'standup' | 'concerts' | 'all'
+export type ItemBadgeType =
+  | 'movie'
+  | 'web_series'
+  | 'documentary'
+  | 'docuseries'
+  | 'standup'
+  | 'concert'
+
+export function titleKey(mediaType: MediaType | undefined, tmdbId: number): string {
+  return `${mediaType ?? 'movie'}:${tmdbId}`
+}
+
+export function parseTitleKey(key: string): [MediaType, number] {
+  const idx = key.indexOf(':')
+  if (idx === -1) return ['movie', Number(key)]
+  const mt = key.slice(0, idx) === 'tv' ? 'tv' : 'movie'
+  return [mt, Number(key.slice(idx + 1))]
+}
+
+const STANDUP_KW = new Set([
+  'stand-up comedy',
+  'stand-up special',
+  'stand-up',
+  'stand up comedy',
+  'comedy special',
+  'stand up special',
+])
+const CONCERT_KW = new Set([
+  'concert film',
+  'concert',
+  'live concert',
+  'music tour',
+  'stage performance',
+  'live performance',
+  'theatre recording',
+  'stage production',
+  'opera',
+  'broadway',
+])
+
+export function classifyItemType(t: {
+  media_type?: MediaType | null
+  genres?: readonly string[] | null
+  keywords?: readonly string[] | null
+}): ItemBadgeType {
+  const genres = t.genres ?? []
+  const keywords = t.keywords ?? []
+  const isDoc = genres.some((g) => g.trim().toLowerCase() === 'documentary')
+  if (t.media_type === 'tv') {
+    return isDoc ? 'docuseries' : 'web_series'
+  }
+  if (keywords.some((k) => STANDUP_KW.has(k.trim().toLowerCase()))) return 'standup'
+  if (keywords.some((k) => CONCERT_KW.has(k.trim().toLowerCase()))) return 'concert'
+  if (isDoc) return 'documentary'
+  return 'movie'
+}
+
+export function matchesContentType(
+  itemType: ItemBadgeType,
+  contentType: string | null | undefined,
+): boolean {
+  switch (contentType) {
+    case 'all':
+      return true
+    case 'series':
+    case 'web_series':
+      return itemType === 'web_series'
+    case 'documentaries':
+      return itemType === 'documentary' || itemType === 'docuseries'
+    case 'standup':
+      return itemType === 'standup'
+    case 'concerts':
+      return itemType === 'concert'
+    case 'movies':
+    case null:
+    case undefined:
+    case '':
+      return itemType === 'movie'
+    default:
+      return itemType === 'movie'
+  }
+}
+
 /**
  * Minimal title record required by pure domain algorithms (recommender, tags,
  * moods, certificates, taste prompts). Both Drizzle Title rows and JSON fixtures

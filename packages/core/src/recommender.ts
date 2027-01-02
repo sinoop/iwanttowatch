@@ -395,20 +395,22 @@ export function ranks(values: Float64Array): Float64Array {
 
 export function qualityPrior(titles: readonly TitleRecord[]): Float64Array {
   const byLanguage = new Map<string, TitleRecord[]>()
-  const known = new Map<number, [number, number]>()
+  const known = new Map<string, [number, number]>()
   for (const t of titles) {
-    const grp = byLanguage.get(t.original_language)
+    const mt = t.media_type ?? 'movie'
+    const langKey = `${mt}:${t.original_language}`
+    const grp = byLanguage.get(langKey)
     if (grp) grp.push(t)
-    else byLanguage.set(t.original_language, [t])
+    else byLanguage.set(langKey, [t])
     const v = votesFor(t)
-    if (v) known.set(t.tmdb_id, v)
+    if (v) known.set(`${mt}:${t.tmdb_id}`, v)
   }
   const [overallMean, overallVotes] = voteNorms([...known.values()])
-  const averages = new Map<number, number>()
+  const averages = new Map<string, number>()
   for (const group of byLanguage.values()) {
     const voted: [number, number][] = []
     for (const t of group) {
-      const v = known.get(t.tmdb_id)
+      const v = known.get(`${t.media_type ?? 'movie'}:${t.tmdb_id}`)
       if (v) voted.push(v)
     }
     const own = voted.length / (voted.length + LANGUAGE_NORM_FILMS)
@@ -416,14 +418,16 @@ export function qualityPrior(titles: readonly TitleRecord[]): Float64Array {
     const meanVote = own * langMean + (1 - own) * overallMean
     const priorVotes = Math.exp(own * Math.log(langVotes) + (1 - own) * Math.log(overallVotes))
     for (const t of group) {
-      const [average, votes] = known.get(t.tmdb_id) ?? [0.0, 0]
+      const k = `${t.media_type ?? 'movie'}:${t.tmdb_id}`
+      const [average, votes] = known.get(k) ?? [0.0, 0]
       const denom = votes + priorVotes || 1
-      averages.set(t.tmdb_id, (votes * average + priorVotes * meanVote) / denom)
+      averages.set(k, (votes * average + priorVotes * meanVote) / denom)
     }
   }
   const values = new Float64Array(titles.length)
   for (let i = 0; i < titles.length; i++) {
-    values[i] = averages.get(titles[i]!.tmdb_id)!
+    const t = titles[i]!
+    values[i] = averages.get(`${t.media_type ?? 'movie'}:${t.tmdb_id}`)!
   }
   const r = ranks(values)
   const out = new Float64Array(titles.length)

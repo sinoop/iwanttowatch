@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react'
 import {
   api,
   fetchTitleDetail,
+  titleQueryKey,
+  type MediaType,
   ratingToReaction,
   type TitlePreview,
   useFavoritePerson,
@@ -15,7 +17,7 @@ import { MultiSelectBar, SelectModeButton, SelectionCheckboxOverlay } from './Mu
 import { selectionRingClass, useMultiSelect } from './useMultiSelect'
 import { JellyfinLogo, ProviderLogo } from './Streaming'
 import { ImdbBadge, MatchBadge } from './TitleDialog'
-import { Button, ErrorText, Poster } from './ui'
+import { Button, ErrorText, Poster, TypeBadge } from './ui'
 
 type PersonCredit = components['schemas']['PersonCredit']
 type PersonDetail = components['schemas']['PersonDetail']
@@ -182,9 +184,9 @@ function FilmCreditTile({
   ratingBusy?: boolean
   selecting?: boolean
   selected?: boolean
-  onPrefetchSchedule: (tmdbId: number) => void
+  onPrefetchSchedule: (tmdbId: number, mediaType?: MediaType) => void
   onPrefetchCancel: () => void
-  onPrefetchImmediate: (tmdbId: number) => void
+  onPrefetchImmediate: (tmdbId: number, mediaType?: MediaType) => void
   onSelect: (film: PersonCredit) => void
   onQuickRate: (film: PersonCredit, reaction: Reaction | 'watched') => void
   onToggleSelect: (tmdbId: number, shiftKey?: boolean) => void
@@ -220,9 +222,9 @@ function FilmCreditTile({
     >
       <button
         type="button"
-        onMouseEnter={selecting ? undefined : () => onPrefetchSchedule(film.tmdb_id)}
+        onMouseEnter={selecting ? undefined : () => onPrefetchSchedule(film.tmdb_id, film.media_type)}
         onMouseLeave={selecting ? undefined : onPrefetchCancel}
-        onFocus={selecting ? undefined : () => onPrefetchImmediate(film.tmdb_id)}
+        onFocus={selecting ? undefined : () => onPrefetchImmediate(film.tmdb_id, film.media_type)}
         onClick={(e) => (selecting ? onToggleSelect(film.tmdb_id, e.shiftKey) : onSelect(film))}
         aria-pressed={selecting ? selected : undefined}
         className={`block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${
@@ -239,6 +241,9 @@ function FilmCreditTile({
           title={film.title}
           className="w-full rounded-none"
         />
+        {!selecting && film.item_type && film.item_type !== 'movie' && (
+          <TypeBadge type={film.item_type} className="pointer-events-none absolute bottom-1.5 right-1.5" />
+        )}
 
         {selecting ? (
           <SelectionCheckboxOverlay selected={selected} />
@@ -411,7 +416,7 @@ function FilmCreditTile({
 interface PersonDialogProps {
   personId: number | null
   onClose: () => void
-  onSelectFilm?: (tmdbId: number) => void
+  onSelectFilm?: (tmdbId: number, mediaType?: MediaType) => void
   /** When opened from a film, returns to it; backLabel names that film. */
   onBack?: () => void
   backLabel?: string
@@ -633,21 +638,21 @@ export default function PersonDialog({
     queryClient,
   ])
 
-  const prefetchFilm = (tmdbId: number) => {
+  const prefetchFilm = (tmdbId: number, mediaType: MediaType = 'movie') => {
     void queryClient.prefetchQuery({
-      queryKey: ['title', tmdbId],
-      queryFn: () => fetchTitleDetail(tmdbId),
+      queryKey: titleQueryKey(tmdbId, mediaType),
+      queryFn: () => fetchTitleDetail(tmdbId, mediaType),
       staleTime: 60_000,
     })
   }
 
-  const schedulePrefetch = (tmdbId: number) => {
+  const schedulePrefetch = (tmdbId: number, mediaType: MediaType = 'movie') => {
     if (prefetchTimer.current !== null) {
       window.clearTimeout(prefetchTimer.current)
     }
     prefetchTimer.current = window.setTimeout(() => {
       prefetchTimer.current = null
-      prefetchFilm(tmdbId)
+      prefetchFilm(tmdbId, mediaType)
     }, 120)
   }
 
@@ -673,7 +678,7 @@ export default function PersonDialog({
           : null,
     })
     if (onSelectFilm) {
-      onSelectFilm(film.tmdb_id)
+      onSelectFilm(film.tmdb_id, film.media_type)
     }
   }
 
@@ -683,7 +688,7 @@ export default function PersonDialog({
       queryClient.setQueryData<PersonDetail | null>(['person', activePersonId], (current) => {
         if (!current) return current
         const patchCredit = (credit: PersonCredit): PersonCredit =>
-          credit.tmdb_id === film.tmdb_id
+          credit.tmdb_id === film.tmdb_id && (credit.media_type ?? 'movie') === (film.media_type ?? 'movie')
             ? { ...credit, watched: true, user_reaction: nextReaction }
             : credit
         return {
@@ -694,6 +699,7 @@ export default function PersonDialog({
     }
     quickRate.mutate({
       tmdbId: film.tmdb_id,
+      mediaType: film.media_type,
       reaction: nextReaction,
       watched: true,
     })

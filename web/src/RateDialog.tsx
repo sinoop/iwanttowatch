@@ -1,6 +1,6 @@
 import type { Reaction, TitleReaction } from '@iwanttowatch/api-client'
 import { useEffect, useRef, useState } from 'react'
-import { useReaction } from './api'
+import { useReaction, type MediaType } from './api'
 import { TagIcon } from './TagIcon'
 import { Button, ErrorText, Poster } from './ui'
 
@@ -190,13 +190,15 @@ export function RatingHeaderDock({
   className = '',
   showHint = false,
   onChanged,
+  mediaType = 'movie',
 }: {
   tmdbId: number
   className?: string
   showHint?: boolean
   onChanged?: () => void
+  mediaType?: MediaType
 }) {
-  const { film, save, remove } = useReaction(tmdbId)
+  const { film, save, remove } = useReaction(tmdbId, mediaType)
   const [isExpanded, setIsExpanded] = useState(false)
   const [hovered, setHovered] = useState<Reaction | 'watched' | null>(null)
   const dockRef = useRef<HTMLDivElement>(null)
@@ -578,12 +580,14 @@ export function SentimentTagsCard({
   tmdbId,
   className = '',
   onChanged,
+  mediaType = 'movie',
 }: {
   tmdbId: number
   className?: string
   onChanged?: () => void
+  mediaType?: MediaType
 }) {
-  const { film, error, save } = useReaction(tmdbId)
+  const { film, error, save } = useReaction(tmdbId, mediaType)
   const [note, setNote] = useState<string | null>(null)
   const [showNote, setShowNote] = useState(false)
 
@@ -700,8 +704,16 @@ export function RatePicker({
 }
 
 /** A film's most common tags as quick taps, for right after rating it. */
-export function QuickTags({ tmdbId, onChange }: { tmdbId: number; onChange?: () => void }) {
-  const { film, save } = useReaction(tmdbId)
+export function QuickTags({
+  tmdbId,
+  onChange,
+  mediaType = 'movie',
+}: {
+  tmdbId: number
+  onChange?: () => void
+  mediaType?: MediaType
+}) {
+  const { film, save } = useReaction(tmdbId, mediaType)
   if (!film?.reaction) return null
   const positive = film.reaction !== 'disliked'
   const tags = (positive ? film.liked_tags : film.disliked_tags).filter((t) => t.group === 'suggested')

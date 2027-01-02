@@ -1,4 +1,5 @@
 import { useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react'
+import { ITEM_TYPE_BADGES, type ItemType } from './api'
 
 export function Logo() {
   return (
@@ -88,6 +89,18 @@ export function Poster({ path, title, className = '' }: { path: string | null; t
         </span>
       )}
     </div>
+  )
+}
+
+/** Colour-coded pill saying what kind of title this is: Movie, Web Series, Documentary, … */
+export function TypeBadge({ type, className = '' }: { type: ItemType | null | undefined; className?: string }) {
+  const badge = ITEM_TYPE_BADGES[type ?? 'movie']
+  return (
+    <span
+      className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide shadow-sm ring-1 backdrop-blur-sm ${badge.className} ${className}`}
+    >
+      {badge.label}
+    </span>
   )
 }
 

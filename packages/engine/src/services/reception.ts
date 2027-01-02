@@ -4,7 +4,7 @@
  */
 
 import { LlmError, TmdbError, type LlmProvider, type TmdbClient } from '@iwanttowatch/core'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import type { EngineRuntime } from '../context'
 import { titles, type AudienceReceptionData, type TitleRow } from '../db'
 import { searchWebFromSettings } from './llm'
@@ -331,7 +331,7 @@ export async function generateAudienceReception(
   runtime.db
     .update(titles)
     .set({ audience_reception: parsed })
-    .where(eq(titles.tmdb_id, title.tmdb_id))
+    .where(and(eq(titles.media_type, title.media_type), eq(titles.tmdb_id, title.tmdb_id)))
     .run()
   return parsed
 }

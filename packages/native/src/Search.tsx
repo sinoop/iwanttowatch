@@ -2,12 +2,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState, type ComponentRef } from 'react'
 import { Image, ScrollView, TextInput, View } from 'react-native'
 import Svg, { Circle, Path } from 'react-native-svg'
-import { api, errorMessage, fetchTitleDetail, type TitlePreview, useDebouncedSearch, useServerSettings } from './api'
+import { api, errorMessage, fetchTitleDetail, titleQueryKey, type MediaType, type TitlePreview, useDebouncedSearch, useServerSettings } from './api'
 import { languageName } from './intl'
 import PersonDialog from './PersonDialog'
 import TitleDialog from './TitleDialog'
 import { colors, tw } from './tw'
-import { Button, ErrorText, Icon, Input, Poster, Spinner, T, Tap, tmdbImage } from './ui'
+import { Button, ErrorText, Icon, Input, Poster, Spinner, T, Tap, TypeBadge, tmdbImage } from './ui'
 
 const EXAMPLE_REQUEST = 'a light Malayalam comedy under 2 hours'
 const SPARKLE = 'M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z'
@@ -112,10 +112,10 @@ export default function HeaderSearch() {
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null)
   const [focused, setFocused] = useState(false)
 
-  const prefetchFilm = (tmdbId: number) => {
+  const prefetchFilm = (tmdbId: number, mediaType: MediaType = 'movie') => {
     void queryClient.prefetchQuery({
-      queryKey: ['title', tmdbId],
-      queryFn: () => fetchTitleDetail(tmdbId),
+      queryKey: titleQueryKey(tmdbId, mediaType),
+      queryFn: () => fetchTitleDetail(tmdbId, mediaType),
       staleTime: 60_000,
     })
   }
@@ -124,7 +124,7 @@ export default function HeaderSearch() {
   const [text, setText] = useState('')
   const [debouncedText, flushText, resetDebouncedText] = useDebouncedSearch(text, 300)
   const [dropdownOpen, setDropdownOpen] = useState(false)
-  const [openTitle, setOpenTitle] = useState<number | null>(null)
+  const [openTitle, setOpenTitle] = useState<{ tmdbId: number; mediaType: MediaType } | null>(null)
   const [openPerson, setOpenPerson] = useState<number | null>(null)
 
   const llmConfigured =
@@ -416,21 +416,28 @@ export default function HeaderSearch() {
                     >
                       {active.data.movies.map((c) => (
                         <Tap
-                          key={c.tmdb_id}
-                          onFocus={() => prefetchFilm(c.tmdb_id)}
+                          key={`${c.media_type ?? 'movie'}:${c.tmdb_id}`}
+                          onFocus={() => prefetchFilm(c.tmdb_id, c.media_type ?? 'movie')}
                           onPress={() => {
-                            prefetchFilm(c.tmdb_id)
+                            prefetchFilm(c.tmdb_id, c.media_type ?? 'movie')
                             queryClient.setQueryData<TitlePreview>(['title-preview', c.tmdb_id], {
                               title: c.title,
                               year: c.year,
                               poster_path: c.poster_path,
                             })
                             setDropdownOpen(false)
-                            setOpenTitle(c.tmdb_id)
+                            setOpenTitle({ tmdbId: c.tmdb_id, mediaType: c.media_type ?? 'movie' })
                           }}
                           style={tw`w-28 shrink-0 rounded-lg`}
                         >
-                          <Poster path={c.poster_path} title={c.title} />
+                          <View style={tw`relative`}>
+                            <Poster path={c.poster_path} title={c.title} />
+                            {c.media_type === 'tv' && (
+                              <View pointerEvents="none" style={tw`absolute top-1 right-1`}>
+                                <TypeBadge type="web_series" />
+                              </View>
+                            )}
+                          </View>
                           <T numberOfLines={1} style={tw`mt-1 text-xs font-medium`}>
                             {c.title}
                           </T>
@@ -453,13 +460,13 @@ export default function HeaderSearch() {
         </View>
       )}
 
-      <TitleDialog tmdbId={openTitle} onClose={() => setOpenTitle(null)} />
+      <TitleDialog tmdbId={openTitle?.tmdbId ?? null} mediaType={openTitle?.mediaType} onClose={() => setOpenTitle(null)} />
       <PersonDialog
         personId={openPerson}
         onClose={() => setOpenPerson(null)}
-        onSelectFilm={(tmdbId) => {
+        onSelectFilm={(tmdbId, mediaType = 'movie') => {
           setOpenPerson(null)
-          setOpenTitle(tmdbId)
+          setOpenTitle({ tmdbId, mediaType })
         }}
       />
     </View>

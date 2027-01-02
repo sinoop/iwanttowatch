@@ -157,6 +157,19 @@ export const CERTIFICATE_ALIASES: Readonly<Record<string, number>> = {
   'US|X': 5,
 }
 
+export const TV_CERTIFICATE_ALIASES: Readonly<Record<string, number>> = {
+  'US|TV-Y': 1,
+  'US|TV-Y7': 1,
+  'US|TV-G': 1,
+  'US|TV-PG': 2,
+  'US|TV-14': 3,
+  'US|TV-MA': 5,
+  'IN|7+': 2,
+  'IN|13+': 3,
+  'IN|16+': 4,
+  'IN|18+': 5,
+}
+
 export function codeAge(code: string, order: number, lowestOrder: number): number | null {
   const digits = /\d+/.exec(code)
   if (digits) return Number.parseInt(digits[0], 10)
@@ -210,10 +223,11 @@ export function certificateRank(
 ): number | null {
   const code = certificate.trim()
   if (!code || UNRATED.has(code.toUpperCase())) return null
-  const alias = CERTIFICATE_ALIASES[`${region}|${code.toUpperCase()}`]
+  const upper = code.toUpperCase()
+  const alias = CERTIFICATE_ALIASES[`${region}|${upper}`] ?? TV_CERTIFICATE_ALIASES[`${region}|${upper}`]
   if (alias !== undefined) return alias
   for (const item of certificateScale(region, extraScale)) {
-    if (item.code.toUpperCase() === code.toUpperCase()) return item.order
+    if (item.code.toUpperCase() === upper) return item.order
   }
   return null
 }
@@ -273,7 +287,16 @@ export function allowedFor(
 ): boolean {
   if (allowed == null) return true
   const cert = title.certifications?.[region]
-  return cert !== undefined && allowed.includes(cert.trim().toUpperCase())
+  if (cert === undefined) return false
+  const upper = cert.trim().toUpperCase()
+  if (allowed.includes(upper)) return true
+  const tvRank = TV_CERTIFICATE_ALIASES[`${region}|${upper}`]
+  if (tvRank === undefined) return false
+  const maxRank = allowed.reduce<number>((best, code) => {
+    const r = certificateRank(region, code)
+    return r !== null && r > best ? r : best
+  }, 0)
+  return maxRank > 0 && tvRank <= maxRank
 }
 
 export function titleContextLines(
@@ -281,6 +304,17 @@ export function titleContextLines(
   options: { includeCertifications?: boolean } = {},
 ): string[] {
   const lines = [`Title: ${title.title}${title.year ? ` (${title.year})` : ''}`]
+  if (title.media_type === 'tv') {
+    const parts: string[] = ['Web Series']
+    if (title.number_of_seasons) {
+      parts.push(`${title.number_of_seasons} ${title.number_of_seasons === 1 ? 'season' : 'seasons'}`)
+    }
+    if (title.number_of_episodes) parts.push(`${title.number_of_episodes} episodes`)
+    lines.push(`Type: ${parts.join(', ')}`)
+    if (title.networks && title.networks.length > 0) {
+      lines.push(`Network: ${title.networks.slice(0, 3).join(', ')}`)
+    }
+  }
   if (title.original_title && title.original_title !== title.title) {
     lines.push(`Original title: ${title.original_title}`)
   }
@@ -297,8 +331,13 @@ export function titleContextLines(
     if (certs) lines.push(`Certifications: ${certs}`)
   }
   if (title.overview) lines.push(`Overview: ${title.overview}`)
-  const directors = title.directors.map((d) => d.name).filter(Boolean)
-  if (directors.length > 0) lines.push(`Director: ${directors.slice(0, 3).join(', ')}`)
+  if (title.media_type === 'tv' && title.creators && title.creators.length > 0) {
+    const creators = title.creators.map((c) => c.name).filter(Boolean)
+    if (creators.length > 0) lines.push(`Created by: ${creators.slice(0, 3).join(', ')}`)
+  } else {
+    const directors = title.directors.map((d) => d.name).filter(Boolean)
+    if (directors.length > 0) lines.push(`Director: ${directors.slice(0, 3).join(', ')}`)
+  }
   const writers = title.writers.map((w) => w.name).filter(Boolean)
   if (writers.length > 0) lines.push(`Writer: ${writers.slice(0, 3).join(', ')}`)
   return lines

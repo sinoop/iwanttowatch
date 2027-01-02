@@ -3886,7 +3886,9 @@ export interface paths {
         get?: never;
         put: {
             parameters: {
-                query?: never;
+                query?: {
+                    media_type?: "movie" | "tv";
+                };
                 header?: never;
                 path: {
                     tmdb_id: number | null;
@@ -3917,7 +3919,9 @@ export interface paths {
         post?: never;
         delete: {
             parameters: {
-                query?: never;
+                query?: {
+                    media_type?: "movie" | "tv";
+                };
                 header?: never;
                 path: {
                     tmdb_id: number | null;
@@ -3950,7 +3954,9 @@ export interface paths {
         get?: never;
         put: {
             parameters: {
-                query?: never;
+                query?: {
+                    media_type?: "movie" | "tv";
+                };
                 header?: never;
                 path: {
                     tmdb_id: number | null;
@@ -3959,7 +3965,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Shortlisted film */
+                /** @description Shortlisted title */
                 204: {
                     headers: {
                         [name: string]: unknown;
@@ -3971,7 +3977,9 @@ export interface paths {
         post?: never;
         delete: {
             parameters: {
-                query?: never;
+                query?: {
+                    media_type?: "movie" | "tv";
+                };
                 header?: never;
                 path: {
                     tmdb_id: number | null;
@@ -4056,6 +4064,7 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
+                    media_type?: "movie" | "tv";
                     include_radarr?: boolean | null;
                 };
                 header?: never;
@@ -4066,7 +4075,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Full film details */
+                /** @description Full title details */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -4195,6 +4204,7 @@ export interface paths {
                 query?: {
                     force?: boolean | null;
                     refresh?: boolean | null;
+                    media_type?: "movie" | "tv";
                 };
                 header?: never;
                 path: {
@@ -4246,6 +4256,7 @@ export interface paths {
                 query?: {
                     force?: boolean | null;
                     refresh?: boolean | null;
+                    media_type?: "movie" | "tv";
                 };
                 header?: never;
                 path: {
@@ -4343,6 +4354,7 @@ export interface paths {
                 query?: {
                     force?: boolean | null;
                     refresh?: boolean | null;
+                    media_type?: "movie" | "tv";
                 };
                 header?: never;
                 path: {
@@ -4394,6 +4406,7 @@ export interface paths {
                 query?: {
                     force?: boolean | null;
                     refresh?: boolean | null;
+                    media_type?: "movie" | "tv";
                 };
                 header?: never;
                 path: {
@@ -4595,7 +4608,9 @@ export interface paths {
         };
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    media_type?: "movie" | "tv";
+                };
                 header?: never;
                 path: {
                     tmdb_id: number | null;
@@ -4628,7 +4643,9 @@ export interface paths {
         };
         put: {
             parameters: {
-                query?: never;
+                query?: {
+                    media_type?: "movie" | "tv";
+                };
                 header?: never;
                 path: {
                     tmdb_id: number | null;
@@ -4662,7 +4679,9 @@ export interface paths {
         post?: never;
         delete: {
             parameters: {
-                query?: never;
+                query?: {
+                    media_type?: "movie" | "tv";
+                };
                 header?: never;
                 path: {
                     tmdb_id: number | null;
@@ -4696,7 +4715,9 @@ export interface paths {
         put?: never;
         post: {
             parameters: {
-                query?: never;
+                query?: {
+                    media_type?: "movie" | "tv";
+                };
                 header?: never;
                 path: {
                     tmdb_id: number | null;
@@ -7892,6 +7913,11 @@ export interface components {
              * @enum {string}
              */
             media_type: "movie" | "tv";
+            /**
+             * @default movie
+             * @enum {string}
+             */
+            item_type: "movie" | "web_series" | "documentary" | "docuseries" | "standup" | "concert";
             tmdb_id: number;
             title: string;
             original_title: string;
@@ -7950,6 +7976,11 @@ export interface components {
              * @enum {string}
              */
             media_type: "movie" | "tv";
+            /**
+             * @default movie
+             * @enum {string}
+             */
+            item_type: "movie" | "web_series" | "documentary" | "docuseries" | "standup" | "concert";
             tmdb_id: number;
             tvdb_id?: number | null;
             title: string;
@@ -8249,6 +8280,8 @@ export interface components {
             positive: boolean;
         };
         Candidate: {
+            /** @enum {string} */
+            media_type?: "movie" | "tv";
             tmdb_id: number;
             title: string;
             original_title: string;
@@ -8308,6 +8341,16 @@ export interface components {
             rated_films: components["schemas"]["PersonCredit"][];
         };
         PersonCredit: {
+            /**
+             * @default movie
+             * @enum {string}
+             */
+            media_type: "movie" | "tv";
+            /**
+             * @default movie
+             * @enum {string}
+             */
+            item_type: "movie" | "web_series" | "documentary" | "docuseries" | "standup" | "concert";
             tmdb_id: number;
             title: string;
             original_title: string;

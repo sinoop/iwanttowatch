@@ -2,7 +2,7 @@ import type { Reaction, TitleReaction } from '@iwanttowatch/api-client'
 import { useState } from 'react'
 import { View, type StyleProp, type ViewStyle } from 'react-native'
 import Svg, { Circle, Line, Path } from 'react-native-svg'
-import { useReaction } from './api'
+import { useReaction, type MediaType } from './api'
 import { TagIcon } from './TagIcon'
 import { tw } from './tw'
 import { Button, CHEVRON_DOWN, Dialog, ErrorText, Icon, Input, Poster, T, Tap } from './ui'
@@ -185,13 +185,15 @@ export function RatingHeaderDock({
   style,
   showHint = false,
   onChanged,
+  mediaType = 'movie',
 }: {
   tmdbId: number
   style?: StyleProp<ViewStyle>
   showHint?: boolean
   onChanged?: () => void
+  mediaType?: MediaType
 }) {
-  const { film, save, remove } = useReaction(tmdbId)
+  const { film, save, remove } = useReaction(tmdbId, mediaType)
   const [isExpanded, setIsExpanded] = useState(false)
 
   const currentValue: Reaction | 'watched' | null =
@@ -516,12 +518,14 @@ export function SentimentTagsCard({
   tmdbId,
   style,
   onChanged,
+  mediaType = 'movie',
 }: {
   tmdbId: number
   style?: StyleProp<ViewStyle>
   onChanged?: () => void
+  mediaType?: MediaType
 }) {
-  const { film, error, save } = useReaction(tmdbId)
+  const { film, error, save } = useReaction(tmdbId, mediaType)
   const [note, setNote] = useState<string | null>(null)
   const [showNote, setShowNote] = useState(false)
 
@@ -622,8 +626,16 @@ export function RatePicker({ tmdbId, style }: { tmdbId: number; style?: StylePro
 }
 
 /** A film's most common tags as quick taps, for right after rating it. */
-export function QuickTags({ tmdbId, onChange }: { tmdbId: number; onChange?: () => void }) {
-  const { film, save } = useReaction(tmdbId)
+export function QuickTags({
+  tmdbId,
+  onChange,
+  mediaType = 'movie',
+}: {
+  tmdbId: number
+  onChange?: () => void
+  mediaType?: MediaType
+}) {
+  const { film, save } = useReaction(tmdbId, mediaType)
   if (!film?.reaction) return null
   const positive = film.reaction !== 'disliked'
   const tags = (positive ? film.liked_tags : film.disliked_tags).filter((t) => t.group === 'suggested')

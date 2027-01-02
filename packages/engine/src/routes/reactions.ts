@@ -24,7 +24,13 @@ import {
   type EngineDb,
   type TitleRow,
 } from '../db'
-import { ErrorSchema, ReactionSchema, requireTmdb, requireUser } from '../schemas'
+import {
+  ErrorSchema,
+  MediaTypeSchema,
+  ReactionSchema,
+  requireTmdb,
+  requireUser,
+} from '../schemas'
 import { ensureTitle, ensureTitles, rowToTitleRecord } from '../services/catalog'
 import { invalidateUserScoreCache } from '../services/feed'
 
@@ -93,7 +99,13 @@ export function buildTitleReaction(
   const entries = db
     .select()
     .from(userTitles)
-    .where(and(eq(userTitles.user_id, userId), eq(userTitles.tmdb_id, title.tmdb_id)))
+    .where(
+      and(
+        eq(userTitles.user_id, userId),
+        eq(userTitles.media_type, title.media_type),
+        eq(userTitles.tmdb_id, title.tmdb_id),
+      ),
+    )
     .all()
   const appEntry = entries.find((e) => e.source === 'app')
   const ratedEntry =
@@ -158,6 +170,7 @@ export function applyReaction(
   userId: number,
   tmdbId: number,
   body: { reaction?: ReactionKind | null; watched?: boolean; tags?: string[]; note?: string | null },
+  mediaType: 'movie' | 'tv' = 'movie',
 ): void {
   const { db } = runtime
   const cleanTags = (body.tags ?? []).filter((id) => id in TAGS_BY_ID).slice(0, MAX_TAGS)
@@ -174,6 +187,7 @@ export function applyReaction(
     .where(
       and(
         eq(userTitles.user_id, userId),
+        eq(userTitles.media_type, mediaType),
         eq(userTitles.tmdb_id, tmdbId),
         eq(userTitles.source, 'app'),
       ),
@@ -198,6 +212,7 @@ export function applyReaction(
     db.insert(userTitles)
       .values({
         user_id: userId,
+        media_type: mediaType,
         tmdb_id: tmdbId,
         source: 'app',
         reaction,
@@ -213,17 +228,35 @@ export function applyReaction(
       .run()
   }
 
-  // Seen films drop off the feed, shortlist, and pending rating prompts
+  // Seen titles drop off the feed, shortlist, and pending rating prompts
   if (watched || reaction !== null) {
     db.delete(recommendations)
-      .where(and(eq(recommendations.user_id, userId), eq(recommendations.tmdb_id, tmdbId)))
+      .where(
+        and(
+          eq(recommendations.user_id, userId),
+          eq(recommendations.media_type, mediaType),
+          eq(recommendations.tmdb_id, tmdbId),
+        ),
+      )
       .run()
     db.delete(shortlist)
-      .where(and(eq(shortlist.user_id, userId), eq(shortlist.tmdb_id, tmdbId)))
+      .where(
+        and(
+          eq(shortlist.user_id, userId),
+          eq(shortlist.media_type, mediaType),
+          eq(shortlist.tmdb_id, tmdbId),
+        ),
+      )
       .run()
     db.update(ratingPrompts)
       .set({ dismissed: true })
-      .where(and(eq(ratingPrompts.user_id, userId), eq(ratingPrompts.tmdb_id, tmdbId)))
+      .where(
+        and(
+          eq(ratingPrompts.user_id, userId),
+          eq(ratingPrompts.media_type, mediaType),
+          eq(ratingPrompts.tmdb_id, tmdbId),
+        ),
+      )
       .run()
   }
   invalidateUserScoreCache(userId)
@@ -236,7 +269,10 @@ export function createReactionsRouter(runtime: EngineRuntime): OpenAPIHono {
     createRoute({
       method: 'get',
       path: '/api/v1/titles/{tmdb_id}/reaction',
-      request: { params: z.object({ tmdb_id: z.coerce.number().int() }) },
+      request: {
+        params: z.object({ tmdb_id: z.coerce.number().int() }),
+        query: z.object({ media_type: MediaTypeSchema.default('movie') }),
+      },
       responses: {
         200: { description: 'Current reaction & tag options', content: { 'application/json': { schema: TitleReactionSchema } } },
         404: { description: 'Title not found', content: { 'application/json': { schema: ErrorSchema } } },
@@ -245,10 +281,15 @@ export function createReactionsRouter(runtime: EngineRuntime): OpenAPIHono {
     async (c) => {
       const user = requireUser(runtime, c)
       const { tmdb_id } = c.req.valid('param')
-      let title = runtime.db.select().from(titles).where(eq(titles.tmdb_id, tmdb_id)).get()
+      const { media_type } = c.req.valid('query')
+      let title = runtime.db
+        .select()
+        .from(titles)
+        .where(and(eq(titles.media_type, media_type), eq(titles.tmdb_id, tmdb_id)))
+        .get()
       if (!title) {
         const tmdb = requireTmdb(runtime)
-        title = await ensureTitle(runtime.db, tmdb, tmdb_id)
+        title = await ensureTitle(runtime.db, tmdb, tmdb_id, media_type)
       }
       return c.json(buildTitleReaction(runtime.db, user.id, title), 200)
     },
@@ -260,6 +301,7 @@ export function createReactionsRouter(runtime: EngineRuntime): OpenAPIHono {
       path: '/api/v1/titles/{tmdb_id}/reaction',
       request: {
         params: z.object({ tmdb_id: z.coerce.number().int() }),
+        query: z.object({ media_type: MediaTypeSchema.default('movie') }),
         body: { content: { 'application/json': { schema: ReactionUpdateSchema } } },
       },
       responses: {
@@ -269,16 +311,21 @@ export function createReactionsRouter(runtime: EngineRuntime): OpenAPIHono {
     async (c) => {
       const user = requireUser(runtime, c)
       const { tmdb_id } = c.req.valid('param')
+      const { media_type } = c.req.valid('query')
       const body = c.req.valid('json')
       if (body.tags.some((t) => !(t in TAGS_BY_ID))) {
         throw new HTTPException(400, { message: 'Unknown tag ID' })
       }
-      let title = runtime.db.select().from(titles).where(eq(titles.tmdb_id, tmdb_id)).get()
+      let title = runtime.db
+        .select()
+        .from(titles)
+        .where(and(eq(titles.media_type, media_type), eq(titles.tmdb_id, tmdb_id)))
+        .get()
       if (!title) {
         const tmdb = requireTmdb(runtime)
-        title = await ensureTitle(runtime.db, tmdb, tmdb_id)
+        title = await ensureTitle(runtime.db, tmdb, tmdb_id, media_type)
       }
-      applyReaction(runtime, user.id, tmdb_id, body)
+      applyReaction(runtime, user.id, tmdb_id, body, media_type)
       runtime.onFeedRefreshRequested?.(user.id, 'rescore')
       return c.json(buildTitleReaction(runtime.db, user.id, title), 200)
     },
@@ -288,17 +335,22 @@ export function createReactionsRouter(runtime: EngineRuntime): OpenAPIHono {
     createRoute({
       method: 'delete',
       path: '/api/v1/titles/{tmdb_id}/reaction',
-      request: { params: z.object({ tmdb_id: z.coerce.number().int() }) },
+      request: {
+        params: z.object({ tmdb_id: z.coerce.number().int() }),
+        query: z.object({ media_type: MediaTypeSchema.default('movie') }),
+      },
       responses: { 204: { description: 'Deleted reaction' } },
     }),
     (c) => {
       const user = requireUser(runtime, c)
       const { tmdb_id } = c.req.valid('param')
+      const { media_type } = c.req.valid('query')
       runtime.db
         .delete(userTitles)
         .where(
           and(
             eq(userTitles.user_id, user.id),
+            eq(userTitles.media_type, media_type),
             eq(userTitles.tmdb_id, tmdb_id),
             eq(userTitles.source, 'app'),
           ),
@@ -314,16 +366,26 @@ export function createReactionsRouter(runtime: EngineRuntime): OpenAPIHono {
     createRoute({
       method: 'post',
       path: '/api/v1/titles/{tmdb_id}/clear-rating',
-      request: { params: z.object({ tmdb_id: z.coerce.number().int() }) },
+      request: {
+        params: z.object({ tmdb_id: z.coerce.number().int() }),
+        query: z.object({ media_type: MediaTypeSchema.default('movie') }),
+      },
       responses: { 204: { description: 'Cleared rating across all sources' } },
     }),
     (c) => {
       const user = requireUser(runtime, c)
       const { tmdb_id } = c.req.valid('param')
+      const { media_type } = c.req.valid('query')
       runtime.db
         .update(userTitles)
         .set({ rating: null, rated_at: null, reaction: null, tags: [], note: null, updated_at: utcnowIso() })
-        .where(and(eq(userTitles.user_id, user.id), eq(userTitles.tmdb_id, tmdb_id)))
+        .where(
+          and(
+            eq(userTitles.user_id, user.id),
+            eq(userTitles.media_type, media_type),
+            eq(userTitles.tmdb_id, tmdb_id),
+          ),
+        )
         .run()
       invalidateUserScoreCache(user.id)
       runtime.onFeedRefreshRequested?.(user.id, 'rescore')

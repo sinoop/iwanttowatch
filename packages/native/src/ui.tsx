@@ -1,3 +1,4 @@
+import { ITEM_TYPE_BADGES, type ItemType } from './api'
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import {
   ActivityIndicator,
@@ -646,3 +647,12 @@ const LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <!-- Hinge Pin -->
   <circle cx="11.5" cy="24.5" r="2.8" fill="#fde047" stroke="#0b1120" stroke-width="1"/>
 </svg>`
+
+export function TypeBadge({ type, style }: { type: ItemType | null | undefined; style?: StyleProp<ViewStyle> }) {
+  const badge = ITEM_TYPE_BADGES[type ?? 'movie']
+  return (
+    <View style={[tw`rounded-md border px-1.5 py-0.5 ${badge.bg} ${badge.border}`, style]}>
+      <T style={tw`text-[10px] font-semibold uppercase tracking-wide ${badge.text}`}>{badge.label}</T>
+    </View>
+  )
+}

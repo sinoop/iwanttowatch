@@ -2,14 +2,14 @@ import type { ChildProfile, FeedItem, FeedPage, FeedSort, InProgressItem, Me, Ra
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { api, errorMessage, facts, useChildren, useDismissRatingPrompt, useInProgress, useQuickRate, useRadarrBatchSync, useRadarrShortlist, useRatingPrompts, useServerSettings, useShortlist, watchOnQuery, type WatchOn } from './api'
+import { api, CONTENT_TYPE_OPTIONS, errorMessage, facts, useChildren, useDismissRatingPrompt, useInProgress, useQuickRate, useRadarrBatchSync, useRadarrShortlist, useRatingPrompts, useServerSettings, useShortlist, watchOnQuery, type MediaType, type WatchOn } from './api'
 import { QuickTags, ReactionIcon } from './RateDialog'
 import HeaderSearch from './Search'
 import { JellyfinLogo, PlatformFilter, WatchBadges } from './Streaming'
 import { MultiSelectBar, SelectModeButton, SelectionCheckboxOverlay } from './MultiSelect'
 import { selectionRingClass, useMultiSelect } from './useMultiSelect'
 import TitleDialog, { AssignToChildButton, BookmarkIcon, Chips, DownloadIcon, ImdbBadge, MatchBadge } from './TitleDialog'
-import { Button, ErrorText, Poster } from './ui'
+import { Button, ErrorText, Poster, TypeBadge } from './ui'
 import { YearFilter } from './YearFilter'
 
 const languageName = new Intl.DisplayNames(['en'], { type: 'language' })
@@ -17,11 +17,23 @@ const PAGE = 24
 // Below this many ratings the feed leans on quality rather than taste.
 const FEW_RATINGS = 15
 const TOAST_SECONDS = 10
+const SORT_LABELS: Record<FeedSort, string> = {
+  recommended: 'Recommended',
+  match: 'Highest match',
+  rating: 'Highest rated',
+  newest: 'Newest first',
+  oldest: 'Oldest first',
+  shortest: 'Shortest first',
+}
 
 type Toast =
   | { type: 'reaction'; item: FeedItem; reaction: Reaction | 'watched' }
   | { type: 'feedback'; item: FeedItem; kind: 'snoozed' | 'dismissed' }
 type ShortlistFilter = 'all' | 'only' | 'hide'
+type OpenTitle = { tmdbId: number; mediaType: MediaType }
+const mediaOf = (item: { media_type?: MediaType | null }): MediaType => item.media_type ?? 'movie'
+const sameTitle = (a: { tmdb_id: number; media_type?: MediaType | null }, b: { tmdb_id: number; media_type?: MediaType | null } | undefined) =>
+  !!b && a.tmdb_id === b.tmdb_id && mediaOf(a) === mediaOf(b)
 
 export default function Discover({ me }: { me: Me }) {
   const settings = useServerSettings()
@@ -64,7 +76,9 @@ export default function Discover({ me }: { me: Me }) {
   const [ageLimitOffFor, setAgeLimitOffFor] = useState<number | null>(null)
   const ageLimit = ageLimitOffFor !== me.id
   const setAgeLimit = (on: boolean) => setAgeLimitOffFor(on ? null : me.id)
-  const [open, setOpen] = useState<number | null>(null)
+  const [open, setOpenState] = useState<OpenTitle | null>(null)
+  const setOpen = (tmdbId: number | null, mediaType: MediaType = 'movie') =>
+    setOpenState(tmdbId === null ? null : { tmdbId, mediaType })
   const [toast, setToast] = useState<Toast | null>(null)
   const queryClient = useQueryClient()
   const refreshFeed = () => queryClient.invalidateQueries({ queryKey: ['feed'] })
@@ -94,7 +108,7 @@ export default function Discover({ me }: { me: Me }) {
   const feedback = useMutation({
     mutationFn: async ({ item, kind }: { item: FeedItem; kind: 'snoozed' | 'dismissed' }) => {
       const { error } = await api.PUT('/api/v1/titles/{tmdb_id}/feedback', {
-        params: { path: { tmdb_id: item.tmdb_id } },
+        params: { path: { tmdb_id: item.tmdb_id }, query: { media_type: mediaOf(item) } },
         body: { kind },
       })
       if (error) throw new Error(errorMessage(error))
@@ -103,13 +117,17 @@ export default function Discover({ me }: { me: Me }) {
     onSettled: refreshFeed,
   })
   const undo = useMutation({
-    mutationFn: (tmdbId: number) =>
-      api.DELETE('/api/v1/titles/{tmdb_id}/feedback', { params: { path: { tmdb_id: tmdbId } } }),
+    mutationFn: (item: FeedItem) =>
+      api.DELETE('/api/v1/titles/{tmdb_id}/feedback', {
+        params: { path: { tmdb_id: item.tmdb_id }, query: { media_type: mediaOf(item) } },
+      }),
     onSettled: refreshFeed,
   })
   const undoReaction = useMutation({
-    mutationFn: (tmdbId: number) =>
-      api.DELETE('/api/v1/titles/{tmdb_id}/reaction', { params: { path: { tmdb_id: tmdbId } } }),
+    mutationFn: (item: FeedItem) =>
+      api.DELETE('/api/v1/titles/{tmdb_id}/reaction', {
+        params: { path: { tmdb_id: item.tmdb_id }, query: { media_type: mediaOf(item) } },
+      }),
     onSettled: refreshFeed,
   })
   const shortlist = useShortlist()
@@ -136,6 +154,7 @@ export default function Discover({ me }: { me: Me }) {
   const rateFilm = (item: FeedItem, reaction: Reaction | 'watched') => {
     quickRate.mutate({
       tmdbId: item.tmdb_id,
+      mediaType: mediaOf(item),
       reaction: reaction === 'watched' ? null : reaction,
       watched: true,
     })
@@ -191,10 +210,11 @@ export default function Discover({ me }: { me: Me }) {
 
   const first = feed.data?.pages[0]
   const items = feed.data?.pages.flatMap((p) => p.items) ?? []
-  const multi = useMultiSelect(items.map((item) => item.tmdb_id))
+  // Multi-select acts on movies only (bulk shortlist/rate endpoints are movie-keyed).
+  const multi = useMultiSelect(items.filter((item) => mediaOf(item) === 'movie').map((item) => item.tmdb_id))
   const allShortlisted =
     multi.selectedIds.length > 0 &&
-    multi.selectedIds.every((id) => items.find((item) => item.tmdb_id === id)?.shortlisted)
+    multi.selectedIds.every((id) => items.find((item) => item.tmdb_id === id && mediaOf(item) === 'movie')?.shortlisted)
   const tmdbMissing = settings.data && !settings.data.tmdb_configured
 
   return (
@@ -337,22 +357,24 @@ export default function Discover({ me }: { me: Me }) {
         <ul className="mt-6 grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 lg:grid-cols-4" aria-label="Recommendations">
           {items.map((item) => (
             <FeedCard
-              key={item.tmdb_id}
+              key={`${mediaOf(item)}:${item.tmdb_id}`}
               item={item}
               childProfiles={me.is_child ? [] : (children.data ?? [])}
-              onOpen={() => setOpen(item.tmdb_id)}
+              onOpen={() => setOpen(item.tmdb_id, mediaOf(item))}
               onRate={(reaction) => rateFilm(item, reaction)}
               onAct={(kind) => act(item, kind)}
-              onShortlist={() => shortlist.mutate({ tmdbId: item.tmdb_id, save: !item.shortlisted })}
+              onShortlist={() => shortlist.mutate({ tmdbId: item.tmdb_id, mediaType: mediaOf(item), save: !item.shortlisted })}
               busy={
-                (quickRate.isPending && quickRate.variables?.tmdbId === item.tmdb_id) ||
-                (feedback.isPending && feedback.variables?.item.tmdb_id === item.tmdb_id) ||
-                (undo.isPending && undo.variables === item.tmdb_id) ||
-                (undoReaction.isPending && undoReaction.variables === item.tmdb_id) ||
-                (shortlist.isPending && shortlist.variables.tmdbId === item.tmdb_id)
+                (quickRate.isPending &&
+                  sameTitle(item, quickRate.variables && { tmdb_id: quickRate.variables.tmdbId, media_type: quickRate.variables.mediaType })) ||
+                (feedback.isPending && sameTitle(item, feedback.variables?.item)) ||
+                (undo.isPending && sameTitle(item, undo.variables)) ||
+                (undoReaction.isPending && sameTitle(item, undoReaction.variables)) ||
+                (shortlist.isPending &&
+                  sameTitle(item, { tmdb_id: shortlist.variables.tmdbId, media_type: shortlist.variables.mediaType }))
               }
-              selecting={multi.selecting}
-              selected={multi.selected.has(item.tmdb_id)}
+              selecting={multi.selecting && mediaOf(item) === 'movie'}
+              selected={mediaOf(item) === 'movie' && multi.selected.has(item.tmdb_id)}
               onToggleSelect={multi.toggleItem}
             />
           ))}
@@ -366,7 +388,7 @@ export default function Discover({ me }: { me: Me }) {
         </div>
       )}
 
-      <TitleDialog tmdbId={open} onClose={() => setOpen(null)} />
+      <TitleDialog tmdbId={open?.tmdbId ?? null} mediaType={open?.mediaType} onClose={() => setOpen(null)} />
       <MultiSelectBar
         selecting={multi.selecting}
         selectedIds={multi.selectedIds}
@@ -381,20 +403,20 @@ export default function Discover({ me }: { me: Me }) {
         <UndoToast
           key={
             toast.type === 'reaction'
-              ? `${toast.item.tmdb_id}-${toast.reaction}`
-              : `${toast.item.tmdb_id}-${toast.kind}`
+              ? `${mediaOf(toast.item)}-${toast.item.tmdb_id}-${toast.reaction}`
+              : `${mediaOf(toast.item)}-${toast.item.tmdb_id}-${toast.kind}`
           }
           toast={toast}
           onUndo={() => {
             if (toast.type === 'reaction') {
-              undoReaction.mutate(toast.item.tmdb_id)
+              undoReaction.mutate(toast.item)
             } else {
-              undo.mutate(toast.item.tmdb_id)
+              undo.mutate(toast.item)
             }
             setToast(null)
           }}
           onMore={() => {
-            setOpen(toast.item.tmdb_id)
+            setOpen(toast.item.tmdb_id, mediaOf(toast.item))
             setToast(null)
           }}
         />
@@ -565,6 +587,13 @@ function Filters({
         : 'border-white/10 bg-black/30 text-white/80 hover:border-white/25 hover:text-white'
     }`
 
+  const toggleClass = (active: boolean) =>
+    `inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-medium transition-colors cursor-pointer ${
+      active
+        ? 'border-accent/60 bg-accent/15 text-accent-strong shadow-xs'
+        : 'border-white/10 bg-black/40 text-white/80 hover:border-white/25 hover:text-white'
+    }`
+
   const panelSelectClass = (active: boolean) =>
     `w-full rounded-lg border px-3 py-2 text-sm outline-none transition-colors focus:border-accent focus:ring-2 focus:ring-accent/30 cursor-pointer ${
       active
@@ -625,17 +654,11 @@ function Filters({
     })
   }
 
-  if (contentType !== defaultContentType) {
-    const typeLabels: Record<string, string> = {
-      movies: 'Movies only',
-      standup: 'Stand-up comedy',
-      concerts: 'Concerts & Live',
-      all: 'All content',
-    }
+  if (sort !== 'recommended') {
     activeChips.push({
-      id: 'contentType',
-      label: typeLabels[contentType] ?? contentType,
-      onRemove: () => onContentType(defaultContentType),
+      id: 'sort',
+      label: `Sort: ${SORT_LABELS[sort]}`,
+      onRemove: () => onSort('recommended'),
     })
   }
 
@@ -675,7 +698,7 @@ function Filters({
     })
   }
 
-  const secondaryActiveCount = activeChips.filter((c) => c.id !== 'genre').length
+  const secondaryActiveCount = activeChips.length
 
   const clearAllFilters = () => {
     onWatchOn('anywhere')
@@ -685,7 +708,7 @@ function Filters({
     onLanguage(null)
     onCertificate(null)
     onShortlistFilter('all')
-    onContentType(defaultContentType)
+    onSort('recommended')
     if (maxCertificate) onAgeLimit(true)
   }
 
@@ -694,70 +717,18 @@ function Filters({
       {/* Primary Filter Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2">
-          {/* Where to watch */}
-          <PlatformFilter platforms={page.platforms} value={watchOn} onChange={onWatchOn} />
-
-          {/* In Theatres Filter */}
-          <button
-            type="button"
-            aria-pressed={watchOn === 'theatrical'}
-            onClick={() => onWatchOn(watchOn === 'theatrical' ? 'anywhere' : 'theatrical')}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors cursor-pointer ${
-              watchOn === 'theatrical'
-                ? 'border-accent/60 bg-accent/15 text-accent-strong shadow-xs'
-                : 'border-white/10 bg-black/30 text-white/80 hover:border-white/25 hover:text-white'
-            }`}
-            title="Filter to movies currently in theaters"
-          >
-            <span>🎬</span>
-            <span>In Theatres</span>
-          </button>
-
-          {/* Recently Added to Streaming Filter */}
-          <button
-            type="button"
-            aria-pressed={watchOn === 'recently_added'}
-            onClick={() => onWatchOn(watchOn === 'recently_added' ? 'anywhere' : 'recently_added')}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors cursor-pointer ${
-              watchOn === 'recently_added'
-                ? 'border-accent/60 bg-accent/15 text-accent-strong shadow-xs'
-                : 'border-white/10 bg-black/30 text-white/80 hover:border-white/25 hover:text-white'
-            }`}
-            title="Filter to movies recently added to streaming"
-          >
-            <span>✨</span>
-            <span>Recently added</span>
-          </button>
-
-          {/* Genre quick selector */}
-          {genres.length > 0 && (
-            <select
-              value={genre ?? ''}
-              onChange={(e) => onGenre(e.target.value || null)}
-              aria-label="Genre"
-              className={filterSelectClass(genre !== null)}
-            >
-              <option value="">All genres</option>
-              {genres.map((g) => (
-                <option key={g} value={g}>
-                  {g}
-                </option>
-              ))}
-            </select>
-          )}
-          {/* Sort order */}
+          {/* Type: what kind of titles the feed shows */}
           <select
-            value={sort}
-            onChange={(e) => onSort(e.target.value as FeedSort)}
-            aria-label="Order by"
-            className={filterSelectClass(sort !== 'recommended')}
+            value={contentType}
+            onChange={(e) => onContentType(e.target.value)}
+            aria-label="Type"
+            className={filterSelectClass(contentType !== defaultContentType)}
           >
-            <option value="recommended">Recommended</option>
-            <option value="match">Highest match</option>
-            <option value="rating">Highest rated</option>
-            <option value="newest">Newest first</option>
-            <option value="oldest">Oldest first</option>
-            <option value="shortest">Shortest first</option>
+            {CONTENT_TYPE_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
           </select>
 
           {/* More Filters button with active count badge */}
@@ -885,6 +856,76 @@ function Filters({
           </div>
 
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+            {/* Where to watch */}
+            <div>
+              <label className="mb-1 block text-xs font-medium text-white/60">Where to watch</label>
+              <PlatformFilter platforms={page.platforms} value={watchOn} onChange={onWatchOn} />
+            </div>
+
+            {/* In Theatres / Recently added */}
+            <div>
+              <label className="mb-1 block text-xs font-medium text-white/60">Show</label>
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  aria-pressed={watchOn === 'theatrical'}
+                  onClick={() => onWatchOn(watchOn === 'theatrical' ? 'anywhere' : 'theatrical')}
+                  className={toggleClass(watchOn === 'theatrical')}
+                  title="Filter to movies currently in theaters"
+                >
+                  <span>🎬</span>
+                  <span>In Theatres</span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={watchOn === 'recently_added'}
+                  onClick={() => onWatchOn(watchOn === 'recently_added' ? 'anywhere' : 'recently_added')}
+                  className={toggleClass(watchOn === 'recently_added')}
+                  title="Filter to titles recently added to streaming"
+                >
+                  <span>✨</span>
+                  <span>Recently added</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Sort order */}
+            <div>
+              <label className="mb-1 block text-xs font-medium text-white/60">Sort by</label>
+              <select
+                value={sort}
+                onChange={(e) => onSort(e.target.value as FeedSort)}
+                aria-label="Order by"
+                className={panelSelectClass(sort !== 'recommended')}
+              >
+                {Object.entries(SORT_LABELS).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Genre */}
+            {genres.length > 0 && (
+              <div>
+                <label className="mb-1 block text-xs font-medium text-white/60">Genre</label>
+                <select
+                  value={genre ?? ''}
+                  onChange={(e) => onGenre(e.target.value || null)}
+                  aria-label="Genre"
+                  className={panelSelectClass(genre !== null)}
+                >
+                  <option value="">All genres</option>
+                  {genres.map((g) => (
+                    <option key={g} value={g}>
+                      {g}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             {/* Shortlist Filter */}
             <div>
               <label className="mb-1 block text-xs font-medium text-white/60">Shortlist</label>
@@ -894,25 +935,9 @@ function Filters({
                 aria-label="Shortlist"
                 className={panelSelectClass(shortlistFilter !== 'all')}
               >
-                <option value="all">All films</option>
+                <option value="all">All titles</option>
                 <option value="only">Shortlist only ({page.shortlist_count})</option>
                 <option value="hide">Hide shortlisted ({page.shortlist_count})</option>
-              </select>
-            </div>
-
-            {/* Format / Content Type */}
-            <div>
-              <label className="mb-1 block text-xs font-medium text-white/60">Format</label>
-              <select
-                value={contentType}
-                onChange={(e) => onContentType(e.target.value)}
-                aria-label="Content type"
-                className={panelSelectClass(contentType !== defaultContentType)}
-              >
-                <option value="movies">Movies only</option>
-                <option value="standup">Stand-up comedy</option>
-                <option value="concerts">Concerts &amp; Live</option>
-                <option value="all">All content</option>
               </select>
             </div>
 
@@ -1206,6 +1231,7 @@ function FeedCard({
               {item.imdb && <ImdbBadge imdb={item.imdb} className="shadow-lg shadow-black/50" />}
             </div>
           )}
+          {!selecting && <TypeBadge type={item.item_type} className="absolute top-2 right-2" />}
         </button>
         {!selecting && (
           <div
@@ -1267,13 +1293,15 @@ function FeedCard({
           >
             <BookmarkIcon filled={item.shortlisted} />
           </CardAction>
-          <AssignToChildButton
-            compact
-            tmdbId={item.tmdb_id}
-            title={item.title}
-            assigned={item.assigned_children ?? []}
-            childProfiles={childProfiles}
-          />
+          {mediaOf(item) === 'movie' && (
+            <AssignToChildButton
+              compact
+              tmdbId={item.tmdb_id}
+              title={item.title}
+              assigned={item.assigned_children ?? []}
+              childProfiles={childProfiles}
+            />
+          )}
           <CardAction label="Not now (hide for 30 days)" disabled={busy} onClick={() => onAct('snoozed')}>
             <Icon d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 6v6l4 2" />
           </CardAction>
@@ -1379,7 +1407,7 @@ function UndoToast({
             </Button>
           </div>
         </div>
-        {toast.reaction !== 'watched' && <QuickTags tmdbId={toast.item.tmdb_id} />}
+        {toast.reaction !== 'watched' && <QuickTags tmdbId={toast.item.tmdb_id} mediaType={toast.item.media_type} />}
       </div>
     )
   }

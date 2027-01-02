@@ -10,6 +10,7 @@ import {
   TmdbError,
   allowedFor,
   fitModel,
+  isScriptedWebSeries,
   ratingLabel,
   ratingToReaction,
   score,
@@ -17,6 +18,7 @@ import {
   tagMoods,
   type FittedModel,
   type Label,
+  type MediaType,
   type ReactionKind,
   type Scored,
   type TitleRecord,
@@ -277,12 +279,20 @@ function aiLabelsMap(db: EngineDb, userId: number): Map<number, number> {
   return new Map(rows.map((r) => [r.tmdb_id, ratingLabel(r.rating!)]))
 }
 
-function loadTitlesMap(db: EngineDb, ids: readonly number[]): Map<number, TitleRecord> {
+function loadTitlesMap(
+  db: EngineDb,
+  ids: readonly number[],
+  mediaType: MediaType = 'movie',
+): Map<number, TitleRecord> {
   const unique = [...new Set(ids)]
   const out = new Map<number, TitleRecord>()
   for (let i = 0; i < unique.length; i += 500) {
     const chunk = unique.slice(i, i + 500)
-    for (const row of db.select().from(titles).where(inArray(titles.tmdb_id, chunk)).all()) {
+    for (const row of db
+      .select()
+      .from(titles)
+      .where(and(eq(titles.media_type, mediaType), inArray(titles.tmdb_id, chunk)))
+      .all()) {
       out.set(row.tmdb_id, rowToTitleRecord(row))
     }
   }
@@ -308,32 +318,40 @@ export function invalidateUserScoreCache(userId: number): void {
   }
 }
 
-export function getCachedSingleScore(userId: number, tmdbId: number): number | undefined {
-  return singleScoreCache.get(`${userId}:${tmdbId}`)
+export function getCachedSingleScore(
+  userId: number,
+  tmdbId: number,
+  mediaType: MediaType = 'movie',
+): number | undefined {
+  return singleScoreCache.get(`${userId}:${mediaType}:${tmdbId}`)
 }
 
 export function scoreCandidateFilms(
   db: EngineDb,
   user: UserRow,
   targetIds: readonly number[],
+  mediaType: MediaType = 'movie',
 ): Map<number, Scored> {
   const uniqueTargets = [...new Set(targetIds)]
   if (uniqueTargets.length === 0) return new Map()
 
   const labels = userLabels(db, user.id)
-  const recIds = db
-    .select({ tmdb_id: recommendations.tmdb_id })
-    .from(recommendations)
-    .where(eq(recommendations.user_id, user.id))
-    .all()
-    .map((r) => r.tmdb_id)
+  const recIds =
+    mediaType === 'movie'
+      ? db
+          .select({ tmdb_id: recommendations.tmdb_id })
+          .from(recommendations)
+          .where(and(eq(recommendations.user_id, user.id), eq(recommendations.media_type, 'movie')))
+          .all()
+          .map((r) => r.tmdb_id)
+      : []
 
   const poolCandidates = [...new Set([...recIds, ...uniqueTargets])]
   const { dampenedOutliers, featureAdjustments, ratedTags } = clashModelSignals(db, user.id)
   const labelSig = `${labels.length}:${labels.map((l) => `${l.tmdb_id}=${l.value}:${l.weight}`).join(',')}|d=${[...dampenedOutliers].sort().join(',')}`
 
-  // Reuse cached fitted model if all targets are already in the pool and labels haven't changed
-  const cached = modelCache.get(user.id)
+  // Reuse cached fitted model for movie scoring if all targets are already in the pool
+  const cached = mediaType === 'movie' ? modelCache.get(user.id) : undefined
   const allInCachedPool =
     cached !== undefined &&
     cached.signature === labelSig &&
@@ -348,18 +366,32 @@ export function scoreCandidateFilms(
     titleMap = cached.titles
     candidates = cached.poolIds
   } else {
-    const allIds = [...new Set([...labels.map((l) => l.tmdb_id), ...poolCandidates])]
-    const loaded = loadTitlesMap(db, allIds)
-    const fitted = fitModel(loaded, labels, poolCandidates, dampenedOutliers)
+    const labelIds = labels.map((l) => l.tmdb_id)
+    const loaded = loadTitlesMap(db, [...new Set([...labelIds, ...(mediaType === 'movie' ? poolCandidates : [])])], 'movie')
+    if (mediaType === 'tv') {
+      const tvRows = loadTitlesMap(db, uniqueTargets, 'tv')
+      // Avoid overwriting a rated movie if a TV show shares the same numeric tmdb_id
+      const labelSet = new Set(labelIds)
+      for (const [id, row] of tvRows.entries()) {
+        if (!labelSet.has(id)) loaded.set(id, row)
+      }
+    }
+    const scorableTargets =
+      mediaType === 'tv'
+        ? uniqueTargets.filter((id) => loaded.get(id)?.media_type === 'tv')
+        : poolCandidates
+    const fitted = fitModel(loaded, labels, scorableTargets, dampenedOutliers)
     model = fitted.model
     titleMap = fitted.titles
     candidates = fitted.candidates
-    modelCache.set(user.id, { signature: labelSig, titles: titleMap, poolIds: candidates, model })
+    if (mediaType === 'movie') {
+      modelCache.set(user.id, { signature: labelSig, titles: titleMap, poolIds: candidates, model })
+    }
   }
 
   const scored = scoreWithModel(titleMap, model, candidates, {
     birthYear: user.birth_year,
-    ai: aiLabelsMap(db, user.id),
+    ai: mediaType === 'movie' ? aiLabelsMap(db, user.id) : undefined,
     child: user.is_child,
     familyPicks: user.is_child ? familyTaggedFilms(db) : undefined,
     favoritePeople: favoritePersonIds(db, user.id),
@@ -370,7 +402,7 @@ export function scoreCandidateFilms(
   const out = new Map<number, Scored>()
   for (const item of scored) {
     out.set(item.tmdb_id, item)
-    singleScoreCache.set(`${user.id}:${item.tmdb_id}`, item.score)
+    singleScoreCache.set(`${user.id}:${mediaType}:${item.tmdb_id}`, item.score)
   }
   return out
 }
@@ -655,7 +687,7 @@ export async function buildFeed(runtime: EngineRuntime, userId: number): Promise
                 })
                 .run()
               if (rev.moods !== null) {
-                db.update(titles).set({ ai_moods: rev.moods }).where(eq(titles.tmdb_id, tmdbId)).run()
+                db.update(titles).set({ ai_moods: rev.moods }).where(and(eq(titles.media_type, 'movie'), eq(titles.tmdb_id, tmdbId))).run()
               }
             }
             for (const add of review.additions) {
@@ -705,7 +737,7 @@ export async function buildFeed(runtime: EngineRuntime, userId: number): Promise
           if (untagged.length > 0) {
             const tagged = await tagMoods(moodsLlm, untagged)
             for (const [tmdbId, m] of tagged.entries()) {
-              db.update(titles).set({ ai_moods: m }).where(eq(titles.tmdb_id, tmdbId)).run()
+              db.update(titles).set({ ai_moods: m }).where(and(eq(titles.media_type, 'movie'), eq(titles.tmdb_id, tmdbId))).run()
             }
           }
         } catch {
@@ -738,10 +770,51 @@ export async function buildFeed(runtime: EngineRuntime, userId: number): Promise
   }
 }
 
+export type ScopedFeedScope =
+  | 'theatrical'
+  | 'recently_added'
+  | 'series'
+  | 'documentaries'
+  | 'standup'
+  | 'concerts'
+
+const EXCLUDED_TV_GENRE_IDS = '10763,10764,10766,10767' // News, Reality, Soap, Talk
+
+async function discoverTvCandidates(
+  tmdb: TmdbClient,
+  seenTv: ReadonlySet<number>,
+  params: Record<string, string | number>,
+  maxPages = 3,
+): Promise<number[]> {
+  const collected: number[] = []
+  const seenLocal = new Set<number>()
+  for (let page = 1; page <= maxPages; page++) {
+    let data: { results?: { id?: number }[]; total_pages?: number }
+    try {
+      data = await tmdb.get<{ results?: { id?: number }[]; total_pages?: number }>(
+        '/discover/tv',
+        { ...params, page, include_adult: 'false' },
+        DISCOVER_CACHE_MS,
+      )
+    } catch (err) {
+      if (err instanceof TmdbError) break
+      throw err
+    }
+    for (const item of data.results ?? []) {
+      const id = Number(item.id)
+      if (!Number.isFinite(id) || seenTv.has(id) || seenLocal.has(id)) continue
+      seenLocal.add(id)
+      collected.push(id)
+    }
+    if (collected.length >= UNSEEN_PER_DISCOVER || page >= (data.total_pages ?? 1)) break
+  }
+  return collected
+}
+
 export async function buildScopedFeed(
   runtime: EngineRuntime,
   user: UserRow,
-  scope: 'theatrical' | 'recently_added',
+  scope: ScopedFeedScope,
 ): Promise<Scored[]> {
   const { db } = runtime
   const tmdb = tmdbClientFromSettings(runtime)
@@ -756,9 +829,38 @@ export async function buildScopedFeed(
     .run()
 
   try {
-    const seen = seenIds(db, user.id)
+    const seenMovie = new Set(
+      db
+        .select({ tmdb_id: userTitles.tmdb_id })
+        .from(userTitles)
+        .where(
+          and(
+            eq(userTitles.user_id, user.id),
+            eq(userTitles.media_type, 'movie'),
+            or(eq(userTitles.watched, true), isNotNull(userTitles.rating)),
+          ),
+        )
+        .all()
+        .map((r) => r.tmdb_id),
+    )
+    const seenTv = new Set(
+      db
+        .select({ tmdb_id: userTitles.tmdb_id })
+        .from(userTitles)
+        .where(
+          and(
+            eq(userTitles.user_id, user.id),
+            eq(userTitles.media_type, 'tv'),
+            or(eq(userTitles.watched, true), isNotNull(userTitles.rating)),
+          ),
+        )
+        .all()
+        .map((r) => r.tmdb_id),
+    )
     const today = new Date()
-    const ids = new Set<number>()
+    const movieIds = new Set<number>()
+    const tvIds = new Set<number>()
+
     if (scope === 'theatrical') {
       const data = await tmdb.get<{ results?: { id?: number }[] }>(
         '/movie/now_playing',
@@ -767,9 +869,9 @@ export async function buildScopedFeed(
       )
       for (const item of data.results ?? []) {
         const id = Number(item.id)
-        if (Number.isFinite(id) && !seen.has(id)) ids.add(id)
+        if (Number.isFinite(id) && !seenMovie.has(id)) movieIds.add(id)
       }
-    } else {
+    } else if (scope === 'recently_added') {
       const from = new Date(today.getTime() - user.recently_added_days * 24 * 3600 * 1000)
         .toISOString()
         .slice(0, 10)
@@ -789,27 +891,140 @@ export async function buildScopedFeed(
       )
       for (const item of data.results ?? []) {
         const id = Number(item.id)
-        if (Number.isFinite(id) && !seen.has(id)) ids.add(id)
+        if (Number.isFinite(id) && !seenMovie.has(id)) movieIds.add(id)
+      }
+    } else if (scope === 'series') {
+      const langs = user.languages.length > 0 ? user.languages : ['en']
+      const providersParam =
+        user.subscriptions.length > 0 ? user.subscriptions.join('|') : undefined
+      for (const lang of langs.slice(0, 4)) {
+        const params: Record<string, string | number> = {
+          watch_region: user.region,
+          with_original_language: lang,
+          without_genres: `${EXCLUDED_TV_GENRE_IDS},99`,
+          'vote_count.gte': MIN_VOTES_ONE_LANGUAGE,
+          sort_by: 'vote_average.desc',
+        }
+        if (providersParam) {
+          params.with_watch_providers = providersParam
+          params.with_watch_monetization_types = 'flatrate|free|ads'
+        }
+        for (const id of await discoverTvCandidates(tmdb, seenTv, params, 2)) {
+          tvIds.add(id)
+        }
+      }
+      // Also pull popular scripted series across subscriptions in region
+      const popParams: Record<string, string | number> = {
+        watch_region: user.region,
+        without_genres: `${EXCLUDED_TV_GENRE_IDS},99`,
+        'vote_count.gte': 50,
+        sort_by: 'popularity.desc',
+      }
+      if (providersParam) {
+        popParams.with_watch_providers = providersParam
+        popParams.with_watch_monetization_types = 'flatrate|free|ads'
+      }
+      for (const id of await discoverTvCandidates(tmdb, seenTv, popParams, 2)) {
+        tvIds.add(id)
+      }
+    } else if (scope === 'documentaries') {
+      const providersParam =
+        user.subscriptions.length > 0 ? user.subscriptions.join('|') : undefined
+      const movieParams: Record<string, string | number> = {
+        watch_region: user.region,
+        with_genres: '99',
+        'vote_count.gte': MIN_VOTES_ONE_LANGUAGE,
+        sort_by: 'vote_average.desc',
+      }
+      if (providersParam) {
+        movieParams.with_watch_providers = providersParam
+        movieParams.with_watch_monetization_types = 'flatrate|free|ads'
+      }
+      for (const id of await discoverCandidates(tmdb, seenMovie, movieParams)) {
+        movieIds.add(id)
+        if (movieIds.size >= 40) break
+      }
+      const tvParams: Record<string, string | number> = {
+        watch_region: user.region,
+        with_genres: '99',
+        without_genres: EXCLUDED_TV_GENRE_IDS,
+        'vote_count.gte': MIN_VOTES_ONE_LANGUAGE,
+        sort_by: 'vote_average.desc',
+      }
+      if (providersParam) {
+        tvParams.with_watch_providers = providersParam
+        tvParams.with_watch_monetization_types = 'flatrate|free|ads'
+      }
+      for (const id of await discoverTvCandidates(tmdb, seenTv, tvParams, 2)) {
+        tvIds.add(id)
+      }
+    } else if (scope === 'standup' || scope === 'concerts') {
+      const providersParam =
+        user.subscriptions.length > 0 ? user.subscriptions.join('|') : undefined
+      const params: Record<string, string | number> = {
+        watch_region: user.region,
+        with_keywords: scope === 'standup' ? '9716' : '6029|1595',
+        'vote_count.gte': 10,
+        sort_by: 'vote_average.desc',
+      }
+      if (providersParam) {
+        params.with_watch_providers = providersParam
+        params.with_watch_monetization_types = 'flatrate|free|ads'
+      }
+      for (const id of await discoverCandidates(tmdb, seenMovie, params)) {
+        movieIds.add(id)
+        if (movieIds.size >= 40) break
       }
     }
 
-    const ensured = await ensureTitles(db, tmdb, [...ids])
-    const scoredMap = scoreCandidateFilms(db, user, [...ensured.keys()])
-    const scored = [...scoredMap.values()].sort((a, b) => b.score - a.score)
+    const ensuredMovies =
+      movieIds.size > 0 ? await ensureTitles(db, tmdb, [...movieIds], 'movie') : new Map<number, TitleRow>()
+    const ensuredTv =
+      tvIds.size > 0 ? await ensureTitles(db, tmdb, [...tvIds], 'tv') : new Map<number, TitleRow>()
+
+    // Filter TV titles to scripted web series / docuseries and apply child certificate limits
+    const validMovieIds = [...ensuredMovies.values()]
+      .filter((t) => allowedFor(rowToTitleRecord(t), user.region, user.allowed_certificates))
+      .map((t) => t.tmdb_id)
+    const validTvIds = [...ensuredTv.values()]
+      .filter((t) => {
+        if (!isScriptedWebSeries(t)) return false
+        if (scope === 'series' && isDocumentary(t)) return false
+        return allowedFor(rowToTitleRecord(t), user.region, user.allowed_certificates)
+      })
+      .map((t) => t.tmdb_id)
+
+    if (validMovieIds.length > 0) {
+      await getAvailability(db, tmdb, validMovieIds, user.region, 'movie')
+    }
+    if (validTvIds.length > 0) {
+      await getAvailability(db, tmdb, validTvIds, user.region, 'tv')
+    }
+
+    const scoredMovies =
+      validMovieIds.length > 0 ? scoreCandidateFilms(db, user, validMovieIds, 'movie') : new Map<number, Scored>()
+    const scoredTv =
+      validTvIds.length > 0 ? scoreCandidateFilms(db, user, validTvIds, 'tv') : new Map<number, Scored>()
+
+    const combined: Array<{ media_type: MediaType; item: Scored }> = [
+      ...[...scoredMovies.values()].map((item) => ({ media_type: 'movie' as const, item })),
+      ...[...scoredTv.values()].map((item) => ({ media_type: 'tv' as const, item })),
+    ].sort((a, b) => b.item.score - a.item.score)
 
     db.transaction((tx) => {
       tx.delete(scopedFeedItems)
         .where(and(eq(scopedFeedItems.user_id, user.id), eq(scopedFeedItems.scope, scope)))
         .run()
-      scored.forEach((s, rank) => {
+      combined.forEach(({ media_type, item }, rank) => {
         tx.insert(scopedFeedItems)
           .values({
             user_id: user.id,
             scope,
-            tmdb_id: s.tmdb_id,
-            score: s.score,
+            media_type,
+            tmdb_id: item.tmdb_id,
+            score: item.score,
             rank,
-            reasons: s.reasons,
+            reasons: item.reasons,
           })
           .run()
       })
@@ -821,7 +1036,7 @@ export async function buildScopedFeed(
         set: { status: 'ready', step: null, error: null, built_at: utcnowIso() },
       })
       .run()
-    return scored
+    return combined.map((c) => c.item)
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
     db.insert(scopedFeedBuilds)

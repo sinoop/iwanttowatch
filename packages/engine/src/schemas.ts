@@ -23,6 +23,22 @@ export const LanguageCodeSchema = z.string().regex(/^[a-z]{2,3}$/)
 export const RegionCodeSchema = z.string().regex(/^[A-Z]{2}$/)
 export const BirthYearSchema = z.number().int().min(1900).max(2100)
 export const MediaTypeSchema = z.enum(['movie', 'tv'])
+export const ItemBadgeTypeSchema = z.enum([
+  'movie',
+  'web_series',
+  'documentary',
+  'docuseries',
+  'standup',
+  'concert',
+])
+export const ContentTypeSchema = z.enum([
+  'movies',
+  'series',
+  'documentaries',
+  'standup',
+  'concerts',
+  'all',
+])
 export const ReactionSchema = z.enum(['disliked', 'okay', 'liked', 'loved'])
 export const FeedbackKindSchema = z.enum(['up', 'down', 'dismissed', 'snoozed', 'seen'])
 
@@ -137,6 +153,7 @@ export const PlatformCountSchema = z
 
 export const CandidateSchema = z
   .object({
+    media_type: MediaTypeSchema.optional(),
     tmdb_id: z.number().int(),
     title: z.string(),
     original_title: z.string(),

@@ -127,7 +127,7 @@ export async function generateThemesNote(
   const raw = await llm.generate(THEMES_SYSTEM, lines.join('\n'))
   const text = raw.trim().replace(/^["“”]+|["“”]+$/g, '').trim()
   if (!text) throw new LlmError('The LLM returned an empty answer')
-  db.update(titles).set({ themes_note: text }).where(eq(titles.tmdb_id, title.tmdb_id)).run()
+  db.update(titles).set({ themes_note: text }).where(and(eq(titles.media_type, title.media_type), eq(titles.tmdb_id, title.tmdb_id))).run()
   return text
 }
 
@@ -156,7 +156,7 @@ export async function generateFamilyWatchability(
   if (!parsed) throw new LlmError("The LLM's answer was missing required family watchability fields")
   db.update(titles)
     .set({ family_watchability: parsed })
-    .where(eq(titles.tmdb_id, title.tmdb_id))
+    .where(and(eq(titles.media_type, title.media_type), eq(titles.tmdb_id, title.tmdb_id)))
     .run()
   return parsed
 }

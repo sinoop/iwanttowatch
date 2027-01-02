@@ -2,9 +2,12 @@ import { OpenAPIHono, createRoute, z } from '@hono/zod-openapi'
 import {
   REACTION_FALLBACK,
   allowedFor,
+  classifyItemType,
   moodsFor,
   ratingToReaction,
+  titleKey,
   trailerUrlFor,
+  type MediaType,
   type ReactionKind,
 } from '@iwanttowatch/core'
 import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm'
@@ -36,6 +39,7 @@ import {
   FamilyWatchabilitySchema,
   FeedbackKindSchema,
   ImdbScoreSchema,
+  ItemBadgeTypeSchema,
   LanguageCountSchema,
   MediaTypeSchema,
   PersonRefSchema,
@@ -86,6 +90,7 @@ import { answerClashHypothesis, explainClash, explainTitle } from '../services/t
 const FeedItemSchema = z
   .object({
     media_type: MediaTypeSchema.default('movie'),
+    item_type: ItemBadgeTypeSchema.default('movie'),
     tmdb_id: z.number().int(),
     title: z.string(),
     original_title: z.string(),
@@ -162,6 +167,7 @@ const SeenStatusSchema = z.object({
 const TitleDetailSchema = z
   .object({
     media_type: MediaTypeSchema.default('movie'),
+    item_type: ItemBadgeTypeSchema.default('movie'),
     tmdb_id: z.number().int(),
     tvdb_id: z.number().int().nullable().optional(),
     title: z.string(),
@@ -328,24 +334,67 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
       const { db } = runtime
 
       const build = db.select().from(feedBuilds).where(eq(feedBuilds.user_id, user.id)).get()
-      let scoredRows: { tmdb_id: number; score: number; rank: number; reasons: string[] }[]
-      if (q.theatrical) {
-        let scoped = db
+      const loadScope = async (
+        scope: 'theatrical' | 'recently_added' | 'series' | 'documentaries' | 'standup' | 'concerts',
+      ) => {
+        let rows = db
           .select()
           .from(scopedFeedItems)
-          .where(and(eq(scopedFeedItems.user_id, user.id), eq(scopedFeedItems.scope, 'theatrical')))
+          .where(and(eq(scopedFeedItems.user_id, user.id), eq(scopedFeedItems.scope, scope)))
           .orderBy(asc(scopedFeedItems.rank))
           .all()
-        if (scoped.length === 0) {
-          await buildScopedFeed(runtime, user, 'theatrical')
-          scoped = db
+        if (rows.length === 0) {
+          await buildScopedFeed(runtime, user, scope)
+          rows = db
             .select()
             .from(scopedFeedItems)
-            .where(and(eq(scopedFeedItems.user_id, user.id), eq(scopedFeedItems.scope, 'theatrical')))
+            .where(and(eq(scopedFeedItems.user_id, user.id), eq(scopedFeedItems.scope, scope)))
             .orderBy(asc(scopedFeedItems.rank))
             .all()
         }
-        scoredRows = scoped
+        return rows
+      }
+
+      const contentType = q.content_type || user.default_content_type || 'movies'
+      let scoredRows: {
+        media_type: MediaType
+        tmdb_id: number
+        score: number
+        rank: number
+        reasons: string[]
+      }[]
+      if (q.theatrical) {
+        scoredRows = await loadScope('theatrical')
+      } else if (
+        contentType === 'series' ||
+        contentType === 'documentaries' ||
+        contentType === 'standup' ||
+        contentType === 'concerts'
+      ) {
+        scoredRows = await loadScope(contentType)
+      } else if (contentType === 'all') {
+        const movieRecs = db
+          .select()
+          .from(recommendations)
+          .where(eq(recommendations.user_id, user.id))
+          .orderBy(asc(recommendations.rank))
+          .all()
+        const seriesRecs = await loadScope('series')
+        const docRecs = db
+          .select()
+          .from(scopedFeedItems)
+          .where(and(eq(scopedFeedItems.user_id, user.id), eq(scopedFeedItems.scope, 'documentaries')))
+          .orderBy(asc(scopedFeedItems.rank))
+          .all()
+        const seenMerged = new Set<string>()
+        const merged = [...movieRecs, ...seriesRecs, ...docRecs].filter((r) => {
+          const k = titleKey(r.media_type, r.tmdb_id)
+          if (seenMerged.has(k)) return false
+          seenMerged.add(k)
+          return true
+        })
+        merged.sort((a, b) => b.score - a.score)
+        scoredRows = merged.map((r, rank) => ({ ...r, rank }))
       } else {
         scoredRows = db
           .select()
@@ -355,7 +404,7 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
           .all()
       }
 
-      const ids = scoredRows.map((r) => r.tmdb_id)
+      const ids = [...new Set(scoredRows.map((r) => r.tmdb_id))]
       const titleMap = new Map(
         ids.length > 0
           ? db
@@ -363,7 +412,7 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
               .from(titles)
               .where(inArray(titles.tmdb_id, ids))
               .all()
-              .map((t) => [t.tmdb_id, t])
+              .map((t) => [titleKey(t.media_type, t.tmdb_id), t])
           : [],
       )
       const availMap = new Map(
@@ -378,14 +427,14 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
                 ),
               )
               .all()
-              .map((a) => [a.tmdb_id, a])
+              .map((a) => [titleKey(a.media_type, a.tmdb_id), a])
           : [],
       )
       const owners = libraryOwners(db, user)
       const onJellyfin = new Set(
         ids.length > 0 && owners.length > 0
           ? db
-              .select({ tmdb_id: libraryItems.tmdb_id })
+              .select({ media_type: libraryItems.media_type, tmdb_id: libraryItems.tmdb_id })
               .from(libraryItems)
               .where(
                 and(
@@ -395,46 +444,51 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
                 ),
               )
               .all()
-              .map((r) => r.tmdb_id!)
+              .map((r) => titleKey(r.media_type, r.tmdb_id!))
           : [],
       )
       const savedSet = new Set(
         db
-          .select({ tmdb_id: shortlist.tmdb_id })
+          .select({ media_type: shortlist.media_type, tmdb_id: shortlist.tmdb_id })
           .from(shortlist)
           .where(eq(shortlist.user_id, user.id))
           .all()
-          .map((r) => r.tmdb_id),
+          .map((r) => titleKey(r.media_type, r.tmdb_id)),
       )
       const thumbsUpSet = new Set(
         db
-          .select({ tmdb_id: feedback.tmdb_id })
+          .select({ media_type: feedback.media_type, tmdb_id: feedback.tmdb_id })
           .from(feedback)
           .where(and(eq(feedback.user_id, user.id), eq(feedback.kind, 'up')))
           .all()
-          .map((r) => r.tmdb_id),
+          .map((r) => titleKey(r.media_type, r.tmdb_id)),
       )
       const aiWhyMap = new Map(
         db
-          .select({ tmdb_id: aiPicks.tmdb_id, why: aiPicks.why })
+          .select({ media_type: aiPicks.media_type, tmdb_id: aiPicks.tmdb_id, why: aiPicks.why })
           .from(aiPicks)
           .where(eq(aiPicks.user_id, user.id))
           .all()
-          .map((r) => [r.tmdb_id, r.why]),
+          .map((r) => [titleKey(r.media_type, r.tmdb_id), r.why]),
       )
 
       const childUsers = db.select({ id: users.id }).from(users).where(eq(users.is_child, true)).all()
-      const childAssignedMap = new Map<number, number[]>()
+      const childAssignedMap = new Map<string, number[]>()
       if (childUsers.length > 0 && ids.length > 0) {
         const childIds = childUsers.map((u) => u.id)
         for (const row of db
-          .select({ user_id: shortlist.user_id, tmdb_id: shortlist.tmdb_id })
+          .select({
+            user_id: shortlist.user_id,
+            media_type: shortlist.media_type,
+            tmdb_id: shortlist.tmdb_id,
+          })
           .from(shortlist)
           .where(and(inArray(shortlist.user_id, childIds), inArray(shortlist.tmdb_id, ids)))
           .all()) {
-          const list = childAssignedMap.get(row.tmdb_id) ?? []
+          const k = titleKey(row.media_type, row.tmdb_id)
+          const list = childAssignedMap.get(k) ?? []
           list.push(row.user_id)
-          childAssignedMap.set(row.tmdb_id, list)
+          childAssignedMap.set(k, list)
         }
       }
 
@@ -449,9 +503,10 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
 
       const enriched = scoredRows
         .map((rec) => {
-          const t = titleMap.get(rec.tmdb_id)
+          const k = titleKey(rec.media_type, rec.tmdb_id)
+          const t = titleMap.get(k)
           if (!t) return null
-          const av = availMap.get(rec.tmdb_id)
+          const av = availMap.get(k)
           const allOffers = av?.offers ?? []
           const playable = watchableOffers(allOffers, user.subscriptions)
           const others = user.show_rent_buy
@@ -459,7 +514,7 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
             : otherOffers(allOffers, user.subscriptions).filter(
                 (o) => o.kind !== 'rent' && o.kind !== 'buy',
               )
-          const jf = onJellyfin.has(rec.tmdb_id)
+          const jf = onJellyfin.has(k)
           const cert = t.certifications[user.region] ?? null
 
           if (t.original_language) {
@@ -490,12 +545,13 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
             platformCounts.set(key, p)
           }
 
-          const aiWhy = aiWhyMap.get(rec.tmdb_id)
+          const aiWhy = aiWhyMap.get(k)
           const reasons = aiWhy ? [aiWhy, ...rec.reasons].slice(0, 2) : rec.reasons
           return {
             rank: rec.rank,
             item: {
               media_type: t.media_type,
+              item_type: classifyItemType(t),
               tmdb_id: t.tmdb_id,
               title: t.title,
               original_title: t.original_title,
@@ -522,9 +578,9 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
                 stale: av ? isAvailabilityStale(av.checked_at) : false,
                 in_theaters: Boolean(q.theatrical),
               },
-              thumbs_up: thumbsUpSet.has(t.tmdb_id),
-              shortlisted: savedSet.has(t.tmdb_id),
-              assigned_children: childAssignedMap.get(t.tmdb_id) ?? [],
+              thumbs_up: thumbsUpSet.has(k),
+              shortlisted: savedSet.has(k),
+              assigned_children: childAssignedMap.get(k) ?? [],
               imdb: imdbScoreOf(t),
               is_theatrical: Boolean(q.theatrical),
               theatrical_release_date: q.theatrical ? t.release_date : null,
@@ -693,6 +749,7 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
       path: '/api/v1/titles/{tmdb_id}/feedback',
       request: {
         params: z.object({ tmdb_id: z.coerce.number().int() }),
+        query: z.object({ media_type: MediaTypeSchema.default('movie') }),
         body: { content: { 'application/json': { schema: FeedbackUpdateSchema } } },
       },
       responses: {
@@ -709,17 +766,22 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
     async (c) => {
       const user = requireUser(runtime, c)
       const { tmdb_id } = c.req.valid('param')
+      const { media_type } = c.req.valid('query')
       const { kind } = c.req.valid('json')
-      const exists = runtime.db.select().from(titles).where(eq(titles.tmdb_id, tmdb_id)).get()
+      const exists = runtime.db
+        .select()
+        .from(titles)
+        .where(and(eq(titles.media_type, media_type), eq(titles.tmdb_id, tmdb_id)))
+        .get()
       if (!exists) {
         const tmdb = requireTmdb(runtime)
-        await ensureTitle(runtime.db, tmdb, tmdb_id)
+        await ensureTitle(runtime.db, tmdb, tmdb_id, media_type)
       }
       const until = kind === 'snoozed' ? addMsIso(SNOOZE_MS) : null
       const now = utcnowIso()
       runtime.db
         .insert(feedback)
-        .values({ user_id: user.id, tmdb_id, kind, until, created_at: now })
+        .values({ user_id: user.id, media_type, tmdb_id, kind, until, created_at: now })
         .onConflictDoUpdate({
           target: [feedback.user_id, feedback.media_type, feedback.tmdb_id],
           set: { kind, until, created_at: now },
@@ -728,7 +790,13 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
       if (kind === 'down' || kind === 'dismissed' || kind === 'snoozed') {
         runtime.db
           .delete(recommendations)
-          .where(and(eq(recommendations.user_id, user.id), eq(recommendations.tmdb_id, tmdb_id)))
+          .where(
+            and(
+              eq(recommendations.user_id, user.id),
+              eq(recommendations.media_type, media_type),
+              eq(recommendations.tmdb_id, tmdb_id),
+            ),
+          )
           .run()
       }
       invalidateUserScoreCache(user.id)
@@ -741,15 +809,25 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
     createRoute({
       method: 'delete',
       path: '/api/v1/titles/{tmdb_id}/feedback',
-      request: { params: z.object({ tmdb_id: z.coerce.number().int() }) },
+      request: {
+        params: z.object({ tmdb_id: z.coerce.number().int() }),
+        query: z.object({ media_type: MediaTypeSchema.default('movie') }),
+      },
       responses: { 204: { description: 'Deleted feedback' } },
     }),
     (c) => {
       const user = requireUser(runtime, c)
       const { tmdb_id } = c.req.valid('param')
+      const { media_type } = c.req.valid('query')
       runtime.db
         .delete(feedback)
-        .where(and(eq(feedback.user_id, user.id), eq(feedback.tmdb_id, tmdb_id)))
+        .where(
+          and(
+            eq(feedback.user_id, user.id),
+            eq(feedback.media_type, media_type),
+            eq(feedback.tmdb_id, tmdb_id),
+          ),
+        )
         .run()
       invalidateUserScoreCache(user.id)
       runtime.onFeedRefreshRequested?.(user.id, 'rescore')
@@ -761,29 +839,45 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
     createRoute({
       method: 'put',
       path: '/api/v1/titles/{tmdb_id}/shortlist',
-      request: { params: z.object({ tmdb_id: z.coerce.number().int() }) },
-      responses: { 204: { description: 'Shortlisted film' } },
+      request: {
+        params: z.object({ tmdb_id: z.coerce.number().int() }),
+        query: z.object({ media_type: MediaTypeSchema.default('movie') }),
+      },
+      responses: { 204: { description: 'Shortlisted title' } },
     }),
     async (c) => {
       const user = requireUser(runtime, c)
       const { tmdb_id } = c.req.valid('param')
-      const exists = runtime.db.select().from(titles).where(eq(titles.tmdb_id, tmdb_id)).get()
+      const { media_type } = c.req.valid('query')
+      const exists = runtime.db
+        .select()
+        .from(titles)
+        .where(and(eq(titles.media_type, media_type), eq(titles.tmdb_id, tmdb_id)))
+        .get()
       if (!exists) {
         const tmdb = requireTmdb(runtime)
-        await ensureTitle(runtime.db, tmdb, tmdb_id)
+        await ensureTitle(runtime.db, tmdb, tmdb_id, media_type)
       }
       const already = runtime.db
         .select({ tmdb_id: shortlist.tmdb_id })
         .from(shortlist)
-        .where(and(eq(shortlist.user_id, user.id), eq(shortlist.tmdb_id, tmdb_id)))
+        .where(
+          and(
+            eq(shortlist.user_id, user.id),
+            eq(shortlist.media_type, media_type),
+            eq(shortlist.tmdb_id, tmdb_id),
+          ),
+        )
         .get()
       if (!already) {
         runtime.db
           .insert(shortlist)
-          .values({ user_id: user.id, tmdb_id, added_at: utcnowIso() })
+          .values({ user_id: user.id, media_type, tmdb_id, added_at: utcnowIso() })
           .onConflictDoNothing()
           .run()
-        await runtime.onShortlistAdded?.(user, tmdb_id)
+        if (media_type === 'movie') {
+          await runtime.onShortlistAdded?.(user, tmdb_id)
+        }
       }
       return c.body(null, 204)
     },
@@ -793,15 +887,25 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
     createRoute({
       method: 'delete',
       path: '/api/v1/titles/{tmdb_id}/shortlist',
-      request: { params: z.object({ tmdb_id: z.coerce.number().int() }) },
+      request: {
+        params: z.object({ tmdb_id: z.coerce.number().int() }),
+        query: z.object({ media_type: MediaTypeSchema.default('movie') }),
+      },
       responses: { 204: { description: 'Removed from shortlist' } },
     }),
     (c) => {
       const user = requireUser(runtime, c)
       const { tmdb_id } = c.req.valid('param')
+      const { media_type } = c.req.valid('query')
       runtime.db
         .delete(shortlist)
-        .where(and(eq(shortlist.user_id, user.id), eq(shortlist.tmdb_id, tmdb_id)))
+        .where(
+          and(
+            eq(shortlist.user_id, user.id),
+            eq(shortlist.media_type, media_type),
+            eq(shortlist.tmdb_id, tmdb_id),
+          ),
+        )
         .run()
       return c.body(null, 204)
     },
@@ -915,21 +1019,28 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
     const { db } = runtime
     const tmdb = getTmdbClient(runtime)
     const tmdb_id = title.tmdb_id
+    const media_type = title.media_type
 
     const rec = db
       .select()
       .from(recommendations)
-      .where(and(eq(recommendations.user_id, user.id), eq(recommendations.tmdb_id, tmdb_id)))
+      .where(
+        and(
+          eq(recommendations.user_id, user.id),
+          eq(recommendations.media_type, media_type),
+          eq(recommendations.tmdb_id, tmdb_id),
+        ),
+      )
       .get()
 
     let match: number | null = rec ? Math.round(rec.score * 100) : null
     let reasons: string[] = rec ? rec.reasons : []
     if (match === null) {
-      const cachedScore = getCachedSingleScore(user.id, tmdb_id)
+      const cachedScore = getCachedSingleScore(user.id, tmdb_id, media_type)
       if (cachedScore !== undefined) {
         match = Math.round(cachedScore * 100)
       } else {
-        const scored = scoreCandidateFilms(db, user, [tmdb_id]).get(tmdb_id)
+        const scored = scoreCandidateFilms(db, user, [tmdb_id], media_type).get(tmdb_id)
         if (scored) {
           match = Math.round(scored.score * 100)
           reasons = scored.reasons
@@ -938,11 +1049,17 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
     }
 
     const av = tmdb
-      ? (await getAvailability(db, tmdb, [tmdb_id], user.region)).get(tmdb_id)
+      ? (await getAvailability(db, tmdb, [tmdb_id], user.region, media_type)).get(tmdb_id)
       : db
           .select()
           .from(availabilityTable)
-          .where(and(eq(availabilityTable.tmdb_id, tmdb_id), eq(availabilityTable.region, user.region)))
+          .where(
+            and(
+              eq(availabilityTable.media_type, media_type),
+              eq(availabilityTable.tmdb_id, tmdb_id),
+              eq(availabilityTable.region, user.region),
+            ),
+          )
           .get()
     const allOffers = av?.offers ?? []
     const owners = libraryOwners(db, user)
@@ -951,7 +1068,13 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
         ? db
             .select()
             .from(libraryItems)
-            .where(and(inArray(libraryItems.user_id, owners), eq(libraryItems.tmdb_id, tmdb_id)))
+            .where(
+              and(
+                inArray(libraryItems.user_id, owners),
+                eq(libraryItems.media_type, media_type),
+                eq(libraryItems.tmdb_id, tmdb_id),
+              ),
+            )
             .get()
         : undefined
 
@@ -959,22 +1082,41 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
       db
         .select({ tmdb_id: shortlist.tmdb_id })
         .from(shortlist)
-        .where(and(eq(shortlist.user_id, user.id), eq(shortlist.tmdb_id, tmdb_id)))
+        .where(
+          and(
+            eq(shortlist.user_id, user.id),
+            eq(shortlist.media_type, media_type),
+            eq(shortlist.tmdb_id, tmdb_id),
+          ),
+        )
         .get(),
     )
     const expl = db
       .select()
       .from(explanations)
-      .where(and(eq(explanations.user_id, user.id), eq(explanations.tmdb_id, tmdb_id)))
+      .where(
+        and(
+          eq(explanations.user_id, user.id),
+          eq(explanations.media_type, media_type),
+          eq(explanations.tmdb_id, tmdb_id),
+        ),
+      )
       .get()
     const clash = db
       .select()
       .from(opinionClashes)
-      .where(and(eq(opinionClashes.user_id, user.id), eq(opinionClashes.tmdb_id, tmdb_id)))
+      .where(
+        and(
+          eq(opinionClashes.user_id, user.id),
+          eq(opinionClashes.media_type, media_type),
+          eq(opinionClashes.tmdb_id, tmdb_id),
+        ),
+      )
       .get()
 
     return {
       media_type: title.media_type,
+      item_type: classifyItemType(title),
       tmdb_id: title.tmdb_id,
       tvdb_id: title.tvdb_id,
       title: title.title,
@@ -1043,23 +1185,31 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
       path: '/api/v1/titles/{tmdb_id}',
       request: {
         params: z.object({ tmdb_id: z.coerce.number().int() }),
-        query: z.object({ include_radarr: z.coerce.boolean().optional() }),
+        query: z.object({
+          media_type: MediaTypeSchema.default('movie'),
+          include_radarr: z.coerce.boolean().optional(),
+        }),
       },
       responses: {
-        200: { description: 'Full film details', content: { 'application/json': { schema: TitleDetailSchema } } },
+        200: { description: 'Full title details', content: { 'application/json': { schema: TitleDetailSchema } } },
         404: { description: 'Not found', content: { 'application/json': { schema: ErrorSchema } } },
       },
     }),
     async (c) => {
       const user = requireUser(runtime, c)
       const { tmdb_id } = c.req.valid('param')
+      const { media_type } = c.req.valid('query')
       const { db } = runtime
       const tmdb = getTmdbClient(runtime)
 
-      let title = db.select().from(titles).where(eq(titles.tmdb_id, tmdb_id)).get()
+      let title = db
+        .select()
+        .from(titles)
+        .where(and(eq(titles.media_type, media_type), eq(titles.tmdb_id, tmdb_id)))
+        .get()
       if (!title) {
-        if (!tmdb) throw new HTTPException(404, { message: 'Film not found' })
-        title = await ensureTitle(db, tmdb, tmdb_id)
+        if (!tmdb) throw new HTTPException(404, { message: 'Title not found' })
+        title = await ensureTitle(db, tmdb, tmdb_id, media_type)
       } else if (tmdb) {
         title = await backfillTitleMetadata(db, tmdb, title)
       }
@@ -1087,7 +1237,7 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
       if (related.originals.length === 0 && related.remakes.length === 0 && tmdb) {
         const llm = providerFromSettings(runtime, 'remakes', user.id)
         const film =
-          runtime.db.select().from(titles).where(eq(titles.tmdb_id, tmdb_id)).get() ??
+          runtime.db.select().from(titles).where(and(eq(titles.media_type, 'movie'), eq(titles.tmdb_id, tmdb_id))).get() ??
           (await ensureTitle(runtime.db, tmdb, tmdb_id))
         if (llm && film) {
           related = await getAiRelatedIds(runtime, tmdb, llm, film)
@@ -1155,7 +1305,7 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
       const user = requireUser(runtime, c)
       const { tmdb_id } = c.req.valid('param')
       const tmdb = requireTmdb(runtime)
-      let title = runtime.db.select().from(titles).where(eq(titles.tmdb_id, tmdb_id)).get()
+      let title = runtime.db.select().from(titles).where(and(eq(titles.media_type, 'movie'), eq(titles.tmdb_id, tmdb_id))).get()
       if (!title) title = await ensureTitle(runtime.db, tmdb, tmdb_id)
       else title = await backfillTitleMetadata(runtime.db, tmdb, title)
 
@@ -1244,6 +1394,7 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
         query: z.object({
           force: z.coerce.boolean().optional(),
           refresh: z.coerce.boolean().optional(),
+          media_type: MediaTypeSchema.default('movie'),
         }),
       },
       responses: {
@@ -1254,16 +1405,16 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
     async (c) => {
       const user = requireUser(runtime, c)
       const { tmdb_id } = c.req.valid('param')
-      const { force, refresh } = c.req.valid('query')
+      const { force, refresh, media_type } = c.req.valid('query')
       const llm = providerFromSettings(runtime, 'themes', user.id)
       if (!llm) throw new HTTPException(503, { message: 'Configure an AI provider in Settings first' })
-      let title = runtime.db.select().from(titles).where(eq(titles.tmdb_id, tmdb_id)).get()
-      if (!title) title = await ensureTitle(runtime.db, requireTmdb(runtime), tmdb_id)
+      let title = runtime.db.select().from(titles).where(and(eq(titles.media_type, media_type), eq(titles.tmdb_id, tmdb_id))).get()
+      if (!title) title = await ensureTitle(runtime.db, requireTmdb(runtime), tmdb_id, media_type)
       await generateThemesNote(runtime.db, title, llm, {
         userId: user.id,
         force: Boolean(force || refresh),
       })
-      const refreshed = runtime.db.select().from(titles).where(eq(titles.tmdb_id, tmdb_id)).get()!
+      const refreshed = runtime.db.select().from(titles).where(and(eq(titles.media_type, media_type), eq(titles.tmdb_id, tmdb_id))).get()!
       return c.json(await buildTitleDetail(user, refreshed), 200)
     },
   )
@@ -1277,6 +1428,7 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
         query: z.object({
           force: z.coerce.boolean().optional(),
           refresh: z.coerce.boolean().optional(),
+          media_type: MediaTypeSchema.default('movie'),
         }),
       },
       responses: {
@@ -1287,15 +1439,15 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
     async (c) => {
       const user = requireUser(runtime, c)
       const { tmdb_id } = c.req.valid('param')
-      const { force, refresh } = c.req.valid('query')
+      const { force, refresh, media_type } = c.req.valid('query')
       const llm = providerFromSettings(runtime, 'watchability', user.id)
       if (!llm) throw new HTTPException(503, { message: 'Configure an AI provider in Settings first' })
-      let title = runtime.db.select().from(titles).where(eq(titles.tmdb_id, tmdb_id)).get()
-      if (!title) title = await ensureTitle(runtime.db, requireTmdb(runtime), tmdb_id)
+      let title = runtime.db.select().from(titles).where(and(eq(titles.media_type, media_type), eq(titles.tmdb_id, tmdb_id))).get()
+      if (!title) title = await ensureTitle(runtime.db, requireTmdb(runtime), tmdb_id, media_type)
       await generateFamilyWatchability(runtime.db, title, llm, {
         force: Boolean(force || refresh),
       })
-      const refreshed = runtime.db.select().from(titles).where(eq(titles.tmdb_id, tmdb_id)).get()!
+      const refreshed = runtime.db.select().from(titles).where(and(eq(titles.media_type, media_type), eq(titles.tmdb_id, tmdb_id))).get()!
       return c.json(await buildTitleDetail(user, refreshed), 200)
     },
   )
@@ -1329,6 +1481,7 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
         query: z.object({
           force: z.coerce.boolean().optional(),
           refresh: z.coerce.boolean().optional(),
+          media_type: MediaTypeSchema.default('movie'),
         }),
       },
       responses: {
@@ -1339,16 +1492,16 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
     async (c) => {
       const user = requireUser(runtime, c)
       const { tmdb_id } = c.req.valid('param')
-      const { force, refresh } = c.req.valid('query')
+      const { force, refresh, media_type } = c.req.valid('query')
       const llm = providerFromSettings(runtime, 'reception', user.id)
       if (!llm) throw new HTTPException(503, { message: 'Configure an AI provider in Settings first' })
-      let title = runtime.db.select().from(titles).where(eq(titles.tmdb_id, tmdb_id)).get()
-      if (!title) title = await ensureTitle(runtime.db, requireTmdb(runtime), tmdb_id)
+      let title = runtime.db.select().from(titles).where(and(eq(titles.media_type, media_type), eq(titles.tmdb_id, tmdb_id))).get()
+      if (!title) title = await ensureTitle(runtime.db, requireTmdb(runtime), tmdb_id, media_type)
       await generateAudienceReception(runtime, title, llm, {
         tmdb: getTmdbClient(runtime),
         force: Boolean(force || refresh),
       })
-      const refreshed = runtime.db.select().from(titles).where(eq(titles.tmdb_id, tmdb_id)).get()!
+      const refreshed = runtime.db.select().from(titles).where(and(eq(titles.media_type, media_type), eq(titles.tmdb_id, tmdb_id))).get()!
       return c.json(await buildTitleDetail(user, refreshed), 200)
     },
   )
@@ -1362,6 +1515,7 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
         query: z.object({
           force: z.coerce.boolean().optional(),
           refresh: z.coerce.boolean().optional(),
+          media_type: MediaTypeSchema.default('movie'),
         }),
       },
       responses: {
@@ -1375,22 +1529,28 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
     async (c) => {
       const user = requireUser(runtime, c)
       const { tmdb_id } = c.req.valid('param')
-      const { force, refresh } = c.req.valid('query')
+      const { force, refresh, media_type } = c.req.valid('query')
       const llm = providerFromSettings(runtime, 'why', user.id)
       if (!llm) throw new HTTPException(503, { message: 'Configure an AI provider in Settings first' })
-      let title = runtime.db.select().from(titles).where(eq(titles.tmdb_id, tmdb_id)).get()
-      if (!title) title = await ensureTitle(runtime.db, requireTmdb(runtime), tmdb_id)
+      let title = runtime.db.select().from(titles).where(and(eq(titles.media_type, media_type), eq(titles.tmdb_id, tmdb_id))).get()
+      if (!title) title = await ensureTitle(runtime.db, requireTmdb(runtime), tmdb_id, media_type)
       const rec = runtime.db
         .select()
         .from(recommendations)
-        .where(and(eq(recommendations.user_id, user.id), eq(recommendations.tmdb_id, tmdb_id)))
+        .where(
+          and(
+            eq(recommendations.user_id, user.id),
+            eq(recommendations.media_type, media_type),
+            eq(recommendations.tmdb_id, tmdb_id),
+          ),
+        )
         .get()
       await explainTitle(runtime.db, user.id, title, llm, {
         match: rec?.score ?? null,
         reasons: rec?.reasons ?? [],
         refresh: Boolean(force || refresh),
       })
-      const updated = runtime.db.select().from(titles).where(eq(titles.tmdb_id, tmdb_id)).get()!
+      const updated = runtime.db.select().from(titles).where(and(eq(titles.media_type, media_type), eq(titles.tmdb_id, tmdb_id))).get()!
       return c.json(await buildTitleDetail(user, updated), 200)
     },
   )
@@ -1418,7 +1578,7 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
       const { refresh } = c.req.valid('query')
       const llm = providerFromSettings(runtime, 'clash', user.id)
       if (!llm) throw new HTTPException(503, { message: 'Configure an AI provider in Settings first' })
-      let title = runtime.db.select().from(titles).where(eq(titles.tmdb_id, tmdb_id)).get()
+      let title = runtime.db.select().from(titles).where(and(eq(titles.media_type, 'movie'), eq(titles.tmdb_id, tmdb_id))).get()
       if (!title) title = await ensureTitle(runtime.db, requireTmdb(runtime), tmdb_id)
       const seen = seenStatusFor(runtime, user.id, tmdb_id)
       if (!seen || (seen.rating === null && seen.reaction === null)) {
@@ -1437,7 +1597,7 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
         llm,
         { refresh: Boolean(refresh) },
       )
-      const updated = runtime.db.select().from(titles).where(eq(titles.tmdb_id, tmdb_id)).get()!
+      const updated = runtime.db.select().from(titles).where(and(eq(titles.media_type, 'movie'), eq(titles.tmdb_id, tmdb_id))).get()!
       return c.json(await buildTitleDetail(user, updated), 200)
     },
   )
@@ -1479,7 +1639,7 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
       const user = requireUser(runtime, c)
       const { tmdb_id, hypothesis_id } = c.req.valid('param')
       const { answer } = c.req.valid('json')
-      const title = runtime.db.select().from(titles).where(eq(titles.tmdb_id, tmdb_id)).get()
+      const title = runtime.db.select().from(titles).where(and(eq(titles.media_type, 'movie'), eq(titles.tmdb_id, tmdb_id))).get()
       if (!title) throw new HTTPException(404, { message: 'Film not found' })
       try {
         const res = answerClashHypothesis(runtime.db, user.id, title, hypothesis_id, answer)

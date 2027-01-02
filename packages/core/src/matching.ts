@@ -4,9 +4,10 @@
  */
 
 import { UNRATED, certificateRank } from './certificates'
-import type { PersonRef, TitleRecord } from './types'
+import type { MediaType, PersonRef, TitleRecord } from './types'
 
 export interface MovieCandidate {
+  media_type?: MediaType
   tmdb_id: number
   title: string
   original_title: string
@@ -187,6 +188,7 @@ export function parseIsoDate(value: unknown): string | null {
 export function movieCandidate(result: Record<string, unknown>): MovieCandidate {
   const release = parseIsoDate(result.release_date)
   return {
+    media_type: 'movie',
     tmdb_id: Number(result.id),
     title: String(result.title ?? ''),
     original_title: String(result.original_title ?? ''),
@@ -197,14 +199,32 @@ export function movieCandidate(result: Record<string, unknown>): MovieCandidate 
   }
 }
 
+export function tvCandidate(result: Record<string, unknown>): MovieCandidate {
+  const firstAir = parseIsoDate(result.first_air_date)
+  return {
+    media_type: 'tv',
+    tmdb_id: Number(result.id),
+    title: String(result.name ?? result.title ?? ''),
+    original_title: String(result.original_name ?? result.original_title ?? ''),
+    original_language: String(result.original_language ?? ''),
+    year: firstAir ? Number.parseInt(firstAir.slice(0, 4), 10) : null,
+    poster_path: typeof result.poster_path === 'string' ? result.poster_path : null,
+    votes: Number(result.vote_count ?? 0),
+  }
+}
+
 export function personCandidate(result: Record<string, unknown>): PersonCandidate {
   const knownFor = Array.isArray(result.known_for) ? result.known_for : []
-  const knownMovies: MovieCandidate[] = []
+  const knownTitles: MovieCandidate[] = []
   for (const item of knownFor) {
     if (!item || typeof item !== 'object') continue
     const rec = item as Record<string, unknown>
-    const isMovie = rec.media_type === 'movie' || ('title' in rec && rec.media_type !== 'tv')
-    if (isMovie && rec.id) knownMovies.push(movieCandidate(rec))
+    if (!rec.id) continue
+    if (rec.media_type === 'tv' || ('name' in rec && !('title' in rec))) {
+      knownTitles.push(tvCandidate(rec))
+    } else if (rec.media_type === 'movie' || 'title' in rec) {
+      knownTitles.push(movieCandidate(rec))
+    }
   }
   return {
     id: Number(result.id),
@@ -212,7 +232,7 @@ export function personCandidate(result: Record<string, unknown>): PersonCandidat
     profile_path: typeof result.profile_path === 'string' ? result.profile_path : null,
     known_for_department:
       typeof result.known_for_department === 'string' ? result.known_for_department : null,
-    known_for: knownMovies,
+    known_for: knownTitles,
   }
 }
 
@@ -414,5 +434,229 @@ export function extractTitleFields(d: Record<string, unknown>): Omit<TitleRecord
     trailer_key: extractTrailerKey(d.videos),
     collection_id,
     collection_name,
+  }
+}
+
+const TV_GENRE_MAP: Readonly<Record<string, readonly string[]>> = {
+  'Action & Adventure': ['Action', 'Adventure'],
+  'Sci-Fi & Fantasy': ['Science Fiction', 'Fantasy'],
+  'War & Politics': ['War'],
+  Kids: ['Family'],
+}
+
+const EXCLUDED_TV_TYPES = new Set(['reality', 'talk show', 'news', 'video'])
+const EXCLUDED_TV_GENRES = new Set(['soap', 'reality', 'talk', 'news'])
+
+/** Maps TMDb TV composite genre names onto movie-compatible genre names for unified filtering and scoring. */
+export function normalizeTvGenres(rawGenres: readonly string[]): string[] {
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (const g of rawGenres) {
+    const trimmed = g.trim()
+    if (!trimmed) continue
+    const mapped = TV_GENRE_MAP[trimmed] ?? [trimmed]
+    for (const m of mapped) {
+      if (!seen.has(m)) {
+        seen.add(m)
+        out.push(m)
+      }
+    }
+  }
+  return out
+}
+
+/**
+ * Keeps scripted web series, miniseries, and docuseries while excluding daily soaps,
+ * reality TV, talk shows, and news broadcasts.
+ */
+export function isScriptedWebSeries(t: {
+  tv_type?: string | null
+  genres?: readonly string[] | null
+}): boolean {
+  const tvType = (t.tv_type ?? '').trim().toLowerCase()
+  if (tvType && EXCLUDED_TV_TYPES.has(tvType)) return false
+  const genres = t.genres ?? []
+  if (genres.some((g) => EXCLUDED_TV_GENRES.has(g.trim().toLowerCase()))) return false
+  return true
+}
+
+export function extractTvCertifications(
+  results: readonly Record<string, unknown>[] | undefined,
+): Record<string, string> {
+  const out: Record<string, string> = {}
+  if (!results) return out
+  for (const entry of results) {
+    const country = typeof entry.iso_3166_1 === 'string' ? entry.iso_3166_1 : ''
+    const rating = String(entry.rating ?? '').trim()
+    if (country && rating && !UNRATED.has(rating.toUpperCase())) {
+      out[country] = rating
+    }
+  }
+  return out
+}
+
+export function extractTvTitleFields(d: Record<string, unknown>): Omit<TitleRecord, 'tmdb_id'> {
+  const firstAir = parseIsoDate(d.first_air_date)
+  const lastAir = parseIsoDate(d.last_air_date)
+  const credits = (
+    d.aggregate_credits && typeof d.aggregate_credits === 'object'
+      ? d.aggregate_credits
+      : d.credits && typeof d.credits === 'object'
+        ? d.credits
+        : {}
+  ) as Record<string, unknown>
+  const crew = Array.isArray(credits.crew) ? (credits.crew as Record<string, unknown>[]) : []
+
+  const translations: Record<string, { title?: string; overview?: string }> = {}
+  const rawTranslations =
+    d.translations && typeof d.translations === 'object'
+      ? (d.translations as { translations?: unknown[] }).translations
+      : undefined
+  if (Array.isArray(rawTranslations)) {
+    for (const t of rawTranslations) {
+      if (!t || typeof t !== 'object') continue
+      const rec = t as Record<string, unknown>
+      const lang = typeof rec.iso_639_1 === 'string' ? rec.iso_639_1 : ''
+      const data =
+        rec.data && typeof rec.data === 'object' ? (rec.data as Record<string, unknown>) : {}
+      const text: { title?: string; overview?: string } = {}
+      const tName = typeof data.name === 'string' && data.name ? data.name : typeof data.title === 'string' && data.title ? data.title : undefined
+      if (tName) text.title = tName
+      if (typeof data.overview === 'string' && data.overview) text.overview = data.overview
+      if ((text.title || text.overview) && lang && !(lang in translations)) {
+        translations[lang] = text
+      }
+    }
+  }
+
+  const spokenLanguages = Array.isArray(d.spoken_languages)
+    ? (d.spoken_languages as Record<string, unknown>[])
+        .map((l) => String(l.iso_639_1 ?? ''))
+        .filter(Boolean)
+    : []
+  const originCountries =
+    Array.isArray(d.origin_country) && d.origin_country.length > 0
+      ? d.origin_country.map(String)
+      : Array.isArray(d.production_countries)
+        ? (d.production_countries as Record<string, unknown>[])
+            .map((c) => String(c.iso_3166_1 ?? ''))
+            .filter(Boolean)
+        : []
+
+  const altTitlesSet = new Set<string>()
+  const rawAlt =
+    d.alternative_titles && typeof d.alternative_titles === 'object'
+      ? ((d.alternative_titles as { results?: unknown[]; titles?: unknown[] }).results ??
+        (d.alternative_titles as { titles?: unknown[] }).titles)
+      : undefined
+  if (Array.isArray(rawAlt)) {
+    for (const t of rawAlt) {
+      if (t && typeof t === 'object' && typeof (t as { title?: unknown }).title === 'string') {
+        const val = (t as { title: string }).title
+        if (val) altTitlesSet.add(val)
+      }
+    }
+  }
+
+  const rawContentRatings =
+    d.content_ratings && typeof d.content_ratings === 'object'
+      ? ((d.content_ratings as { results?: Record<string, unknown>[] }).results ?? [])
+      : []
+
+  const externalIds =
+    d.external_ids && typeof d.external_ids === 'object'
+      ? (d.external_ids as Record<string, unknown>)
+      : {}
+  const imdbId =
+    typeof externalIds.imdb_id === 'string' && externalIds.imdb_id
+      ? externalIds.imdb_id
+      : typeof d.imdb_id === 'string' && d.imdb_id
+        ? d.imdb_id
+        : null
+  const tvdbId =
+    typeof externalIds.tvdb_id === 'number' && Number.isInteger(externalIds.tvdb_id) && externalIds.tvdb_id > 0
+      ? externalIds.tvdb_id
+      : null
+
+  const epRunTimes = Array.isArray(d.episode_run_time)
+    ? (d.episode_run_time as unknown[]).map(Number).filter((n) => Number.isFinite(n) && n > 0)
+    : []
+  const episodeRunTime = epRunTimes.length > 0 ? Math.round(epRunTimes[0]!) : null
+
+  const networks = Array.isArray(d.networks)
+    ? (d.networks as Record<string, unknown>[]).map((n) => String(n.name ?? '')).filter(Boolean)
+    : []
+
+  const creators = extractPeople(d.created_by, 5)
+  const rawDirectors = extractPeople(
+    crew.filter((c) => {
+      if (c.job === 'Director') return true
+      if (Array.isArray(c.jobs)) {
+        return (c.jobs as Record<string, unknown>[]).some((j) => j.job === 'Director')
+      }
+      return false
+    }),
+    5,
+  )
+  const directors = creators.length > 0 ? creators : rawDirectors
+
+  const rawGenres = Array.isArray(d.genres)
+    ? (d.genres as Record<string, unknown>[]).map((g) => String(g.name ?? '')).filter(Boolean)
+    : []
+
+  const rawKeywords =
+    d.keywords && typeof d.keywords === 'object'
+      ? ((d.keywords as { results?: unknown[]; keywords?: unknown[] }).results ??
+        (d.keywords as { keywords?: unknown[] }).keywords)
+      : undefined
+
+  return {
+    media_type: 'tv',
+    imdb_id: imdbId,
+    tvdb_id: tvdbId,
+    title: String(d.name || d.original_name || d.title || ''),
+    original_title: String(d.original_name || d.name || d.original_title || ''),
+    original_language: String(d.original_language || ''),
+    spoken_languages: spokenLanguages,
+    origin_countries: originCountries,
+    release_date: firstAir,
+    last_air_date: lastAir,
+    in_production: typeof d.in_production === 'boolean' ? d.in_production : null,
+    status: typeof d.status === 'string' && d.status ? d.status : null,
+    tv_type: typeof d.type === 'string' && d.type ? d.type : null,
+    year: firstAir ? Number.parseInt(firstAir.slice(0, 4), 10) : null,
+    runtime: episodeRunTime,
+    episode_run_time: episodeRunTime,
+    number_of_seasons:
+      typeof d.number_of_seasons === 'number' && d.number_of_seasons > 0 ? d.number_of_seasons : null,
+    number_of_episodes:
+      typeof d.number_of_episodes === 'number' && d.number_of_episodes > 0
+        ? d.number_of_episodes
+        : null,
+    overview: String(d.overview || ''),
+    tagline: String(d.tagline || ''),
+    genres: normalizeTvGenres(rawGenres),
+    keywords: Array.isArray(rawKeywords)
+      ? (rawKeywords as Record<string, unknown>[]).map((k) => String(k.name ?? '')).filter(Boolean)
+      : [],
+    networks,
+    cast: extractPeople(credits.cast, 10),
+    directors,
+    creators,
+    writers: extractPeople(
+      crew.filter((c) => c.department === 'Writing'),
+      5,
+    ),
+    alternative_titles: [...altTitlesSet].sort(),
+    translations,
+    certifications: extractTvCertifications(rawContentRatings),
+    vote_average: typeof d.vote_average === 'number' ? d.vote_average : null,
+    vote_count: typeof d.vote_count === 'number' ? d.vote_count : null,
+    popularity: typeof d.popularity === 'number' ? d.popularity : null,
+    poster_path: typeof d.poster_path === 'string' ? d.poster_path : null,
+    backdrop_path: typeof d.backdrop_path === 'string' ? d.backdrop_path : '',
+    trailer_key: extractTrailerKey(d.videos),
+    collection_id: 0,
+    collection_name: null,
   }
 }

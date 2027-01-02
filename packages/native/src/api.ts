@@ -134,59 +134,93 @@ export async function copyToClipboard(text: string): Promise<boolean> {
   }
 }
 
-/** Save a film to the shortlist, or take it off. */
+export type MediaType = 'movie' | 'tv'
+export type ItemType = 'movie' | 'web_series' | 'documentary' | 'docuseries' | 'standup' | 'concert'
+
+export const titleQueryKey = (tmdbId: number, mediaType: MediaType = 'movie') =>
+  mediaType === 'movie' ? ['title', tmdbId] : ['title', tmdbId, mediaType]
+export const shortlistOverrideKey = (tmdbId: number, mediaType: MediaType = 'movie') =>
+  mediaType === 'movie' ? ['shortlist-override', tmdbId] : ['shortlist-override', tmdbId, mediaType]
+
+export const ITEM_TYPE_BADGES: Record<ItemType, { label: string; bg: string; text: string; border: string }> = {
+  movie: { label: 'Movie', bg: 'bg-slate-900/85', text: 'text-slate-100', border: 'border-slate-300/30' },
+  web_series: { label: 'Web Series', bg: 'bg-violet-600/90', text: 'text-white', border: 'border-violet-300/40' },
+  documentary: { label: 'Documentary', bg: 'bg-emerald-600/90', text: 'text-white', border: 'border-emerald-300/40' },
+  docuseries: { label: 'Docuseries', bg: 'bg-teal-600/90', text: 'text-white', border: 'border-teal-300/40' },
+  standup: { label: 'Stand-up', bg: 'bg-amber-500/90', text: 'text-black', border: 'border-amber-200/40' },
+  concert: { label: 'Concert', bg: 'bg-pink-600/90', text: 'text-white', border: 'border-pink-300/40' },
+}
+
+export const CONTENT_TYPE_OPTIONS: { value: string; label: string }[] = [
+  { value: 'movies', label: 'Movies' },
+  { value: 'series', label: 'Web Series' },
+  { value: 'documentaries', label: 'Documentaries' },
+  { value: 'standup', label: 'Stand-up' },
+  { value: 'concerts', label: 'Concerts' },
+  { value: 'all', label: 'All types' },
+]
+
+/** Save a title to the shortlist, or take it off. */
 export function useShortlist() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async ({ tmdbId, save }: { tmdbId: number; save: boolean }) => {
-      const params = { params: { path: { tmdb_id: tmdbId } } }
+    mutationFn: async ({
+      tmdbId,
+      save,
+      mediaType = 'movie',
+    }: {
+      tmdbId: number
+      save: boolean
+      mediaType?: MediaType
+    }) => {
+      const params = { params: { path: { tmdb_id: tmdbId }, query: { media_type: mediaType } } }
       const { error } = save
         ? await api.PUT('/api/v1/titles/{tmdb_id}/shortlist', params)
         : await api.DELETE('/api/v1/titles/{tmdb_id}/shortlist', params)
       if (error) throw new Error(errorMessage(error))
     },
-    onMutate: ({ tmdbId, save }) => {
-      const previousTitle = queryClient.getQueryData<TitleDetail>(['title', tmdbId])
-      const previousOverride = queryClient.getQueryData<boolean | null>(['shortlist-override', tmdbId])
-      queryClient.setQueryData<boolean | null>(['shortlist-override', tmdbId], save)
-      queryClient.setQueryData<TitleDetail>(['title', tmdbId], (old) =>
+    onMutate: ({ tmdbId, save, mediaType = 'movie' }) => {
+      const titleKey = titleQueryKey(tmdbId, mediaType)
+      const overrideKey = shortlistOverrideKey(tmdbId, mediaType)
+      const same = (item: { tmdb_id: number; media_type?: string }) =>
+        item.tmdb_id === tmdbId && (item.media_type ?? 'movie') === mediaType
+      const previousTitle = queryClient.getQueryData<TitleDetail>(titleKey)
+      const previousOverride = queryClient.getQueryData<boolean | null>(overrideKey)
+      queryClient.setQueryData<boolean | null>(overrideKey, save)
+      queryClient.setQueryData<TitleDetail>(titleKey, (old) =>
         old ? { ...old, shortlisted: save } : old,
       )
       queryClient.setQueriesData<InfiniteData<FeedPage>>({ queryKey: ['feed'] }, (old) => {
         if (!old) return old
-        const hadShortlisted = old.pages.some((p) =>
-          p.items.some((item) => item.tmdb_id === tmdbId && item.shortlisted),
-        )
-        const hasItem = old.pages.some((p) => p.items.some((item) => item.tmdb_id === tmdbId))
+        const hadShortlisted = old.pages.some((p) => p.items.some((item) => same(item) && item.shortlisted))
+        const hasItem = old.pages.some((p) => p.items.some(same))
         const delta = hasItem ? (save && !hadShortlisted ? 1 : !save && hadShortlisted ? -1 : 0) : save ? 1 : 0
         return {
           ...old,
           pages: old.pages.map((page) => ({
             ...page,
             shortlist_count: Math.max(0, page.shortlist_count + delta),
-            items: page.items.map((item) =>
-              item.tmdb_id === tmdbId ? { ...item, shortlisted: save } : item,
-            ),
+            items: page.items.map((item) => (same(item) ? { ...item, shortlisted: save } : item)),
           })),
         }
       })
       return { previousTitle, previousOverride }
     },
-    onSuccess: (_, { tmdbId, save }) => {
-      queryClient.setQueryData<TitleDetail>(['title', tmdbId], (old) =>
+    onSuccess: (_, { tmdbId, save, mediaType = 'movie' }) => {
+      queryClient.setQueryData<TitleDetail>(titleQueryKey(tmdbId, mediaType), (old) =>
         old ? { ...old, shortlisted: save } : old,
       )
       queryClient.invalidateQueries({ queryKey: ['title-series'] })
     },
-    onError: (_, { tmdbId }, context) => {
+    onError: (_, { tmdbId, mediaType = 'movie' }, context) => {
       queryClient.setQueryData<boolean | null>(
-        ['shortlist-override', tmdbId],
+        shortlistOverrideKey(tmdbId, mediaType),
         context?.previousOverride ?? null,
       )
       if (context?.previousTitle) {
-        queryClient.setQueryData<TitleDetail>(['title', tmdbId], context.previousTitle)
+        queryClient.setQueryData<TitleDetail>(titleQueryKey(tmdbId, mediaType), context.previousTitle)
       } else {
-        queryClient.invalidateQueries({ queryKey: ['title', tmdbId] })
+        queryClient.invalidateQueries({ queryKey: titleQueryKey(tmdbId, mediaType) })
       }
     },
     onSettled: () => {
@@ -422,14 +456,14 @@ export function refreshAfterReaction(queryClient: QueryClient, tmdbId: number) {
 }
 
 /** A film's reaction, tags and note, with saving and removing; rating a film also marks it watched. */
-export function useReaction(tmdbId: number) {
+export function useReaction(tmdbId: number, mediaType: MediaType = 'movie') {
   const queryClient = useQueryClient()
-  const key = reactionKey(tmdbId)
+  const key = [...reactionKey(tmdbId), mediaType]
   const state = useQuery({
     queryKey: key,
     queryFn: async () => {
       const { data, error } = await api.GET('/api/v1/titles/{tmdb_id}/reaction', {
-        params: { path: { tmdb_id: tmdbId } },
+        params: { path: { tmdb_id: tmdbId }, query: { media_type: mediaType } },
       })
       if (error) throw new Error(errorMessage(error))
       return data
@@ -438,7 +472,7 @@ export function useReaction(tmdbId: number) {
   const save = useMutation({
     mutationFn: async (body: { reaction?: Reaction | null; watched?: boolean; tags?: string[]; note?: string }) => {
       const { data, error } = await api.PUT('/api/v1/titles/{tmdb_id}/reaction', {
-        params: { path: { tmdb_id: tmdbId } },
+        params: { path: { tmdb_id: tmdbId }, query: { media_type: mediaType } },
         body: {
           reaction: body.reaction ?? null,
           watched: body.watched ?? true,
@@ -469,7 +503,10 @@ export function useReaction(tmdbId: number) {
     onError: () => queryClient.invalidateQueries({ queryKey: key }),
   })
   const remove = useMutation({
-    mutationFn: () => api.DELETE('/api/v1/titles/{tmdb_id}/reaction', { params: { path: { tmdb_id: tmdbId } } }),
+    mutationFn: () =>
+      api.DELETE('/api/v1/titles/{tmdb_id}/reaction', {
+        params: { path: { tmdb_id: tmdbId }, query: { media_type: mediaType } },
+      }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: key })
       refreshAfterReaction(queryClient, tmdbId)
@@ -486,20 +523,22 @@ export function useQuickRate() {
       tmdbId,
       reaction,
       watched = true,
+      mediaType = 'movie',
     }: {
       tmdbId: number
       reaction?: Reaction | null
       watched?: boolean
+      mediaType?: MediaType
     }) => {
       const { data, error } = await api.PUT('/api/v1/titles/{tmdb_id}/reaction', {
-        params: { path: { tmdb_id: tmdbId } },
+        params: { path: { tmdb_id: tmdbId }, query: { media_type: mediaType } },
         body: { reaction: reaction ?? null, watched, tags: [], note: '' },
       })
       if (error) throw new Error(errorMessage(error))
       return data
     },
-    onSuccess: (data) => {
-      queryClient.setQueryData(reactionKey(data.tmdb_id), data)
+    onSuccess: (data, vars) => {
+      queryClient.setQueryData([...reactionKey(data.tmdb_id), vars.mediaType ?? 'movie'], data)
       refreshAfterReaction(queryClient, data.tmdb_id)
     },
   })
@@ -542,19 +581,31 @@ export function formatReleaseDate(
 
 /** Release date (or year), status, certificate, language, and running time. */
 export function facts(film: {
+  media_type?: MediaType
   year: number | null
   release_date?: string | null
   status?: string | null
   certificate?: string | null
   original_language: string
   runtime: number | null
+  number_of_seasons?: number | null
 }) {
+  const runtimeText = film.runtime
+    ? film.runtime >= 60
+      ? `${Math.floor(film.runtime / 60)}h ${film.runtime % 60}m`
+      : `${film.runtime}m`
+    : null
+  const seasonsText =
+    film.media_type === 'tv' && film.number_of_seasons
+      ? `${film.number_of_seasons} ${film.number_of_seasons === 1 ? 'season' : 'seasons'}`
+      : null
   return [
     formatReleaseDate(film.release_date, film.year),
+    seasonsText,
     film.status,
     film.certificate,
     languageName(film.original_language),
-    film.runtime ? `${Math.floor(film.runtime / 60)}h ${film.runtime % 60}m` : null,
+    runtimeText,
   ].filter(Boolean) as (string | number)[]
 }
 
@@ -885,9 +936,12 @@ export interface TitlePreview {
 }
 
 /** Fetch full title details without blocking on Radarr status. */
-export async function fetchTitleDetail(tmdbId: number): Promise<TitleDetail> {
+export async function fetchTitleDetail(
+  tmdbId: number,
+  mediaType: MediaType = 'movie',
+): Promise<TitleDetail> {
   const { data, error } = await api.GET('/api/v1/titles/{tmdb_id}', {
-    params: { path: { tmdb_id: tmdbId }, query: { include_radarr: false } },
+    params: { path: { tmdb_id: tmdbId }, query: { include_radarr: false, media_type: mediaType } },
   })
   if (error) throw new Error(errorMessage(error))
   return data

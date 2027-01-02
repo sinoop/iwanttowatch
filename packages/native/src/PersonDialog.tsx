@@ -6,6 +6,7 @@ import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg'
 import {
   api,
   fetchTitleDetail,
+  type MediaType,
   ratingToReaction,
   type TitlePreview,
   useFavoritePerson,
@@ -30,6 +31,7 @@ import {
   T,
   Tap,
   tmdbImage,
+  TypeBadge,
 } from './ui'
 
 type PersonCredit = components['schemas']['PersonCredit']
@@ -188,6 +190,11 @@ function FilmCreditTile({
         activeStyle={tw`opacity-90`}
       >
         <Poster path={film.poster_path ?? null} title={film.title} style={tw`rounded-none`} />
+        {!selecting && film.item_type && film.item_type !== 'movie' && (
+          <View pointerEvents="none" style={tw`absolute bottom-1.5 right-1.5`}>
+            <TypeBadge type={film.item_type} />
+          </View>
+        )}
       </Tap>
 
       {selecting && <SelectionCheckboxOverlay selected={selected} />}
@@ -396,7 +403,7 @@ function FilmCreditTile({
 interface PersonDialogProps {
   personId: number | null
   onClose: () => void
-  onSelectFilm?: (tmdbId: number) => void
+  onSelectFilm?: (tmdbId: number, mediaType?: MediaType) => void
   /** When opened from a film, returns to it; backLabel names that film. */
   onBack?: () => void
   backLabel?: string
@@ -630,7 +637,7 @@ export default function PersonDialog({ personId, onClose, onSelectFilm, onBack, 
           : null,
     })
     if (onSelectFilm) {
-      onSelectFilm(film.tmdb_id)
+      onSelectFilm(film.tmdb_id, film.media_type)
     }
   }
 
@@ -649,6 +656,7 @@ export default function PersonDialog({ personId, onClose, onSelectFilm, onBack, 
     }
     quickRate.mutate({
       tmdbId: film.tmdb_id,
+      mediaType: film.media_type,
       reaction: nextReaction,
       watched: true,
     })

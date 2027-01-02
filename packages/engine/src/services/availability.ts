@@ -109,12 +109,13 @@ async function fetchOffers(
   tmdb: TmdbClient,
   tmdbId: number,
   region: string,
+  mediaType: 'movie' | 'tv' = 'movie',
 ): Promise<{ offers: AvailabilityOffer[]; link: string | null } | null> {
   let results: Record<string, Record<string, unknown>>
   try {
-    const res = await tmdb.get<{ results?: Record<string, Record<string, unknown>> }>(
-      `/movie/${tmdbId}/watch/providers`,
-    )
+    const endpoint =
+      mediaType === 'tv' ? `/tv/${tmdbId}/watch/providers` : `/movie/${tmdbId}/watch/providers`
+    const res = await tmdb.get<{ results?: Record<string, Record<string, unknown>> }>(endpoint)
     results = res.results ?? {}
   } catch (err) {
     if (err instanceof TmdbNotFound) return { offers: [], link: null }
@@ -145,6 +146,7 @@ export async function getAvailability(
   tmdb: TmdbClient,
   tmdbIds: readonly number[],
   region: string,
+  mediaType: 'movie' | 'tv' = 'movie',
 ): Promise<Map<number, typeof availabilityTable.$inferSelect>> {
   const uniqueIds = [...new Set(tmdbIds)]
   const known = new Map<number, typeof availabilityTable.$inferSelect>()
@@ -155,7 +157,13 @@ export async function getAvailability(
     const rows = db
       .select()
       .from(availabilityTable)
-      .where(and(inArray(availabilityTable.tmdb_id, chunk), eq(availabilityTable.region, region)))
+      .where(
+        and(
+          eq(availabilityTable.media_type, mediaType),
+          inArray(availabilityTable.tmdb_id, chunk),
+          eq(availabilityTable.region, region),
+        ),
+      )
       .all()
     for (const row of rows) known.set(row.tmdb_id, row)
   }
@@ -166,17 +174,23 @@ export async function getAvailability(
   })
   if (due.length > 0) {
     const fetched = await mapWithConcurrency(due, CONCURRENCY, (id) =>
-      fetchOffers(tmdb, id, region),
+      fetchOffers(tmdb, id, region, mediaType),
     )
     for (let i = 0; i < due.length; i++) {
-      upsertAvailability(db, due[i]!, region, fetched[i] ?? null)
+      upsertAvailability(db, due[i]!, region, fetched[i] ?? null, mediaType)
     }
     for (let i = 0; i < due.length; i += 500) {
       const chunk = due.slice(i, i + 500)
       const refreshed = db
         .select()
         .from(availabilityTable)
-        .where(and(inArray(availabilityTable.tmdb_id, chunk), eq(availabilityTable.region, region)))
+        .where(
+          and(
+            eq(availabilityTable.media_type, mediaType),
+            inArray(availabilityTable.tmdb_id, chunk),
+            eq(availabilityTable.region, region),
+          ),
+        )
         .all()
       for (const row of refreshed) known.set(row.tmdb_id, row)
     }

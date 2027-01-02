@@ -16,7 +16,7 @@ import {
   type TitleRow,
 } from '@iwanttowatch/engine'
 import Database from 'better-sqlite3'
-import { eq, isNotNull } from 'drizzle-orm'
+import { and, eq, isNotNull } from 'drizzle-orm'
 
 export const IMDB_RATINGS_URL = 'https://datasets.imdbws.com/title.ratings.tsv.gz'
 export const IMDB_SETTING = 'imdb_ratings'
@@ -169,7 +169,7 @@ export function ensureTitleImdbRating(db: EngineDb, dataDir: string, title: Titl
   const imdbVotes = pair ? pair[1] : 0
   db.update(titles)
     .set({ imdb_rating: imdbRating, imdb_votes: imdbVotes })
-    .where(eq(titles.tmdb_id, title.tmdb_id))
+    .where(and(eq(titles.media_type, title.media_type), eq(titles.tmdb_id, title.tmdb_id)))
     .run()
 }
 
@@ -262,7 +262,7 @@ export async function updateImdbRatings(
     const stream = fs.createReadStream(filePath).pipe(createGunzip())
     const rl = readline.createInterface({ input: stream, crlfDelay: Infinity })
     let firstLine = true
-    const matches: { tmdb_id: number; rating: number; votes: number }[] = []
+    const matches: { imdb_id: string; rating: number; votes: number }[] = []
     for await (const line of rl) {
       if (firstLine) {
         firstLine = false
@@ -275,13 +275,13 @@ export async function updateImdbRatings(
       const rating = Number.parseFloat(parts[1]!)
       const votes = Number.parseInt(parts[2]!, 10)
       if (Number.isFinite(rating) && Number.isFinite(votes)) {
-        matches.push({ tmdb_id: tmdbId, rating, votes })
+        matches.push({ imdb_id: parts[0]!, rating, votes })
       }
     }
     for (const m of matches) {
       db.update(titles)
         .set({ imdb_rating: m.rating, imdb_votes: m.votes })
-        .where(eq(titles.tmdb_id, m.tmdb_id))
+        .where(eq(titles.imdb_id, m.imdb_id))
         .run()
       updated += 1
     }

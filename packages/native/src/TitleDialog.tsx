@@ -34,6 +34,9 @@ import {
   errorMessage,
   facts,
   fetchTitleDetail,
+  shortlistOverrideKey,
+  titleQueryKey,
+  type MediaType,
   formatReleaseDate,
   ratingToReaction,
   refreshAfterReaction,
@@ -55,7 +58,7 @@ import { TrashIcon } from './settings/SettingsLayout'
 import { JellyfinLogo, JustWatchCredit, ProviderLogo } from './Streaming'
 import { TagIcon } from './TagIcon'
 import { colors, tw } from './tw'
-import { Button, Dialog, ErrorText, Icon, Poster, SegmentedTab, T, Tap, tmdbImage } from './ui'
+import { Button, Dialog, ErrorText, Icon, Poster, SegmentedTab, T, Tap, TypeBadge, tmdbImage } from './ui'
 
 export type TitleTab = 'details' | 'tags' | 'cast' | 'series' | 'remakes' | 'family' | 'reception' | 'watch'
 
@@ -93,11 +96,13 @@ const USER_PLUS_PATH =
 /** A film's details: why it was suggested, who made it, and where to watch it. */
 export default function TitleDialog({
   tmdbId,
+  mediaType = 'movie',
   onClose,
   initialTab = 'details',
   outlierReview,
 }: {
   tmdbId: number | null
+  mediaType?: MediaType
   onClose: () => void
   initialTab?: TitleTab
   outlierReview?: OutlierReviewContext
@@ -106,16 +111,20 @@ export default function TitleDialog({
   const wide = width >= 640
   const { openUrl } = usePlatform()
   // Where Back returns to: a film, and the person popup open over it, if any.
-  const [history, setHistory] = useState<{ tmdbId: number; personId: number | null }[]>([])
+  const [history, setHistory] = useState<{ tmdbId: number; mediaType: MediaType; personId: number | null }[]>([])
   const [activeId, setActiveId] = useState<number | null>(tmdbId)
+  const [activeMediaType, setActiveMediaType] = useState<MediaType>(mediaType)
   const [prevTmdbId, setPrevTmdbId] = useState<number | null>(tmdbId)
+  const [prevMediaType, setPrevMediaType] = useState<MediaType>(mediaType)
   const [searchingTitle, setSearchingTitle] = useState<string | null>(null)
   const [personId, setPersonId] = useState<number | null>(null)
   const queryClient = useQueryClient()
 
-  if (tmdbId !== prevTmdbId) {
+  if (tmdbId !== prevTmdbId || mediaType !== prevMediaType) {
     setPrevTmdbId(tmdbId)
+    setPrevMediaType(mediaType)
     setActiveId(tmdbId)
+    setActiveMediaType(mediaType)
     setHistory([])
   }
 
@@ -127,7 +136,7 @@ export default function TitleDialog({
         params: { query: { query: cleanName || filmName } },
       })
       if (!error && data && data.length > 0) {
-        openFilm(data[0].tmdb_id)
+        openFilm(data[0].tmdb_id, data[0].media_type ?? 'movie')
         return
       }
     } catch {
@@ -138,12 +147,13 @@ export default function TitleDialog({
     void openUrl(`https://www.themoviedb.org/search?query=${encodeURIComponent(filmName)}`)
   }
 
-  const openFilm = (newTmdbId: number) => {
+  const openFilm = (newTmdbId: number, newMediaType: MediaType = 'movie') => {
     if (activeId !== null) {
-      setHistory((prev) => [...prev, { tmdbId: activeId, personId }])
+      setHistory((prev) => [...prev, { tmdbId: activeId, mediaType: activeMediaType, personId }])
     }
     setPersonId(null)
     setActiveId(newTmdbId)
+    setActiveMediaType(newMediaType)
   }
 
   const handleBack = () => {
@@ -151,6 +161,7 @@ export default function TitleDialog({
     if (!previous) return
     setHistory(history.slice(0, -1))
     setActiveId(previous.tmdbId)
+    setActiveMediaType(previous.mediaType)
     setPersonId(previous.personId)
   }
 
@@ -197,8 +208,9 @@ export default function TitleDialog({
         )}
         {activeId !== null && (
           <Details
-            key={activeId}
+            key={`${activeMediaType}:${activeId}`}
             tmdbId={activeId}
+            mediaType={activeMediaType}
             initialTab={activeInitialTab}
             outlierItem={activeOutlier}
             outlierConfirmed={activeOutlier ? outlierReview?.confirmedIds.has(activeOutlier.tmdb_id) : false}
@@ -222,7 +234,7 @@ export default function TitleDialog({
         onClose={() => setPersonId(null)}
         onSelectFilm={openFilm}
         onBack={() => setPersonId(null)}
-        backLabel={activeId !== null ? queryClient.getQueryData<TitleDetail>(['title', activeId])?.title : undefined}
+        backLabel={activeId !== null ? queryClient.getQueryData<TitleDetail>(titleQueryKey(activeId, activeMediaType))?.title : undefined}
       />
     </Dialog>
   )
@@ -585,6 +597,7 @@ function TitleSkeleton({
 
 function Details({
   tmdbId,
+  mediaType = 'movie',
   initialTab = 'details',
   outlierItem,
   outlierConfirmed = false,
@@ -597,17 +610,20 @@ function Details({
   searchingTitle,
 }: {
   tmdbId: number
+  mediaType?: MediaType
   initialTab?: TitleTab
   outlierItem?: OutlierTitle
   outlierConfirmed?: boolean
   onOutlierConfirmed?: () => void
   onClose: () => void
   onSelectFilm?: (title: string) => void
-  onOpenFilm: (tmdbId: number) => void
+  onOpenFilm: (tmdbId: number, mediaType?: MediaType) => void
   onSelectPerson?: (personId: number) => void
   onBack?: () => void
   searchingTitle?: string | null
 }) {
+  const isMovie = mediaType === 'movie'
+  const titleKey = titleQueryKey(tmdbId, mediaType)
   const queryClient = useQueryClient()
   const { width: windowWidth } = useWindowDimensions()
   const wide = windowWidth >= 640
@@ -620,7 +636,7 @@ function Details({
   const shortlist = useShortlist()
   const [activeTab, setActiveTab] = useState<TitleTab>(initialTab)
   const [realStoryOpen, setRealStoryOpen] = useState(false)
-  const reaction = useReaction(tmdbId)
+  const reaction = useReaction(tmdbId, mediaType)
   const confirmOutlier = useMutation({
     mutationFn: async () => {
       const { error } = await api.POST('/api/v1/ratings/outliers/{tmdb_id}/confirm', {
@@ -641,8 +657,8 @@ function Details({
     : undefined
   const bodyRef = useRef<ScrollViewInstance>(null)
   const title = useQuery({
-    queryKey: ['title', tmdbId],
-    queryFn: () => fetchTitleDetail(tmdbId),
+    queryKey: titleKey,
+    queryFn: () => fetchTitleDetail(tmdbId, mediaType),
     staleTime: 60_000,
   })
   const capabilities = useCapabilities().data
@@ -655,7 +671,7 @@ function Details({
       if (error) throw new Error(errorMessage(error))
       return data
     },
-    enabled: !me?.is_child && capabilities?.radarr !== false,
+    enabled: !me?.is_child && capabilities?.radarr !== false && isMovie,
     staleTime: 30_000,
   })
   const related = useQuery({
@@ -667,6 +683,7 @@ function Details({
       if (error) throw new Error(errorMessage(error))
       return data
     },
+    enabled: isMovie,
     staleTime: 60 * 60_000,
   })
   const series = useQuery({
@@ -678,11 +695,11 @@ function Details({
       if (error) throw new Error(errorMessage(error))
       return data
     },
-    enabled: Boolean(title.data?.collection),
+    enabled: isMovie && Boolean(title.data?.collection),
     staleTime: 60 * 60_000,
   })
   const shortlistOverride = useQuery<boolean | null>({
-    queryKey: ['shortlist-override', tmdbId],
+    queryKey: shortlistOverrideKey(tmdbId, mediaType),
     queryFn: () => null,
     enabled: false,
     initialData: null,
@@ -722,7 +739,7 @@ function Details({
           const { data, error } = await api.POST('/api/v1/titles/{tmdb_id}/why', {
             params: {
               path: { tmdb_id: tmdbId },
-              query: { force },
+              query: { force, media_type: mediaType },
             },
           })
           clearStep('why')
@@ -730,14 +747,14 @@ function Details({
             errors.push(errorMessage(error))
           } else if (data) {
             latest = data
-            queryClient.setQueryData(['title', tmdbId], data)
+            queryClient.setQueryData(titleKey, data)
           }
         }
         if (needWatchability && (force || !latest?.family_watchability)) {
           const { data, error } = await api.POST('/api/v1/titles/{tmdb_id}/watchability', {
             params: {
               path: { tmdb_id: tmdbId },
-              query: { force },
+              query: { force, media_type: mediaType },
             },
           })
           clearStep('watchability')
@@ -745,7 +762,7 @@ function Details({
             errors.push(errorMessage(error))
           } else if (data) {
             latest = data
-            queryClient.setQueryData(['title', tmdbId], data)
+            queryClient.setQueryData(titleKey, data)
           }
         } else {
           clearStep('watchability')
@@ -754,7 +771,7 @@ function Details({
           const { data, error } = await api.POST('/api/v1/titles/{tmdb_id}/reception', {
             params: {
               path: { tmdb_id: tmdbId },
-              query: { force },
+              query: { force, media_type: mediaType },
             },
           })
           clearStep('reception')
@@ -762,7 +779,7 @@ function Details({
             errors.push(errorMessage(error))
           } else if (data) {
             latest = data
-            queryClient.setQueryData(['title', tmdbId], data)
+            queryClient.setQueryData(titleKey, data)
           }
         } else {
           clearStep('reception')
@@ -775,7 +792,7 @@ function Details({
       if (!latest) throw new Error('No AI analysis returned.')
       return latest
     },
-    onSuccess: (data) => queryClient.setQueryData(['title', tmdbId], data),
+    onSuccess: (data) => queryClient.setQueryData(titleKey, data),
   })
   const disabledPurposes = new Set(settings.data?.llm.disabled_purposes ?? [])
   const whyEnabled = llmConfigured && !disabledPurposes.has('why')
@@ -838,7 +855,7 @@ function Details({
       <TitleSkeleton
         preview={preview}
         shortlisted={skeletonShortlisted}
-        onShortlist={() => shortlist.mutate({ tmdbId, save: !skeletonShortlisted })}
+        onShortlist={() => shortlist.mutate({ tmdbId, mediaType, save: !skeletonShortlisted })}
         onClose={onClose}
         onBack={onBack}
       />
@@ -1153,7 +1170,7 @@ function Details({
             />
           )}
           {reaction.film?.reaction ? (
-            <SentimentTagsCard tmdbId={tmdbId} onChanged={handleOutlierChanged} />
+            <SentimentTagsCard tmdbId={tmdbId} mediaType={mediaType} onChanged={handleOutlierChanged} />
           ) : outlierItem && reaction.film?.watched ? (
             <View style={tw`rounded-xl border border-white/10 bg-white/2 p-4`}>
               <T style={tw`text-center text-xs text-white/60`}>
@@ -1169,7 +1186,12 @@ function Details({
       )}
 
       {activeTab === 'cast' && (
-        <CastCrewSection directors={film.directors} cast={film.cast} onSelect={onSelectPerson} />
+        <CastCrewSection
+          directors={film.media_type === 'tv' && film.creators && film.creators.length > 0 ? film.creators : film.directors}
+          directorLabel={film.media_type === 'tv' ? 'Created by' : 'Directed by'}
+          cast={film.cast}
+          onSelect={onSelectPerson}
+        />
       )}
 
       {activeTab === 'series' && hasSeries && (
@@ -1259,7 +1281,7 @@ function Details({
             <View style={tw`shrink-0 flex-row items-center gap-1`}>
               <ShortlistToggle
                 shortlisted={film.shortlisted}
-                onPress={() => shortlist.mutate({ tmdbId, save: !film.shortlisted })}
+                onPress={() => shortlist.mutate({ tmdbId, mediaType, save: !film.shortlisted })}
                 wide={false}
               />
 
@@ -1290,9 +1312,12 @@ function Details({
                 <Poster path={film.poster_path} title={film.title} />
               </View>
               <View style={tw`min-w-0 flex-1`}>
-                <T accessibilityRole="header" numberOfLines={2} style={tw`text-[15.5px] font-bold leading-tight text-white`}>
-                  {film.title}
-                </T>
+                <View style={tw`flex-row flex-wrap items-center gap-1.5`}>
+                  <T accessibilityRole="header" numberOfLines={2} style={tw`text-[15.5px] font-bold leading-tight text-white`}>
+                    {film.title}
+                  </T>
+                  <TypeBadge type={film.item_type} />
+                </View>
                 {mobileCompactFacts ? (
                   <T numberOfLines={1} style={tw`mt-0.5 text-[10.5px] text-white/55 tabular-nums`}>
                     {mobileCompactFacts}
@@ -1389,7 +1414,7 @@ function Details({
           {/* Compact Action Bar: Streaming / Radarr + Rating Dock */}
           <View style={tw`mt-2 flex-row flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2`}>
             <StreamingDock film={film} onNavigateToWhereToWatch={() => selectTab('watch')} />
-            <RatingHeaderDock tmdbId={tmdbId} onChanged={handleOutlierChanged} />
+            <RatingHeaderDock tmdbId={tmdbId} mediaType={mediaType} onChanged={handleOutlierChanged} />
           </View>
         </View>
 
@@ -1426,6 +1451,7 @@ function Details({
                   <T accessibilityRole="header" numberOfLines={2} style={tw`shrink text-xl font-bold leading-tight text-white`}>
                     {film.title}
                   </T>
+                  <TypeBadge type={film.item_type} />
                   <Tap
                     onPress={() => void openUrl(trailer.url)}
                     accessibilityRole="link"
@@ -1524,7 +1550,7 @@ function Details({
             <View style={tw`flex-row items-center gap-2`}>
               <ShortlistToggle
                 shortlisted={film.shortlisted}
-                onPress={() => shortlist.mutate({ tmdbId, save: !film.shortlisted })}
+                onPress={() => shortlist.mutate({ tmdbId, mediaType, save: !film.shortlisted })}
                 wide
               />
 
@@ -1551,7 +1577,7 @@ function Details({
             <View style={extraWide ? tw`flex-row items-center gap-2.5 pt-0.5` : tw`items-end gap-2.5`}>
               <StreamingDock film={film} onNavigateToWhereToWatch={() => selectTab('watch')} />
               {extraWide && <View style={tw`h-5 w-px bg-white/15`} />}
-              <RatingHeaderDock tmdbId={tmdbId} onChanged={handleOutlierChanged} />
+              <RatingHeaderDock tmdbId={tmdbId} mediaType={mediaType} onChanged={handleOutlierChanged} />
             </View>
           </View>
         </View>
@@ -1935,10 +1961,12 @@ const CAST_TILE_GAP = 16
 
 function CastCrewSection({
   directors,
+  directorLabel = 'Directed by',
   cast,
   onSelect,
 }: {
   directors: TitleDetail['directors']
+  directorLabel?: string
   cast: TitleDetail['cast']
   onSelect?: (personId: number) => void
 }) {
@@ -1961,7 +1989,7 @@ function CastCrewSection({
     >
       {(
         [
-          ['Directed by', directors],
+          [directorLabel, directors],
           ['Starring', cast],
         ] as const
       ).map(

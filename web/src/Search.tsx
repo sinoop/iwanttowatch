@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { api, errorMessage, fetchTitleDetail, type TitlePreview, useDebouncedSearch, useServerSettings } from './api'
+import { api, errorMessage, fetchTitleDetail, titleQueryKey, type MediaType, type TitlePreview, useDebouncedSearch, useServerSettings } from './api'
 import PersonDialog from './PersonDialog'
 import TitleDialog from './TitleDialog'
-import { Button, ErrorText, Poster } from './ui'
+import { Button, ErrorText, Poster, TypeBadge } from './ui'
 
 const languageName = new Intl.DisplayNames(['en'], { type: 'language' })
 const EXAMPLE_REQUEST = 'a light Malayalam comedy under 2 hours'
@@ -114,21 +114,21 @@ export default function HeaderSearch({ className = '' }: { className?: string } 
   const containerRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
-  const prefetchFilm = (tmdbId: number) => {
+  const prefetchFilm = (tmdbId: number, mediaType: MediaType = 'movie') => {
     void queryClient.prefetchQuery({
-      queryKey: ['title', tmdbId],
-      queryFn: () => fetchTitleDetail(tmdbId),
+      queryKey: titleQueryKey(tmdbId, mediaType),
+      queryFn: () => fetchTitleDetail(tmdbId, mediaType),
       staleTime: 60_000,
     })
   }
 
-  const schedulePrefetch = (tmdbId: number) => {
+  const schedulePrefetch = (tmdbId: number, mediaType: MediaType = 'movie') => {
     if (prefetchTimer.current !== null) {
       window.clearTimeout(prefetchTimer.current)
     }
     prefetchTimer.current = window.setTimeout(() => {
       prefetchTimer.current = null
-      prefetchFilm(tmdbId)
+      prefetchFilm(tmdbId, mediaType)
     }, 120)
   }
 
@@ -145,7 +145,7 @@ export default function HeaderSearch({ className = '' }: { className?: string } 
   const [text, setText] = useState('')
   const [debouncedText, flushText, resetDebouncedText] = useDebouncedSearch(text, 300)
   const [dropdownOpen, setDropdownOpen] = useState(false)
-  const [openTitle, setOpenTitle] = useState<number | null>(null)
+  const [openTitle, setOpenTitle] = useState<{ tmdbId: number; mediaType: MediaType } | null>(null)
   const [openPerson, setOpenPerson] = useState<number | null>(null)
 
   const llmConfigured =
@@ -469,9 +469,9 @@ export default function HeaderSearch({ className = '' }: { className?: string } 
                         <li key={c.tmdb_id} className="w-28 shrink-0">
                           <button
                             type="button"
-                            onMouseEnter={() => schedulePrefetch(c.tmdb_id)}
+                            onMouseEnter={() => schedulePrefetch(c.tmdb_id, c.media_type ?? 'movie')}
                             onMouseLeave={cancelPrefetch}
-                            onFocus={() => prefetchFilm(c.tmdb_id)}
+                            onFocus={() => prefetchFilm(c.tmdb_id, c.media_type ?? 'movie')}
                             onClick={() => {
                               cancelPrefetch()
                               queryClient.setQueryData<TitlePreview>(['title-preview', c.tmdb_id], {
@@ -480,11 +480,16 @@ export default function HeaderSearch({ className = '' }: { className?: string } 
                                 poster_path: c.poster_path,
                               })
                               setDropdownOpen(false)
-                              setOpenTitle(c.tmdb_id)
+                              setOpenTitle({ tmdbId: c.tmdb_id, mediaType: c.media_type ?? 'movie' })
                             }}
                             className="group w-full rounded-lg text-left focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none"
                           >
-                            <Poster path={c.poster_path} title={c.title} className="group-hover:ring-2 group-hover:ring-accent" />
+                            <div className="relative">
+                              <Poster path={c.poster_path} title={c.title} className="group-hover:ring-2 group-hover:ring-accent" />
+                              {c.media_type === 'tv' && (
+                                <TypeBadge type="web_series" className="pointer-events-none absolute top-1 right-1" />
+                              )}
+                            </div>
                             <p className="mt-1 truncate text-xs font-medium">{c.title}</p>
                             <p className="truncate text-xs text-white/45">
                               {[c.year, languageName.of(c.original_language)].filter(Boolean).join(' · ')}
@@ -506,13 +511,13 @@ export default function HeaderSearch({ className = '' }: { className?: string } 
         </div>
       )}
 
-      <TitleDialog tmdbId={openTitle} onClose={() => setOpenTitle(null)} />
+      <TitleDialog tmdbId={openTitle?.tmdbId ?? null} mediaType={openTitle?.mediaType} onClose={() => setOpenTitle(null)} />
       <PersonDialog
         personId={openPerson}
         onClose={() => setOpenPerson(null)}
-        onSelectFilm={(tmdbId) => {
+        onSelectFilm={(tmdbId, mediaType = 'movie') => {
           setOpenPerson(null)
-          setOpenTitle(tmdbId)
+          setOpenTitle({ tmdbId, mediaType })
         }}
       />
     </div>

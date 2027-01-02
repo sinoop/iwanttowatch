@@ -2110,6 +2110,18 @@
             ],
             "default": "movie"
           },
+          "item_type": {
+            "type": "string",
+            "enum": [
+              "movie",
+              "web_series",
+              "documentary",
+              "docuseries",
+              "standup",
+              "concert"
+            ],
+            "default": "movie"
+          },
           "tmdb_id": {
             "type": "integer"
           },
@@ -2366,6 +2378,18 @@
             "enum": [
               "movie",
               "tv"
+            ],
+            "default": "movie"
+          },
+          "item_type": {
+            "type": "string",
+            "enum": [
+              "movie",
+              "web_series",
+              "documentary",
+              "docuseries",
+              "standup",
+              "concert"
             ],
             "default": "movie"
           },
@@ -3886,6 +3910,13 @@
       "Candidate": {
         "type": "object",
         "properties": {
+          "media_type": {
+            "type": "string",
+            "enum": [
+              "movie",
+              "tv"
+            ]
+          },
           "tmdb_id": {
             "type": "integer"
           },
@@ -4137,6 +4168,26 @@
       "PersonCredit": {
         "type": "object",
         "properties": {
+          "media_type": {
+            "type": "string",
+            "enum": [
+              "movie",
+              "tv"
+            ],
+            "default": "movie"
+          },
+          "item_type": {
+            "type": "string",
+            "enum": [
+              "movie",
+              "web_series",
+              "documentary",
+              "docuseries",
+              "standup",
+              "concert"
+            ],
+            "default": "movie"
+          },
           "tmdb_id": {
             "type": "integer"
           },
@@ -9966,6 +10017,19 @@
             "required": false,
             "name": "tmdb_id",
             "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "movie",
+                "tv"
+              ],
+              "default": "movie"
+            },
+            "required": false,
+            "name": "media_type",
+            "in": "query"
           }
         ],
         "requestBody": {
@@ -10024,6 +10088,19 @@
             "required": false,
             "name": "tmdb_id",
             "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "movie",
+                "tv"
+              ],
+              "default": "movie"
+            },
+            "required": false,
+            "name": "media_type",
+            "in": "query"
           }
         ],
         "responses": {
@@ -10046,11 +10123,24 @@
             "required": false,
             "name": "tmdb_id",
             "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "movie",
+                "tv"
+              ],
+              "default": "movie"
+            },
+            "required": false,
+            "name": "media_type",
+            "in": "query"
           }
         ],
         "responses": {
           "204": {
-            "description": "Shortlisted film"
+            "description": "Shortlisted title"
           }
         }
       },
@@ -10066,6 +10156,19 @@
             "required": false,
             "name": "tmdb_id",
             "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "movie",
+                "tv"
+              ],
+              "default": "movie"
+            },
+            "required": false,
+            "name": "media_type",
+            "in": "query"
           }
         ],
         "responses": {
@@ -10160,6 +10263,19 @@
           },
           {
             "schema": {
+              "type": "string",
+              "enum": [
+                "movie",
+                "tv"
+              ],
+              "default": "movie"
+            },
+            "required": false,
+            "name": "media_type",
+            "in": "query"
+          },
+          {
+            "schema": {
               "type": [
                 "boolean",
                 "null"
@@ -10172,7 +10288,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Full film details",
+            "description": "Full title details",
             "content": {
               "application/json": {
                 "schema": {
@@ -10313,6 +10429,19 @@
             "required": false,
             "name": "refresh",
             "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "movie",
+                "tv"
+              ],
+              "default": "movie"
+            },
+            "required": false,
+            "name": "media_type",
+            "in": "query"
           }
         ],
         "responses": {
@@ -10381,6 +10510,19 @@
             },
             "required": false,
             "name": "refresh",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "movie",
+                "tv"
+              ],
+              "default": "movie"
+            },
+            "required": false,
+            "name": "media_type",
             "in": "query"
           }
         ],
@@ -10528,6 +10670,19 @@
             "required": false,
             "name": "refresh",
             "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "movie",
+                "tv"
+              ],
+              "default": "movie"
+            },
+            "required": false,
+            "name": "media_type",
+            "in": "query"
           }
         ],
         "responses": {
@@ -10596,6 +10751,19 @@
             },
             "required": false,
             "name": "refresh",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "movie",
+                "tv"
+              ],
+              "default": "movie"
+            },
+            "required": false,
+            "name": "media_type",
             "in": "query"
           }
         ],
@@ -10843,6 +11011,19 @@
             "required": false,
             "name": "tmdb_id",
             "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "movie",
+                "tv"
+              ],
+              "default": "movie"
+            },
+            "required": false,
+            "name": "media_type",
+            "in": "query"
           }
         ],
         "responses": {
@@ -10888,6 +11069,19 @@
             "required": false,
             "name": "tmdb_id",
             "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "movie",
+                "tv"
+              ],
+              "default": "movie"
+            },
+            "required": false,
+            "name": "media_type",
+            "in": "query"
           }
         ],
         "requestBody": {
@@ -10957,6 +11151,19 @@
             "required": false,
             "name": "tmdb_id",
             "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "movie",
+                "tv"
+              ],
+              "default": "movie"
+            },
+            "required": false,
+            "name": "media_type",
+            "in": "query"
           }
         ],
         "responses": {
@@ -10979,6 +11186,19 @@
             "required": false,
             "name": "tmdb_id",
             "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "movie",
+                "tv"
+              ],
+              "default": "movie"
+            },
+            "required": false,
+            "name": "media_type",
+            "in": "query"
           }
         ],
         "responses": {

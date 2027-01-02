@@ -270,7 +270,7 @@ export function tasteSummary(
       title: titles.title,
     })
     .from(userTitles)
-    .innerJoin(titles, eq(titles.tmdb_id, userTitles.tmdb_id))
+    .innerJoin(titles, and(eq(titles.media_type, userTitles.media_type), eq(titles.tmdb_id, userTitles.tmdb_id)))
     .where(and(eq(userTitles.user_id, userId), isNotNull(userTitles.note)))
     .orderBy(desc(userTitles.updated_at))
     .limit(NOTES_IN_SUMMARY)
@@ -455,7 +455,7 @@ export async function explainTitle(
   if (themes) titlePatch.themes_note = themes
   if (family) titlePatch.family_watchability = family
   if (Object.keys(titlePatch).length > 0) {
-    db.update(titles).set(titlePatch).where(eq(titles.tmdb_id, title.tmdb_id)).run()
+    db.update(titles).set(titlePatch).where(and(eq(titles.media_type, title.media_type), eq(titles.tmdb_id, title.tmdb_id))).run()
   }
   return finalFit
 }
