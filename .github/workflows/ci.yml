@@ -78,6 +78,7 @@ jobs:
           const pkgVer = parseVer(pkg.version)
 
           let ver
+          let prevTag = ''
           let createRelease = false
           if (ref.startsWith('refs/tags/v')) {
             ver = parseVer(ref.slice('refs/tags/v'.length))
@@ -87,8 +88,10 @@ jobs:
               .map((t) => t.trim())
               .filter((t) => /^v\d+\.\d+\.\d+$/.test(t))
               .map((t) => parseVer(t.slice(1)))
-            const latest = rawTags.sort(cmp).at(-1) || [0, 0, 0]
-            ver = cmp(pkgVer, latest) > 0 ? pkgVer : [latest[0], latest[1], latest[2] + 1]
+            const latest = rawTags.sort(cmp).at(-1)
+            prevTag = latest ? `v${latest.join('.')}` : ''
+            const base = latest || [0, 0, 0]
+            ver = cmp(pkgVer, base) > 0 ? pkgVer : [base[0], base[1], base[2] + 1]
             createRelease = true
           }
 
@@ -100,7 +103,7 @@ jobs:
 
           fs.appendFileSync(
             process.env.GITHUB_OUTPUT,
-            `version=${verStr}\nmajor_minor=${ver[0]}.${ver[1]}\ncreate_release=${createRelease}\n`,
+            `version=${verStr}\nmajor_minor=${ver[0]}.${ver[1]}\nprev_tag=${prevTag}\ncreate_release=${createRelease}\n`,
           )
           JS
       - name: Create git tag before building
@@ -144,10 +147,53 @@ jobs:
         if: steps.version.outputs.create_release == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: v${{ steps.version.outputs.version }}
+          PREV_TAG: ${{ steps.version.outputs.prev_tag }}
+          COMMIT_SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
         run: |
-          if ! gh release view "v${{ steps.version.outputs.version }}" >/dev/null 2>&1; then
-            gh release create "v${{ steps.version.outputs.version }}" \
-              --target "${{ github.sha }}" \
-              --title "iWantToWatch v${{ steps.version.outputs.version }}" \
-              --generate-notes
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            exit 0
           fi
+          node - <<'JS'
+          const fs = require('node:fs')
+          const { execFileSync } = require('node:child_process')
+
+          const tag = process.env.TAG
+          const prevTag = process.env.PREV_TAG || ''
+          const sha = process.env.COMMIT_SHA
+          const repo = process.env.REPO
+          const range = prevTag ? `${prevTag}..${sha}` : sha
+
+          const getCommits = (extraArgs) =>
+            execFileSync(
+              'git',
+              ['log', ...extraArgs, '--pretty=format:%H%x1f%h%x1f%s', range],
+              { encoding: 'utf8' },
+            )
+              .split('\n')
+              .map((line) => line.trim())
+              .filter(Boolean)
+              .map((line) => {
+                const [hash, short, ...rest] = line.split('\x1f')
+                return { hash, short, subject: rest.join('\x1f') }
+              })
+
+          let commits = getCommits(['--no-merges'])
+          if (commits.length === 0) {
+            commits = getCommits([])
+          }
+
+          const lines = ["## What's Changed", '']
+          for (const c of commits) {
+            lines.push(`- ${c.subject} ([${c.short}](https://github.com/${repo}/commit/${c.hash}))`)
+          }
+          if (prevTag) {
+            lines.push('', `**Full Changelog**: https://github.com/${repo}/compare/${prevTag}...${tag}`)
+          }
+          fs.writeFileSync('release-notes.md', `${lines.join('\n')}\n`)
+          JS
+          gh release create "$TAG" \
+            --target "$COMMIT_SHA" \
+            --title "iWantToWatch $TAG" \
+            --notes-file release-notes.md
