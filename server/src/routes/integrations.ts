@@ -6,9 +6,11 @@
 
 import crypto from 'node:crypto'
 import { OpenAPIHono, createRoute, z } from '@hono/zod-openapi'
+import { classifyItemType } from '@iwanttowatch/core'
 import { LlmError, RadarrError } from '@iwanttowatch/core'
 import {
   ErrorSchema,
+  ItemBadgeTypeSchema,
   askFeed,
   availability as availabilityTable,
   createEngineApp,
@@ -69,6 +71,7 @@ export function createHomeAssistantKey(db: EngineDb): string {
 
 const HomeAssistantMovieSchema = z.object({
   media_type: z.enum(['movie', 'tv']).default('movie'),
+  item_type: ItemBadgeTypeSchema.default('movie'),
   tmdb_id: z.number().int(),
   title: z.string(),
   year: z.number().int().nullable().default(null),
@@ -212,6 +215,7 @@ function buildHomeAssistantMovie(
 ) {
   return {
     media_type: title.media_type,
+    item_type: classifyItemType(title),
     tmdb_id: title.tmdb_id,
     title: title.title,
     year: title.year,
@@ -413,8 +417,10 @@ export function createIntegrationsRouter(runtime: EngineRuntime): OpenAPIHono {
           'overview' in cand && typeof (cand as { overview?: unknown }).overview === 'string'
             ? ((cand as { overview?: string }).overview || null)
             : null
+        const mt = cached ? cached.media_type : (cand.media_type ?? ('movie' as const))
         return {
-          media_type: cached ? cached.media_type : ('movie' as const),
+          media_type: mt,
+          item_type: cached ? classifyItemType(cached) : mt === 'tv' ? ('web_series' as const) : ('movie' as const),
           tmdb_id: cand.tmdb_id,
           title: cached ? cached.title : cand.title,
           year: cached ? cached.year : cand.year,

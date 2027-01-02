@@ -1893,6 +1893,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/titles/{tmdb_id}/sonarr": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    tmdb_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Current Sonarr status for a TV series */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SonarrSeriesStatus"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    tmdb_id: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Queued TV series in Sonarr and returned updated status */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SonarrSeriesStatus"];
+                    };
+                };
+                /** @description Sonarr error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/library/declutter": {
         parameters: {
             query?: never;
@@ -2284,6 +2353,11 @@ export interface paths {
                                  * @enum {string}
                                  */
                                 media_type: "movie" | "tv";
+                                /**
+                                 * @default movie
+                                 * @enum {string}
+                                 */
+                                item_type: "movie" | "web_series" | "documentary" | "docuseries" | "standup" | "concert";
                                 tmdb_id: number;
                                 title: string;
                                 /** @default null */
@@ -2309,6 +2383,11 @@ export interface paths {
                                  * @enum {string}
                                  */
                                 media_type: "movie" | "tv";
+                                /**
+                                 * @default movie
+                                 * @enum {string}
+                                 */
+                                item_type: "movie" | "web_series" | "documentary" | "docuseries" | "standup" | "concert";
                                 tmdb_id: number;
                                 title: string;
                                 /** @default null */
@@ -2396,6 +2475,11 @@ export interface paths {
                              * @enum {string}
                              */
                             media_type: "movie" | "tv";
+                            /**
+                             * @default movie
+                             * @enum {string}
+                             */
+                            item_type: "movie" | "web_series" | "documentary" | "docuseries" | "standup" | "concert";
                             tmdb_id: number;
                             title: string;
                             /** @default null */
@@ -3055,6 +3139,11 @@ export interface paths {
                                  * @enum {string}
                                  */
                                 media_type: "movie" | "tv";
+                                /**
+                                 * @default movie
+                                 * @enum {string}
+                                 */
+                                item_type: "movie" | "web_series" | "documentary" | "docuseries" | "standup" | "concert";
                                 tmdb_id: number;
                                 title: string;
                                 /** @default null */
@@ -3291,6 +3380,142 @@ export interface paths {
                 };
             };
         };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/sonarr": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        url: string;
+                        api_key?: string | null;
+                        quality_profile_id?: number | null;
+                        root_folder_path?: string | null;
+                        /** @default {} */
+                        language_root_folders?: {
+                            [key: string]: string;
+                        };
+                        /** @default false */
+                        auto_sync_shortlist?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Connected Sonarr server */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ServerSettings"];
+                    };
+                };
+                /** @description Invalid Sonarr credentials */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Disconnected Sonarr server */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ServerSettings"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/sonarr/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Sonarr quality profiles and root folders */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            profiles: {
+                                id: number;
+                                name: string;
+                            }[];
+                            root_folders: {
+                                id: number;
+                                path: string;
+                                free_space: number | null;
+                            }[];
+                        };
+                    };
+                };
+                /** @description Sonarr not configured or unreachable */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail: string;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -7746,6 +7971,18 @@ export interface components {
             radarr_url?: string | null;
             error?: string | null;
         };
+        SonarrSeriesStatus: {
+            configured: boolean;
+            in_sonarr: boolean;
+            monitored: boolean;
+            has_file: boolean;
+            sonarr_id: number | null;
+            tvdb_id: number | null;
+            episode_file_count: number;
+            episode_count: number;
+            sonarr_url: string | null;
+            error: string | null;
+        };
         DeclutterInspection: {
             radarr_configured: boolean;
             jellyfin_configured: boolean;
@@ -7884,6 +8121,27 @@ export interface components {
                 };
                 error: string | null;
             };
+            sonarr?: components["schemas"]["SonarrSettings"];
+        };
+        SonarrSettings: {
+            configured: boolean;
+            url: string | null;
+            quality_profile_id: number | null;
+            root_folder_path: string | null;
+            auto_sync_shortlist: boolean;
+            profiles: {
+                id: number;
+                name: string;
+            }[];
+            root_folders: {
+                id: number;
+                path: string;
+                free_space: number | null;
+            }[];
+            language_root_folders: {
+                [key: string]: string;
+            };
+            error: string | null;
         };
         CompactionResultOut: {
             titles_removed: number;

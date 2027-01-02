@@ -875,9 +875,7 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
           .values({ user_id: user.id, media_type, tmdb_id, added_at: utcnowIso() })
           .onConflictDoNothing()
           .run()
-        if (media_type === 'movie') {
-          await runtime.onShortlistAdded?.(user, tmdb_id)
-        }
+        await runtime.onShortlistAdded?.(user, tmdb_id, media_type)
       }
       return c.body(null, 204)
     },

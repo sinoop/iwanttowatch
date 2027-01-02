@@ -4,10 +4,11 @@
  */
 
 import { OpenAPIHono, createRoute, z } from '@hono/zod-openapi'
-import { RadarrError } from '@iwanttowatch/core'
+import { RadarrError, SonarrError } from '@iwanttowatch/core'
 import {
   ErrorSchema,
   ImdbScoreSchema,
+  SonarrSeriesStatusSchema,
   getSetting,
   requireAdmin,
   requireAdult,
@@ -16,6 +17,7 @@ import {
   titles,
   type EngineRuntime,
 } from '@iwanttowatch/engine'
+import { queueSonarrSeries, sonarrSeriesStatus } from '../sonarrService'
 import { eq, inArray } from 'drizzle-orm'
 import { HTTPException } from 'hono/http-exception'
 import {
@@ -602,6 +604,49 @@ export function createRadarRouter(runtime: EngineRuntime): OpenAPIHono {
         throw err
       }
       return c.json(await radarrMovieStatus(runtime, tmdb_id), 200)
+    },
+  )
+
+  app.openapi(
+    createRoute({
+      method: 'get',
+      path: '/api/v1/titles/{tmdb_id}/sonarr',
+      request: { params: z.object({ tmdb_id: z.coerce.number().int() }) },
+      responses: {
+        200: {
+          description: 'Current Sonarr status for a TV series',
+          content: { 'application/json': { schema: SonarrSeriesStatusSchema } },
+        },
+      },
+    }),
+    async (c) => {
+      requireUser(runtime, c)
+      return c.json(await sonarrSeriesStatus(runtime, c.req.valid('param').tmdb_id), 200)
+    },
+  )
+
+  app.openapi(
+    createRoute({
+      method: 'post',
+      path: '/api/v1/titles/{tmdb_id}/sonarr',
+      request: { params: z.object({ tmdb_id: z.coerce.number().int() }) },
+      responses: {
+        200: {
+          description: 'Queued TV series in Sonarr and returned updated status',
+          content: { 'application/json': { schema: SonarrSeriesStatusSchema } },
+        },
+        400: { description: 'Sonarr error', content: { 'application/json': { schema: ErrorSchema } } },
+      },
+    }),
+    async (c) => {
+      requireAdult(runtime, c)
+      const { tmdb_id } = c.req.valid('param')
+      try {
+        return c.json(await queueSonarrSeries(runtime, tmdb_id, true), 200)
+      } catch (err) {
+        if (err instanceof SonarrError) throw new HTTPException(400, { message: err.message })
+        throw err
+      }
     },
   )
 

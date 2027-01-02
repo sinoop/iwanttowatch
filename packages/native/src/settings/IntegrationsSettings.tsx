@@ -6,6 +6,7 @@ import { api, copyToClipboard, errorMessage } from '../api'
 import { JellyfinServer } from '../JellyfinSettings'
 import { usePlatform } from '../platform'
 import { RadarrServer } from '../RadarrSettings'
+import { SonarrServer } from '../SonarrSettings'
 import { tw } from '../tw'
 import { Button, ErrorText, Field, T } from '../ui'
 import { AcquisitionRadarSettings } from './AcquisitionRadarSettings'
@@ -27,6 +28,7 @@ export function IntegrationsSettings({
     return (
       <View style={tw`gap-6`}>
         <RadarrServer settings={settings} />
+        <SonarrServer settings={settings} />
         <AcquisitionRadarSettings embedded />
       </View>
     )

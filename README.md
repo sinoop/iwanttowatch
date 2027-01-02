@@ -56,8 +56,8 @@ Self-hosted movie recommender that learns your taste from Jellyfin, IMDb, Letter
 
 ![Watch Together group picks](docs/images/together.webp)
 
-### Radarr & Acquisition Radar
-- Connects to Radarr to route downloads into language-specific root folders and sync unstreamable shortlists.
+### Radarr, Sonarr & Acquisition Radar
+- Connects to **Radarr** (movies) and **Sonarr** (web series & docuseries, whole-series monitoring) to route downloads into language-specific root folders and auto-sync unstreamable shortlists.
 - **Acquisition Radar** surfaces high-match films missing from your streaming services, with optional background auto-downloads guarded by match %, free disk space, and a weekly cap.
 
 ![Radarr and Acquisition Radar](docs/images/radarr.webp)

@@ -62,6 +62,14 @@ import {
   getLanguageRootFolders,
   isRadarrAutoSyncEnabled,
 } from './radarrService'
+import {
+  SONARR_AUTO_SYNC_SHORTLIST_SETTING,
+  SONARR_QUALITY_PROFILE_SETTING,
+  SONARR_ROOT_FOLDER_SETTING,
+  SONARR_URL_SETTING,
+  getSonarrLanguageRootFolders,
+  maybeAutoSyncShortlistedSeries,
+} from './sonarrService'
 import { DEBUG_PROFILING_SETTING, createAdminSettingsRouter } from './routes/adminSettings'
 import {
   JELLYFIN_URL_SETTING,
@@ -164,6 +172,8 @@ function buildServerExtras(
   const updateEnabled = isUpdateCheckEnabled(db)
   const updateStatus = updateChecker.getStatus(updateEnabled, version)
 
+  const sonarrUrl = getSetting(db, SONARR_URL_SETTING)
+  const sonarrProfileRaw = getSetting(db, SONARR_QUALITY_PROFILE_SETTING)
   return {
     update_check_enabled: updateEnabled,
     latest_version: updateStatus.latest_version,
@@ -220,6 +230,32 @@ function buildServerExtras(
           quality_profile_id: null,
           root_folder_path: null,
           minimum_availability: DEFAULT_RADARR_MIN_AVAILABILITY,
+          auto_sync_shortlist: false,
+          profiles: [],
+          root_folders: [],
+          language_root_folders: {},
+          error: null,
+        },
+    sonarr: sonarrUrl
+      ? {
+          configured: true,
+          url: sonarrUrl,
+          quality_profile_id:
+            sonarrProfileRaw && /^\d+$/.test(sonarrProfileRaw)
+              ? Number.parseInt(sonarrProfileRaw, 10)
+              : null,
+          root_folder_path: getSetting(db, SONARR_ROOT_FOLDER_SETTING),
+          auto_sync_shortlist: getSetting(db, SONARR_AUTO_SYNC_SHORTLIST_SETTING) === 'true',
+          profiles: [],
+          root_folders: [],
+          language_root_folders: getSonarrLanguageRootFolders(db),
+          error: null,
+        }
+      : {
+          configured: false,
+          url: null,
+          quality_profile_id: null,
+          root_folder_path: null,
           auto_sync_shortlist: false,
           profiles: [],
           root_folders: [],
@@ -302,7 +338,11 @@ export function createServerApp(options: CreateServerAppOptions = {}): ServerApp
     lookupImdbRatings:
       options.lookupImdbRatings ??
       ((imdbIds) => lookupImdbRatings(config.dataDir, imdbIds) ?? new Map()),
-    onShortlistAdded: async (user, tmdbId) => {
+    onShortlistAdded: async (user, tmdbId, mediaType = 'movie') => {
+      if (mediaType === 'tv') {
+        await maybeAutoSyncShortlistedSeries(runtime, tmdbId)
+        return
+      }
       const tmdb = getTmdbClient(runtime)
       if (tmdb) await autoSyncIfUnstreamable(runtime, tmdb, user, tmdbId)
     },

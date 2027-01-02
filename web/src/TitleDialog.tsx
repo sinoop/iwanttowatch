@@ -234,6 +234,7 @@ function StreamingDock({
   const queryClient = useQueryClient()
   const me = queryClient.getQueryData<Me>(['me'])
   const { availability } = film
+  const isTv = film.media_type === 'tv'
   const download = useMutation({
     mutationFn: async () => {
       const { data, error } = await api.POST('/api/v1/titles/{tmdb_id}/radarr', {
@@ -247,6 +248,30 @@ function StreamingDock({
       queryClient.setQueryData<TitleDetail>(['title', film.tmdb_id], (current) =>
         current ? { ...current, radarr: data } : current,
       )
+    },
+  })
+  const sonarrQuery = useQuery({
+    queryKey: ['title-sonarr', film.tmdb_id],
+    queryFn: async () => {
+      const { data, error } = await api.GET('/api/v1/titles/{tmdb_id}/sonarr', {
+        params: { path: { tmdb_id: film.tmdb_id } },
+      })
+      if (error) throw new Error(errorMessage(error))
+      return data
+    },
+    enabled: isTv && !me?.is_child,
+    staleTime: 30_000,
+  })
+  const sonarrDownload = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await api.POST('/api/v1/titles/{tmdb_id}/sonarr', {
+        params: { path: { tmdb_id: film.tmdb_id } },
+      })
+      if (error) throw new Error(errorMessage(error))
+      return data
+    },
+    onSuccess: (data) => {
+      queryClient.setQueryData(['title-sonarr', film.tmdb_id], data)
     },
   })
 
@@ -304,7 +329,34 @@ function StreamingDock({
   }
 
   if (streamingItems.length === 0) {
-    if (film.radarr?.configured) {
+    if (isTv && sonarrQuery.data?.configured) {
+      if (sonarrQuery.data.has_file) {
+        return (
+          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-0.5 text-xs font-medium text-emerald-300">
+            ✓ Downloaded
+          </span>
+        )
+      }
+      if (sonarrQuery.data.monitored || sonarrQuery.data.in_sonarr) {
+        return (
+          <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/15 px-2.5 py-0.5 text-xs font-medium text-amber-300">
+            ⏳ In Sonarr
+          </span>
+        )
+      }
+      return (
+        <button
+          type="button"
+          disabled={sonarrDownload.isPending || me?.is_child || !sonarrQuery.data.tvdb_id}
+          onClick={() => sonarrDownload.mutate()}
+          className="inline-flex items-center gap-1 rounded-full border border-sky-500/30 bg-sky-500/15 px-2.5 py-0.5 text-xs font-medium text-sky-200 transition-colors hover:bg-sky-500/25 disabled:opacity-50"
+        >
+          <DownloadIcon className="size-3.5" />
+          <span>{sonarrDownload.isPending ? 'Requesting…' : 'Sonarr download'}</span>
+        </button>
+      )
+    }
+    if (!isTv && film.radarr?.configured) {
       if (film.radarr.has_file) {
         return (
           <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-0.5 text-xs font-medium text-emerald-300">

@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react'
 import { api, copyToClipboard, errorMessage } from '../api'
 import { JellyfinServer } from '../JellyfinSettings'
 import { RadarrServer } from '../RadarrSettings'
+import { SonarrServer } from '../SonarrSettings'
 import { Button, ErrorText, Field } from '../ui'
 import { AcquisitionRadarSettings } from './AcquisitionRadarSettings'
 
@@ -23,6 +24,7 @@ export function IntegrationsSettings({
     return (
       <div className="space-y-6">
         <RadarrServer settings={settings} />
+        <SonarrServer settings={settings} />
         <AcquisitionRadarSettings embedded />
       </div>
     )

@@ -317,6 +317,35 @@ export const RadarrSettingsSchema = z.object({
   error: z.string().nullable(),
 })
 
+export const SonarrSettingsSchema = z
+  .object({
+    configured: z.boolean(),
+    url: z.string().nullable(),
+    quality_profile_id: z.number().int().nullable(),
+    root_folder_path: z.string().nullable(),
+    auto_sync_shortlist: z.boolean(),
+    profiles: z.array(RadarrProfileSchema),
+    root_folders: z.array(RadarrRootFolderSchema),
+    language_root_folders: z.record(z.string(), z.string()),
+    error: z.string().nullable(),
+  })
+  .openapi('SonarrSettings')
+
+export const SonarrSeriesStatusSchema = z
+  .object({
+    configured: z.boolean(),
+    in_sonarr: z.boolean(),
+    monitored: z.boolean(),
+    has_file: z.boolean(),
+    sonarr_id: z.number().int().nullable(),
+    tvdb_id: z.number().int().nullable(),
+    episode_file_count: z.number().int(),
+    episode_count: z.number().int(),
+    sonarr_url: z.string().nullable(),
+    error: z.string().nullable(),
+  })
+  .openapi('SonarrSeriesStatus')
+
 export const ServerSettingsSchema = z
   .object({
     version: z.string(),
@@ -338,6 +367,7 @@ export const ServerSettingsSchema = z
     jellyfin: JellyfinSettingsSchema,
     imdb: ImdbSettingsSchema,
     radarr: RadarrSettingsSchema,
+    sonarr: SonarrSettingsSchema.optional(),
   })
   .openapi('ServerSettings')
 

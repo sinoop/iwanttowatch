@@ -98,6 +98,7 @@ export interface ServerSettingsExtras {
   jellyfin?: JellyfinSettingsData
   imdb?: ImdbSettingsData
   radarr?: RadarrSettingsData
+  sonarr?: Omit<RadarrSettingsData, 'minimum_availability'>
 }
 
 export interface EngineRuntime {
@@ -120,7 +121,7 @@ export interface EngineRuntime {
   /** Optional IMDb lookup hook (provided by Node server when IMDb dataset is enabled). */
   lookupImdbRatings?: (imdbIds: readonly string[]) => Map<string, [number, number]>
   /** Optional hook fired when a movie is added to a user's shortlist (e.g. Radarr auto-sync). */
-  onShortlistAdded?: (user: UserRow, tmdbId: number) => Promise<void> | void
+  onShortlistAdded?: (user: UserRow, tmdbId: number, mediaType?: 'movie' | 'tv') => Promise<void> | void
   /** Optional platform bridge for on-device LLM (Gemini Nano / Apple Foundation Models). */
   onDeviceLlm?: OnDeviceLlmBridge
 }
@@ -141,7 +142,7 @@ export interface CreateRuntimeOptions {
   onChildDeleted?: (childId: number, c: Context) => void
   getServerSettingsExtras?: (isAdmin: boolean) => ServerSettingsExtras
   lookupImdbRatings?: (imdbIds: readonly string[]) => Map<string, [number, number]>
-  onShortlistAdded?: (user: UserRow, tmdbId: number) => Promise<void> | void
+  onShortlistAdded?: (user: UserRow, tmdbId: number, mediaType?: 'movie' | 'tv') => Promise<void> | void
   onDeviceLlm?: OnDeviceLlmBridge
 }
 

@@ -1301,6 +1301,65 @@
           "configured"
         ]
       },
+      "SonarrSeriesStatus": {
+        "type": "object",
+        "properties": {
+          "configured": {
+            "type": "boolean"
+          },
+          "in_sonarr": {
+            "type": "boolean"
+          },
+          "monitored": {
+            "type": "boolean"
+          },
+          "has_file": {
+            "type": "boolean"
+          },
+          "sonarr_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "tvdb_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "episode_file_count": {
+            "type": "integer"
+          },
+          "episode_count": {
+            "type": "integer"
+          },
+          "sonarr_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "configured",
+          "in_sonarr",
+          "monitored",
+          "has_file",
+          "sonarr_id",
+          "tvdb_id",
+          "episode_file_count",
+          "episode_count",
+          "sonarr_url",
+          "error"
+        ]
+      },
       "DeclutterInspection": {
         "type": "object",
         "properties": {
@@ -1962,6 +2021,9 @@
               "language_root_folders",
               "error"
             ]
+          },
+          "sonarr": {
+            "$ref": "#/components/schemas/SonarrSettings"
           }
         },
         "required": [
@@ -1984,6 +2046,101 @@
           "jellyfin",
           "imdb",
           "radarr"
+        ]
+      },
+      "SonarrSettings": {
+        "type": "object",
+        "properties": {
+          "configured": {
+            "type": "boolean"
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "quality_profile_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "root_folder_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "auto_sync_shortlist": {
+            "type": "boolean"
+          },
+          "profiles": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ]
+            }
+          },
+          "root_folders": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "free_space": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "path",
+                "free_space"
+              ]
+            }
+          },
+          "language_root_folders": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "configured",
+          "url",
+          "quality_profile_id",
+          "root_folder_path",
+          "auto_sync_shortlist",
+          "profiles",
+          "root_folders",
+          "language_root_folders",
+          "error"
         ]
       },
       "CompactionResultOut": {
@@ -7335,6 +7492,80 @@
         }
       }
     },
+    "/api/v1/titles/{tmdb_id}/sonarr": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "required": false,
+            "name": "tmdb_id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current Sonarr status for a TV series",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SonarrSeriesStatus"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "parameters": [
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "required": false,
+            "name": "tmdb_id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Queued TV series in Sonarr and returned updated status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SonarrSeriesStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Sonarr error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/library/declutter": {
       "get": {
         "parameters": [
@@ -7828,6 +8059,18 @@
                             ],
                             "default": "movie"
                           },
+                          "item_type": {
+                            "type": "string",
+                            "enum": [
+                              "movie",
+                              "web_series",
+                              "documentary",
+                              "docuseries",
+                              "standup",
+                              "concert"
+                            ],
+                            "default": "movie"
+                          },
                           "tmdb_id": {
                             "type": "integer"
                           },
@@ -7901,6 +8144,18 @@
                             "enum": [
                               "movie",
                               "tv"
+                            ],
+                            "default": "movie"
+                          },
+                          "item_type": {
+                            "type": "string",
+                            "enum": [
+                              "movie",
+                              "web_series",
+                              "documentary",
+                              "docuseries",
+                              "standup",
+                              "concert"
                             ],
                             "default": "movie"
                           },
@@ -8078,6 +8333,18 @@
                         "enum": [
                           "movie",
                           "tv"
+                        ],
+                        "default": "movie"
+                      },
+                      "item_type": {
+                        "type": "string",
+                        "enum": [
+                          "movie",
+                          "web_series",
+                          "documentary",
+                          "docuseries",
+                          "standup",
+                          "concert"
                         ],
                         "default": "movie"
                       },
@@ -8753,6 +9020,18 @@
                             ],
                             "default": "movie"
                           },
+                          "item_type": {
+                            "type": "string",
+                            "enum": [
+                              "movie",
+                              "web_series",
+                              "documentary",
+                              "docuseries",
+                              "standup",
+                              "concert"
+                            ],
+                            "default": "movie"
+                          },
                           "tmdb_id": {
                             "type": "integer"
                           },
@@ -9048,6 +9327,186 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ServerSettings"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings/sonarr": {
+      "put": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  },
+                  "api_key": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 200
+                  },
+                  "quality_profile_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "root_folder_path": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "language_root_folders": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "default": {}
+                  },
+                  "auto_sync_shortlist": {
+                    "type": "boolean",
+                    "default": false
+                  }
+                },
+                "required": [
+                  "url"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Connected Sonarr server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid Sonarr credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "responses": {
+          "200": {
+            "description": "Disconnected Sonarr server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerSettings"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings/sonarr/options": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Sonarr quality profiles and root folders",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "profiles": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "integer"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name"
+                        ]
+                      }
+                    },
+                    "root_folders": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "integer"
+                          },
+                          "path": {
+                            "type": "string"
+                          },
+                          "free_space": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "path",
+                          "free_space"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "profiles",
+                    "root_folders"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Sonarr not configured or unreachable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
                 }
               }
             }

@@ -12,7 +12,16 @@ import {
   RadarrAuthError,
   RadarrClient,
   RadarrError,
+  SonarrAuthError,
+  SonarrClient,
+  SonarrError,
 } from '@iwanttowatch/core'
+import {
+  SONARR_API_KEY_SETTING,
+  clearSonarrSettings,
+  saveSonarrSettings,
+  sonarrClientFromSettings,
+} from '../sonarrService'
 import {
   ErrorSchema,
   ServerSettingsSchema,
@@ -296,6 +305,154 @@ export function createAdminSettingsRouter(
     (c) => {
       requireAdmin(runtime, c)
       clearRadarrSettings(runtime.db)
+      return c.json(buildServerSettings(runtime, true), 200)
+    },
+  )
+
+  app.openapi(
+    createRoute({
+      method: 'put',
+      path: '/api/v1/settings/sonarr',
+      request: {
+        body: {
+          content: {
+            'application/json': {
+              schema: z.object({
+                url: z.string().min(1).max(500),
+                api_key: z.string().max(200).nullable().optional(),
+                quality_profile_id: z.number().int().nullable().optional(),
+                root_folder_path: z.string().nullable().optional(),
+                language_root_folders: z.record(z.string(), z.string()).default({}),
+                auto_sync_shortlist: z.boolean().default(false),
+              }),
+            },
+          },
+        },
+      },
+      responses: {
+        200: {
+          description: 'Connected Sonarr server',
+          content: { 'application/json': { schema: ServerSettingsSchema } },
+        },
+        400: { description: 'Invalid Sonarr credentials', content: { 'application/json': { schema: ErrorSchema } } },
+      },
+    }),
+    async (c) => {
+      requireAdmin(runtime, c)
+      const body = c.req.valid('json')
+      const url = body.url.trim().replace(/\/+$/, '')
+      const storedKey = getSetting(runtime.db, SONARR_API_KEY_SETTING)
+      const apiKey =
+        (body.api_key ?? '').trim() || (storedKey ? runtime.secrets.decrypt(storedKey) : '')
+      if (!apiKey) {
+        throw new HTTPException(400, { message: 'An API key is required to connect to Sonarr' })
+      }
+      const client = new SonarrClient({ baseUrl: url, apiKey, fetchFn: runtime.fetchFn })
+      let profiles: Record<string, unknown>[]
+      let folders: Record<string, unknown>[]
+      try {
+        await client.systemStatus()
+        profiles = await client.qualityProfiles()
+        folders = await client.rootFolders()
+      } catch (err) {
+        if (err instanceof SonarrAuthError) {
+          throw new HTTPException(400, { message: 'Sonarr rejected this API key' })
+        }
+        throw new HTTPException(400, {
+          message: err instanceof SonarrError ? err.message : String(err),
+        })
+      }
+
+      const profileId =
+        body.quality_profile_id ??
+        (typeof profiles[0]?.id === 'number' ? profiles[0].id : null)
+      const rootFolder =
+        body.root_folder_path ??
+        (typeof folders[0]?.path === 'string' ? folders[0].path : null)
+
+      saveSonarrSettings(runtime, {
+        url,
+        apiKey,
+        qualityProfileId: profileId,
+        rootFolderPath: rootFolder,
+        languageRootFolders: body.language_root_folders,
+        autoSyncShortlist: body.auto_sync_shortlist,
+      })
+      return c.json(buildServerSettings(runtime, true), 200)
+    },
+  )
+
+  app.openapi(
+    createRoute({
+      method: 'get',
+      path: '/api/v1/settings/sonarr/options',
+      responses: {
+        200: {
+          description: 'Sonarr quality profiles and root folders',
+          content: {
+            'application/json': {
+              schema: z.object({
+                profiles: z.array(z.object({ id: z.number().int(), name: z.string() })),
+                root_folders: z.array(
+                  z.object({
+                    id: z.number().int(),
+                    path: z.string(),
+                    free_space: z.number().nullable(),
+                  }),
+                ),
+              }),
+            },
+          },
+        },
+        400: { description: 'Sonarr not configured or unreachable', content: { 'application/json': { schema: ErrorSchema } } },
+      },
+    }),
+    async (c) => {
+      requireAdmin(runtime, c)
+      const client = sonarrClientFromSettings(runtime)
+      if (!client) throw new HTTPException(400, { message: 'Sonarr is not configured' })
+      try {
+        const [profiles, folders] = await Promise.all([
+          client.qualityProfiles(),
+          client.rootFolders(),
+        ])
+        return c.json(
+          {
+            profiles: profiles
+              .filter((p) => typeof p.id === 'number' && typeof p.name === 'string')
+              .map((p) => ({ id: Number(p.id), name: String(p.name) })),
+            root_folders: folders
+              .filter((f) => typeof f.id === 'number' && typeof f.path === 'string')
+              .map((f) => ({
+                id: Number(f.id),
+                path: String(f.path),
+                free_space: typeof f.freeSpace === 'number' ? f.freeSpace : null,
+              })),
+          },
+          200,
+        )
+      } catch (err) {
+        throw new HTTPException(400, {
+          message: err instanceof SonarrError ? err.message : String(err),
+        })
+      }
+    },
+  )
+
+  app.openapi(
+    createRoute({
+      method: 'delete',
+      path: '/api/v1/settings/sonarr',
+      responses: {
+        200: {
+          description: 'Disconnected Sonarr server',
+          content: { 'application/json': { schema: ServerSettingsSchema } },
+        },
+      },
+    }),
+    (c) => {
+      requireAdmin(runtime, c)
+      clearSonarrSettings(runtime.db)
       return c.json(buildServerSettings(runtime, true), 200)
     },
   )

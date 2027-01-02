@@ -362,7 +362,32 @@ function StreamingDock({
   const me = queryClient.getQueryData<Me>(['me'])
   const { openJellyfin, openOffer } = usePlatform()
   const { availability } = film
+  const isTv = film.media_type === 'tv'
   const download = useRadarrDownload(film.tmdb_id)
+  const sonarrQuery = useQuery({
+    queryKey: ['title-sonarr', film.tmdb_id],
+    queryFn: async () => {
+      const { data, error } = await api.GET('/api/v1/titles/{tmdb_id}/sonarr', {
+        params: { path: { tmdb_id: film.tmdb_id } },
+      })
+      if (error) throw new Error(errorMessage(error))
+      return data
+    },
+    enabled: isTv && !me?.is_child,
+    staleTime: 30_000,
+  })
+  const sonarrDownload = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await api.POST('/api/v1/titles/{tmdb_id}/sonarr', {
+        params: { path: { tmdb_id: film.tmdb_id } },
+      })
+      if (error) throw new Error(errorMessage(error))
+      return data
+    },
+    onSuccess: (data) => {
+      queryClient.setQueryData(['title-sonarr', film.tmdb_id], data)
+    },
+  })
 
   const streamingItems: Array<{
     id: string
@@ -412,7 +437,34 @@ function StreamingDock({
   }
 
   if (streamingItems.length === 0) {
-    if (film.radarr?.configured) {
+    if (isTv && sonarrQuery.data?.configured) {
+      if (sonarrQuery.data.has_file) {
+        return (
+          <View style={tw`flex-row items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-0.5`}>
+            <T style={tw`text-xs font-medium text-emerald-300`}>✓ Downloaded</T>
+          </View>
+        )
+      }
+      if (sonarrQuery.data.monitored || sonarrQuery.data.in_sonarr) {
+        return (
+          <View style={tw`flex-row items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/15 px-2.5 py-0.5`}>
+            <T style={tw`text-xs font-medium text-amber-300`}>⏳ In Sonarr</T>
+          </View>
+        )
+      }
+      return (
+        <Tap
+          disabled={sonarrDownload.isPending || me?.is_child || !sonarrQuery.data.tvdb_id}
+          onPress={() => sonarrDownload.mutate()}
+          style={tw`flex-row items-center gap-1 rounded-full border border-sky-500/30 bg-sky-500/15 px-2.5 py-0.5`}
+          activeStyle={tw`bg-sky-500/25`}
+        >
+          <DownloadIcon size={14} color={SKY_200} />
+          <T style={tw`text-xs font-medium text-sky-200`}>{sonarrDownload.isPending ? 'Requesting…' : 'Sonarr download'}</T>
+        </Tap>
+      )
+    }
+    if (!isTv && film.radarr?.configured) {
       if (film.radarr.has_file) {
         return (
           <View style={tw`flex-row items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-0.5`}>

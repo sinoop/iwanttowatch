@@ -165,6 +165,17 @@ export function buildServerSettings(runtime: EngineRuntime, isAdmin: boolean): S
       language_root_folders: {},
       error: null,
     },
+    sonarr: extras.sonarr ?? {
+      configured: false,
+      url: null,
+      quality_profile_id: null,
+      root_folder_path: null,
+      auto_sync_shortlist: false,
+      profiles: [],
+      root_folders: [],
+      language_root_folders: {},
+      error: null,
+    },
     llm: {
       order: llmOrder(db),
       ollama_url: getSetting(db, OLLAMA_URL_SETTING),
