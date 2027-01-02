@@ -409,11 +409,20 @@ export async function explainTitle(
   const existing = db
     .select()
     .from(explanations)
-    .where(and(eq(explanations.user_id, userId), eq(explanations.tmdb_id, title.tmdb_id)))
+    .where(
+      and(
+        eq(explanations.user_id, userId),
+        eq(explanations.media_type, title.media_type),
+        eq(explanations.tmdb_id, title.tmdb_id),
+      ),
+    )
     .get()
   if (existing && !options.refresh) return existing.text
 
   const about = [String(title.year ?? '?'), title.original_language, ...title.genres]
+  if (title.media_type === 'tv' && title.number_of_seasons) {
+    about.push(`${title.number_of_seasons} ${title.number_of_seasons === 1 ? 'season' : 'seasons'}`)
+  }
   if (title.runtime) {
     const h = Math.floor(title.runtime / 60)
     const m = title.runtime % 60
@@ -421,9 +430,11 @@ export async function explainTitle(
   }
   const lines = [
     tasteSummary(db, userId, [title.tmdb_id]),
-    `Film: ${title.title} (${about.join(', ')})`,
+    `${title.media_type === 'tv' ? 'Web Series' : 'Film'}: ${title.title} (${about.join(', ')})`,
   ]
-  if (title.directors.length > 0) {
+  if (title.media_type === 'tv' && title.creators && title.creators.length > 0) {
+    lines.push(`Created by ${title.creators.slice(0, 2).map((c) => c.name).join(', ')}`)
+  } else if (title.directors.length > 0) {
     lines.push(`Directed by ${title.directors.slice(0, 2).map((d) => d.name).join(', ')}`)
   }
   if (title.cast.length > 0) {
@@ -444,7 +455,13 @@ export async function explainTitle(
   const now = utcnowIso()
 
   db.insert(explanations)
-    .values({ user_id: userId, tmdb_id: title.tmdb_id, text: finalFit, created_at: now })
+    .values({
+      user_id: userId,
+      media_type: title.media_type,
+      tmdb_id: title.tmdb_id,
+      text: finalFit,
+      created_at: now,
+    })
     .onConflictDoUpdate({
       target: [explanations.user_id, explanations.media_type, explanations.tmdb_id],
       set: { text: finalFit, created_at: now },
@@ -580,7 +597,13 @@ export async function explainClash(
   const cached = db
     .select()
     .from(opinionClashes)
-    .where(and(eq(opinionClashes.user_id, userId), eq(opinionClashes.tmdb_id, title.tmdb_id)))
+    .where(
+      and(
+        eq(opinionClashes.user_id, userId),
+        eq(opinionClashes.media_type, title.media_type),
+        eq(opinionClashes.tmdb_id, title.tmdb_id),
+      ),
+    )
     .get()
   if (cached && !options.refresh) {
     return { text: cached.text, hypotheses: cached.hypotheses ?? [] }
@@ -638,6 +661,7 @@ export async function explainClash(
   db.insert(opinionClashes)
     .values({
       user_id: userId,
+      media_type: title.media_type,
       tmdb_id: title.tmdb_id,
       text: summary,
       hypotheses: hypotheses.length > 0 ? hypotheses : null,
@@ -666,7 +690,13 @@ export function answerClashHypothesis(
   const clash = db
     .select()
     .from(opinionClashes)
-    .where(and(eq(opinionClashes.user_id, userId), eq(opinionClashes.tmdb_id, title.tmdb_id)))
+    .where(
+      and(
+        eq(opinionClashes.user_id, userId),
+        eq(opinionClashes.media_type, title.media_type),
+        eq(opinionClashes.tmdb_id, title.tmdb_id),
+      ),
+    )
     .get()
   if (!clash || !clash.hypotheses) {
     throw new Error('No clash hypotheses found for this film')
@@ -741,7 +771,13 @@ export function answerClashHypothesis(
   target.effect = effect
   db.update(opinionClashes)
     .set({ hypotheses: updated })
-    .where(and(eq(opinionClashes.user_id, userId), eq(opinionClashes.tmdb_id, title.tmdb_id)))
+    .where(
+      and(
+        eq(opinionClashes.user_id, userId),
+        eq(opinionClashes.media_type, title.media_type),
+        eq(opinionClashes.tmdb_id, title.tmdb_id),
+      ),
+    )
     .run()
 
   return { clash_hypotheses: updated, effect, tags: currentTags }

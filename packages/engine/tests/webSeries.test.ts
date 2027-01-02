@@ -16,8 +16,10 @@ import {
   createEngineApp,
   createEngineRuntime,
   createImportJob,
+  explainTitle,
   runImportJob,
   setSetting,
+  titles,
   userTitles,
   users,
   utcnowIso,
@@ -498,5 +500,33 @@ describe('Phase 2 Web Series engine routes', () => {
       )
       .get()
     expect(nfRow).toMatchObject({ watched: true, watched_at: '2025-07-02' })
+  })
+
+  it('stores AI explanations for a TV-only title without failing the composite foreign key constraint', async () => {
+    // 502 only exists as media_type='tv' (no movie 502 row), so inserting media_type='movie' into explanations would fail FK
+    const res = await app.request('/api/v1/titles/502?media_type=tv')
+    expect(res.status).toBe(200)
+    const tvRow = handle.db
+      .select()
+      .from(titles)
+      .where(and(eq(titles.media_type, 'tv'), eq(titles.tmdb_id, 502)))
+      .get()!
+    expect(tvRow).toBeDefined()
+
+    const fakeLlm = {
+      name: 'fake',
+      model: 'fake',
+      generate: async () =>
+        JSON.stringify({
+          fit: 'Great nature docuseries that matches your documentary taste.',
+        }),
+    }
+    const text = await explainTitle(handle.db, user.id, tvRow, fakeLlm)
+    expect(text).toContain('Great nature docuseries')
+
+    const detail = (await (await app.request('/api/v1/titles/502?media_type=tv')).json()) as {
+      explanation: string | null
+    }
+    expect(detail.explanation).toContain('Great nature docuseries')
   })
 })
