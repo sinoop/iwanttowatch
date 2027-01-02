@@ -11,6 +11,9 @@ import {
   TmdbNotFound,
   cleanMediaTitleAndYear,
   normaliseJellyfinId,
+  parseTitleKey,
+  titleKey,
+  type MediaType,
   type TmdbClient,
 } from '@iwanttowatch/core'
 import {
@@ -22,6 +25,7 @@ import {
   getTmdbClient,
   libraryItems,
   ratingPrompts,
+  searchTv,
   userTitles,
   users,
   utcnowIso,
@@ -73,6 +77,7 @@ async function matchJellyfinItem(
   tmdb: TmdbClient,
   data: Record<string, unknown>,
   previous: number | null | -1,
+  mediaType: MediaType = 'movie',
 ): Promise<number | null> {
   const rawProviders = (data.ProviderIds ?? {}) as Record<string, unknown>
   const ids: Record<string, string> = {}
@@ -86,13 +91,24 @@ async function matchJellyfinItem(
   if (previous !== null && previous !== -1) {
     return previous
   }
+  if (mediaType === 'tv' && ids.tvdb && /^\d+$/.test(ids.tvdb)) {
+    const found = await tmdb.get<{ tv_results?: { id?: number }[] }>(
+      `/find/${ids.tvdb}`,
+      { external_source: 'tvdb_id' },
+      LOOKUP_CACHE_MS,
+    )
+    const first = found.tv_results?.[0]
+    if (first && typeof first.id === 'number') {
+      return first.id
+    }
+  }
   if (ids.imdb) {
-    const found = await tmdb.get<{ movie_results?: { id?: number }[] }>(
+    const found = await tmdb.get<{ movie_results?: { id?: number }[]; tv_results?: { id?: number }[] }>(
       `/find/${ids.imdb}`,
       { external_source: 'imdb_id' },
       LOOKUP_CACHE_MS,
     )
-    const first = found.movie_results?.[0]
+    const first = mediaType === 'tv' ? found.tv_results?.[0] : found.movie_results?.[0]
     if (first && typeof first.id === 'number') {
       return first.id
     }
@@ -102,6 +118,15 @@ async function matchJellyfinItem(
   const year =
     typeof data.ProductionYear === 'number' ? data.ProductionYear : (extractedYear ?? null)
   if (!cleanName) return null
+  if (mediaType === 'tv') {
+    const candidates = await searchTv(tmdb, cleanName)
+    const exact = candidates.find(
+      (c) =>
+        c.title.toLowerCase() === cleanName.toLowerCase() &&
+        (year === null || c.year === null || Math.abs(c.year - year) <= 1),
+    )
+    return exact?.tmdb_id ?? candidates[0]?.tmdb_id ?? null
+  }
   const { tmdbId } = await findByTitle(tmdb, cleanName, year)
   return tmdbId
 }
@@ -112,11 +137,18 @@ export async function mergeJellyfinHistory(
   userId: number,
   tmdbId: number,
   isNewlyPlayed = false,
+  mediaType: MediaType = 'movie',
 ): Promise<void> {
   const items = db
     .select()
     .from(libraryItems)
-    .where(and(eq(libraryItems.user_id, userId), eq(libraryItems.tmdb_id, tmdbId)))
+    .where(
+      and(
+        eq(libraryItems.user_id, userId),
+        eq(libraryItems.media_type, mediaType),
+        eq(libraryItems.tmdb_id, tmdbId),
+      ),
+    )
     .all()
   const played = items.filter((i) => i.played)
   const favorite = items.some((i) => i.favorite)
@@ -130,6 +162,7 @@ export async function mergeJellyfinHistory(
     .where(
       and(
         eq(userTitles.user_id, userId),
+        eq(userTitles.media_type, mediaType),
         eq(userTitles.tmdb_id, tmdbId),
         eq(userTitles.source, JELLYFIN_SOURCE),
       ),
@@ -142,7 +175,7 @@ export async function mergeJellyfinHistory(
   }
 
   try {
-    await ensureTitle(db, tmdb, tmdbId)
+    await ensureTitle(db, tmdb, tmdbId, mediaType)
   } catch (err) {
     if (err instanceof TmdbNotFound) {
       for (const item of items) {
@@ -179,6 +212,7 @@ export async function mergeJellyfinHistory(
     db.insert(userTitles)
       .values({
         user_id: userId,
+        media_type: mediaType,
         tmdb_id: tmdbId,
         source: JELLYFIN_SOURCE,
         watched: played.length > 0,
@@ -197,6 +231,7 @@ export async function mergeJellyfinHistory(
       .where(
         and(
           eq(userTitles.user_id, userId),
+          eq(userTitles.media_type, mediaType),
           eq(userTitles.tmdb_id, tmdbId),
           or(isNotNull(userTitles.rating), isNotNull(userTitles.reaction)),
         ),
@@ -206,6 +241,7 @@ export async function mergeJellyfinHistory(
       db.insert(ratingPrompts)
         .values({
           user_id: userId,
+          media_type: mediaType,
           tmdb_id: tmdbId,
           created_at: now,
           dismissed: false,
@@ -247,12 +283,13 @@ export async function syncJellyfinUser(
     matches.set(row.item_id, row.tmdb_id)
   }
 
-  const touched = new Set<number>()
-  const newlyPlayed = new Set<number>()
+  const touched = new Set<string>()
+  const newlyPlayed = new Set<string>()
   const seen = new Set<string>()
   const pendingWrites: {
     existingId: number | null
     item_id: string
+    media_type: MediaType
     tmdb_id: number | null
     name: string
     year: number | null
@@ -270,81 +307,106 @@ export async function syncJellyfinUser(
     new Date().getUTCDate(),
   )
 
-  for await (const data of jellyfin.movies(user.jellyfin_user_id, itemIds)) {
-    const rawId = String(data.Id ?? '')
-    if (!rawId) continue
-    const itemId = normaliseJellyfinId(rawId)
-    seen.add(itemId)
+  const collectStream = async (
+    stream: AsyncGenerator<Record<string, unknown>>,
+    mediaType: MediaType,
+  ) => {
+    const expectedType = mediaType === 'tv' ? 'Series' : 'Movie'
+    for await (const data of stream) {
+      if (typeof data.Type === 'string' && data.Type && data.Type !== expectedType) continue
+      const rawId = String(data.Id ?? '')
+      if (!rawId) continue
+      const itemId = normaliseJellyfinId(rawId)
+      if (seen.has(itemId)) continue
+      seen.add(itemId)
 
-    const existing = known.get(itemId) ?? null
-    const isNew = existing === null
-    const wasPlayed = existing ? existing.played : false
-    if (existing?.tmdb_id != null) touched.add(existing.tmdb_id)
+      const existing = known.get(itemId) ?? null
+      const isNew = existing === null
+      const wasPlayed = existing ? existing.played : false
+      if (existing?.tmdb_id != null) touched.add(titleKey(existing.media_type, existing.tmdb_id))
 
-    const prevMatch = matches.has(itemId) ? matches.get(itemId)! : -1
-    const tmdbId = await matchJellyfinItem(tmdb, data, prevMatch)
-    matches.set(itemId, tmdbId)
+      const prevMatch = matches.has(itemId) ? matches.get(itemId)! : -1
+      const tmdbId = await matchJellyfinItem(tmdb, data, prevMatch, mediaType)
+      matches.set(itemId, tmdbId)
 
-    const userData = (data.UserData ?? {}) as Record<string, unknown>
-    const played = Boolean(userData.Played)
-    const favorite = Boolean(userData.IsFavorite)
-    const rawLastPlayed =
-      typeof userData.LastPlayedDate === 'string' && userData.LastPlayedDate.length >= 10
-        ? userData.LastPlayedDate.slice(0, 10)
-        : null
+      const userData = (data.UserData ?? {}) as Record<string, unknown>
+      const played = Boolean(userData.Played)
+      const favorite = Boolean(userData.IsFavorite)
+      const rawLastPlayed =
+        typeof userData.LastPlayedDate === 'string' && userData.LastPlayedDate.length >= 10
+          ? userData.LastPlayedDate.slice(0, 10)
+          : null
 
-    let ticks =
-      typeof userData.PlaybackPositionTicks === 'number'
-        ? Math.trunc(userData.PlaybackPositionTicks)
-        : 0
-    let pct =
-      typeof userData.PlayedPercentage === 'number' ? Number(userData.PlayedPercentage) : 0
-    let playbackUpdatedAt = existing?.playback_updated_at ?? null
-    if (ticks > 0 || pct > 0) {
-      playbackUpdatedAt = utcnowIso()
-    } else if (played) {
-      ticks = 0
-      pct = 0
-    }
-
-    if (tmdbId != null) {
-      touched.add(tmdbId)
-      const recentlyPlayed =
-        rawLastPlayed != null && (todayMs - Date.parse(`${rawLastPlayed}T00:00:00Z`)) <= 86_400_000
-      if (!wasPlayed && played && (!isNew || recentlyPlayed)) {
-        newlyPlayed.add(tmdbId)
+      let ticks =
+        typeof userData.PlaybackPositionTicks === 'number'
+          ? Math.trunc(userData.PlaybackPositionTicks)
+          : 0
+      let pct =
+        typeof userData.PlayedPercentage === 'number' ? Number(userData.PlayedPercentage) : 0
+      let playbackUpdatedAt = existing?.playback_updated_at ?? null
+      if (ticks > 0 || pct > 0) {
+        playbackUpdatedAt = utcnowIso()
+      } else if (played) {
+        ticks = 0
+        pct = 0
       }
-    }
 
-    pendingWrites.push({
-      existingId: existing?.id ?? null,
-      item_id: itemId,
-      tmdb_id: tmdbId,
-      name: String(data.Name ?? ''),
-      year: typeof data.ProductionYear === 'number' ? data.ProductionYear : null,
-      played,
-      last_played: rawLastPlayed,
-      favorite,
-      playback_position_ticks: ticks,
-      playback_percentage: pct,
-      playback_updated_at: playbackUpdatedAt,
-    })
+      if (tmdbId != null) {
+        const k = titleKey(mediaType, tmdbId)
+        touched.add(k)
+        const recentlyPlayed =
+          rawLastPlayed != null && todayMs - Date.parse(`${rawLastPlayed}T00:00:00Z`) <= 86_400_000
+        if (!wasPlayed && played && (!isNew || recentlyPlayed)) {
+          newlyPlayed.add(k)
+        }
+      }
+
+      pendingWrites.push({
+        existingId: existing?.id ?? null,
+        item_id: itemId,
+        media_type: mediaType,
+        tmdb_id: tmdbId,
+        name: String(data.Name ?? ''),
+        year: typeof data.ProductionYear === 'number' ? data.ProductionYear : null,
+        played,
+        last_played: rawLastPlayed,
+        favorite,
+        playback_position_ticks: ticks,
+        playback_percentage: pct,
+        playback_updated_at: playbackUpdatedAt,
+      })
+    }
   }
 
-  const withHistory = new Set<number>()
+  await collectStream(jellyfin.movies(user.jellyfin_user_id, itemIds), 'movie')
+  await collectStream(jellyfin.series(user.jellyfin_user_id, itemIds), 'tv')
+
+  const withHistoryMovie = new Set<number>()
+  const withHistoryTv = new Set<number>()
   for (const w of pendingWrites) {
     if (
       w.tmdb_id != null &&
       (w.played || w.favorite || w.playback_position_ticks > 0 || w.playback_percentage > 0)
     ) {
-      withHistory.add(w.tmdb_id)
+      if (w.media_type === 'tv') withHistoryTv.add(w.tmdb_id)
+      else withHistoryMovie.add(w.tmdb_id)
     }
   }
 
-  const ensuredTitles = await ensureTitles(db, tmdb, [...withHistory].sort((a, b) => a - b))
+  const ensuredMovies =
+    withHistoryMovie.size > 0
+      ? await ensureTitles(db, tmdb, [...withHistoryMovie].sort((a, b) => a - b), 'movie')
+      : new Map()
+  const ensuredTv =
+    withHistoryTv.size > 0
+      ? await ensureTitles(db, tmdb, [...withHistoryTv].sort((a, b) => a - b), 'tv')
+      : new Map()
   for (const w of pendingWrites) {
-    if (w.tmdb_id != null && withHistory.has(w.tmdb_id) && !ensuredTitles.has(w.tmdb_id)) {
-      touched.delete(w.tmdb_id)
+    if (w.tmdb_id == null) continue
+    const set = w.media_type === 'tv' ? withHistoryTv : withHistoryMovie
+    const ensured = w.media_type === 'tv' ? ensuredTv : ensuredMovies
+    if (set.has(w.tmdb_id) && !ensured.has(w.tmdb_id)) {
+      touched.delete(titleKey(w.media_type, w.tmdb_id))
       w.tmdb_id = null
     }
   }
@@ -353,6 +415,7 @@ export async function syncJellyfinUser(
     if (w.existingId != null) {
       db.update(libraryItems)
         .set({
+          media_type: w.media_type,
           tmdb_id: w.tmdb_id,
           name: w.name,
           year: w.year,
@@ -370,6 +433,7 @@ export async function syncJellyfinUser(
         .values({
           user_id: user.id,
           item_id: w.item_id,
+          media_type: w.media_type,
           tmdb_id: w.tmdb_id,
           name: w.name,
           year: w.year,
@@ -383,6 +447,7 @@ export async function syncJellyfinUser(
         .onConflictDoUpdate({
           target: [libraryItems.user_id, libraryItems.item_id],
           set: {
+            media_type: w.media_type,
             tmdb_id: w.tmdb_id,
             name: w.name,
             year: w.year,
@@ -406,8 +471,9 @@ export async function syncJellyfinUser(
     }
   }
 
-  for (const tmdbId of touched) {
-    await mergeJellyfinHistory(db, tmdb, user.id, tmdbId, newlyPlayed.has(tmdbId))
+  for (const k of touched) {
+    const [mediaType, tmdbId] = parseTitleKey(k)
+    await mergeJellyfinHistory(db, tmdb, user.id, tmdbId, newlyPlayed.has(k), mediaType)
   }
 }
 

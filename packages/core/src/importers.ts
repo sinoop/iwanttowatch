@@ -4,12 +4,18 @@
  */
 
 import { unzipSync } from 'fflate'
+import type { MediaType } from './types'
 
 export const IMDB_MOVIE_TYPES: ReadonlySet<string> = new Set([
   'movie',
   'tvmovie',
   'video',
   'short',
+])
+
+export const IMDB_TV_TYPES: ReadonlySet<string> = new Set([
+  'tvseries',
+  'tvminiseries',
 ])
 
 export type ImportSource = 'imdb' | 'letterboxd' | 'netflix'
@@ -37,6 +43,16 @@ export function isMovieTitleType(titleType: unknown): boolean {
     .replace(/ /g, '')
     .toLowerCase()
   return IMDB_MOVIE_TYPES.has(normalized)
+}
+
+/** Map an IMDb or Netflix title_type to 'movie', 'tv', or null if unsupported (e.g. tvEpisode, videoGame). */
+export function importMediaType(titleType: unknown): MediaType | null {
+  const normalized = String(titleType ?? 'movie')
+    .replace(/[\s_-]+/g, '')
+    .toLowerCase()
+  if (IMDB_MOVIE_TYPES.has(normalized)) return 'movie'
+  if (IMDB_TV_TYPES.has(normalized)) return 'tv'
+  return null
 }
 
 function decodeBytes(content: Uint8Array): string {

@@ -273,7 +273,10 @@ export function createJellyfinRouter(
       const rows = runtime.db
         .select({ item: libraryItems, title: titles })
         .from(libraryItems)
-        .leftJoin(titles, eq(titles.tmdb_id, libraryItems.tmdb_id))
+        .leftJoin(
+          titles,
+          and(eq(titles.media_type, libraryItems.media_type), eq(titles.tmdb_id, libraryItems.tmdb_id)),
+        )
         .where(
           and(
             eq(libraryItems.user_id, user.id),
@@ -387,7 +390,10 @@ export function createJellyfinRouter(
       const rows = runtime.db
         .select({ prompt: ratingPrompts, title: titles })
         .from(ratingPrompts)
-        .innerJoin(titles, eq(titles.tmdb_id, ratingPrompts.tmdb_id))
+        .innerJoin(
+          titles,
+          and(eq(titles.media_type, ratingPrompts.media_type), eq(titles.tmdb_id, ratingPrompts.tmdb_id)),
+        )
         .where(and(eq(ratingPrompts.user_id, user.id), eq(ratingPrompts.dismissed, false)))
         .orderBy(desc(ratingPrompts.created_at))
         .all()
@@ -544,14 +550,16 @@ export function createJellyfinRouter(
       for (const [k, v] of Object.entries(body as Record<string, unknown>)) {
         if (v != null) fields[k.toLowerCase()] = String(v)
       }
+      const itemType = fields.itemtype
       if (
-        fields.itemtype !== 'Movie' ||
+        (itemType !== 'Movie' && itemType !== 'Series' && itemType !== 'Episode') ||
         (fields.notificationtype && IGNORED_EVENTS.has(fields.notificationtype)) ||
         (fields.savereason && IGNORED_EVENTS.has(fields.savereason))
       ) {
         return c.body(null, 204)
       }
-      if (fields.userid && fields.itemid) {
+      const targetItemId = itemType === 'Episode' ? fields.seriesid : fields.itemid
+      if (fields.userid && targetItemId) {
         const jfUserId = normaliseJellyfinId(fields.userid)
         const user = runtime.db
           .select()
@@ -559,7 +567,7 @@ export function createJellyfinRouter(
           .where(eq(users.jellyfin_user_id, jfUserId))
           .get()
         if (user) {
-          worker.requestItemSync(user.id, normaliseJellyfinId(fields.itemid))
+          worker.requestItemSync(user.id, normaliseJellyfinId(targetItemId))
         }
       } else {
         worker.requestFullSync()

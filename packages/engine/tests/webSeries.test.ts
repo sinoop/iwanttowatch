@@ -5,15 +5,20 @@ import {
   extractTvTitleFields,
   isScriptedWebSeries,
   normalizeTvGenres,
+  parseExport,
   titleContextLines,
 } from '@iwanttowatch/core'
+import { and, eq } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   LOCAL_CAPABILITIES,
   buildScopedFeed,
   createEngineApp,
   createEngineRuntime,
+  createImportJob,
+  runImportJob,
   setSetting,
+  userTitles,
   users,
   utcnowIso,
   type EngineRuntime,
@@ -194,6 +199,9 @@ function makeFakeFetch(): typeof fetch {
           },
         },
       })
+    }
+    if (path === '/3/find/tt27912345') {
+      return jsonResp({ movie_results: [], tv_results: [{ id: SHARED_ID }] })
     }
     if (path === '/3/search/movie') {
       return jsonResp({ results: [FAKE_MOVIE] })
@@ -434,5 +442,50 @@ describe('Phase 2 Web Series engine routes', () => {
       `movie:${SHARED_ID}`,
       `tv:${SHARED_ID}`,
     ])
+  })
+
+  it('imports IMDb tvSeries and aggregated Netflix series rows as media_type=tv while skipping tvEpisode', async () => {
+    const imdbCsv = [
+      'Const,Your Rating,Date Rated,Title,URL,Title Type,IMDb Rating,Runtime (mins),Year,Genres,Num Votes,Release Date,Directors',
+      'tt27912345,9,2025-07-01,Kerala Crime Files,https://imdb.com/title/tt27912345/,tvSeries,7.9,35,2023,Crime,180,2023-06-23,',
+      'tt99999999,8,2025-07-01,Episode 1,https://imdb.com/title/tt99999999/,tvEpisode,8.0,35,2023,Crime,10,2023-06-23,',
+    ].join('\n')
+
+    const parsedImdb = parseExport('ratings.csv', new TextEncoder().encode(imdbCsv))
+    const imdbJob = createImportJob(handle.db, user.id, parsedImdb.source, 'ratings.csv', parsedImdb.rows)
+    await runImportJob(runtime, imdbJob.id)
+
+    const tvRating = handle.db
+      .select()
+      .from(userTitles)
+      .where(and(eq(userTitles.user_id, user.id), eq(userTitles.media_type, 'tv'), eq(userTitles.tmdb_id, SHARED_ID)))
+      .get()
+    expect(tvRating).toMatchObject({ source: 'imdb', rating: 9, watched: true })
+
+    // Netflix viewing history collapses multiple episodes into one whole-series entry
+    const netflixCsv = [
+      'Title,Date',
+      '"Kerala Crime Files: Season 1: Episode 1","07/01/2025"',
+      '"Kerala Crime Files: Season 1: Episode 2","07/02/2025"',
+    ].join('\n')
+    const parsedNetflix = parseExport('NetflixViewingHistory.csv', new TextEncoder().encode(netflixCsv))
+    expect(parsedNetflix.rows).toHaveLength(1)
+    expect(parsedNetflix.rows[0]?.title).toBe('Kerala Crime Files')
+    const nfJob = createImportJob(handle.db, user.id, parsedNetflix.source, 'NetflixViewingHistory.csv', parsedNetflix.rows)
+    await runImportJob(runtime, nfJob.id)
+
+    const nfRow = handle.db
+      .select()
+      .from(userTitles)
+      .where(
+        and(
+          eq(userTitles.user_id, user.id),
+          eq(userTitles.media_type, 'tv'),
+          eq(userTitles.tmdb_id, SHARED_ID),
+          eq(userTitles.source, 'netflix'),
+        ),
+      )
+      .get()
+    expect(nfRow).toMatchObject({ watched: true, watched_at: '2025-07-02' })
   })
 })

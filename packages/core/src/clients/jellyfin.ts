@@ -142,15 +142,16 @@ export class JellyfinClient {
     }
   }
 
-  async *movies(
+  private async *itemsByType(
     userId: string,
+    includeItemTypes: 'Movie' | 'Series',
     itemIds?: readonly string[],
   ): AsyncGenerator<Record<string, unknown>> {
     let start = 0
     while (true) {
       const params: Record<string, string | number> = {
         userId,
-        includeItemTypes: 'Movie',
+        includeItemTypes,
         recursive: 'true',
         collapseBoxSetItems: 'false',
         fields: 'ProviderIds,OriginalTitle',
@@ -169,6 +170,20 @@ export class JellyfinClient {
       const total = Number(page.TotalRecordCount ?? 0)
       if (items.length === 0 || start >= total) return
     }
+  }
+
+  async *movies(
+    userId: string,
+    itemIds?: readonly string[],
+  ): AsyncGenerator<Record<string, unknown>> {
+    yield* this.itemsByType(userId, 'Movie', itemIds)
+  }
+
+  async *series(
+    userId: string,
+    itemIds?: readonly string[],
+  ): AsyncGenerator<Record<string, unknown>> {
+    yield* this.itemsByType(userId, 'Series', itemIds)
   }
 
   async syncShortlistPlaylist(
