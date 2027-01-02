@@ -359,7 +359,18 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
         return rows
       }
 
-      const contentType = q.content_type || user.default_content_type || 'movies'
+      const rawContentType = (q.content_type || user.default_content_type || 'movies').trim()
+      const requestedTypes = new Set(
+        rawContentType
+          .split(',')
+          .map((s) => s.trim().toLowerCase())
+          .filter(Boolean),
+      )
+      const isAllTypes =
+        requestedTypes.has('all') ||
+        (['movies', 'series', 'documentaries', 'standup', 'concerts'].every((t) =>
+          requestedTypes.has(t),
+        ))
       let scoredRows: {
         media_type: MediaType
         tmdb_id: number
@@ -371,21 +382,22 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
         scoredRows = await loadScope('theatrical')
       } else if (q.recently_added) {
         const recentRows = await loadScope('recently_added')
-        if (contentType === 'series') {
+        const wantsMovie =
+          isAllTypes ||
+          requestedTypes.has('movies') ||
+          requestedTypes.has('documentaries') ||
+          requestedTypes.has('standup') ||
+          requestedTypes.has('concerts')
+        const wantsTv =
+          isAllTypes || requestedTypes.has('series') || requestedTypes.has('documentaries')
+        if (wantsTv && !wantsMovie) {
           scoredRows = recentRows.filter((r) => r.media_type === 'tv')
-        } else if (contentType === 'movies') {
+        } else if (wantsMovie && !wantsTv) {
           scoredRows = recentRows.filter((r) => r.media_type === 'movie')
         } else {
           scoredRows = recentRows
         }
-      } else if (
-        contentType === 'series' ||
-        contentType === 'documentaries' ||
-        contentType === 'standup' ||
-        contentType === 'concerts'
-      ) {
-        scoredRows = await loadScope(contentType)
-      } else if (contentType === 'all') {
+      } else if (isAllTypes) {
         const movieRecs = db
           .select()
           .from(recommendations)
@@ -408,13 +420,49 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
         })
         merged.sort((a, b) => b.score - a.score)
         scoredRows = merged.map((r, rank) => ({ ...r, rank }))
+      } else if (requestedTypes.size === 1) {
+        const only = [...requestedTypes][0]!
+        if (
+          only === 'series' ||
+          only === 'documentaries' ||
+          only === 'standup' ||
+          only === 'concerts'
+        ) {
+          scoredRows = await loadScope(only)
+        } else {
+          scoredRows = db
+            .select()
+            .from(recommendations)
+            .where(eq(recommendations.user_id, user.id))
+            .orderBy(asc(recommendations.rank))
+            .all()
+        }
       } else {
-        scoredRows = db
-          .select()
-          .from(recommendations)
-          .where(eq(recommendations.user_id, user.id))
-          .orderBy(asc(recommendations.rank))
-          .all()
+        const buckets: typeof scoredRows = []
+        if (requestedTypes.has('movies')) {
+          buckets.push(
+            ...db
+              .select()
+              .from(recommendations)
+              .where(eq(recommendations.user_id, user.id))
+              .orderBy(asc(recommendations.rank))
+              .all(),
+          )
+        }
+        for (const scope of ['series', 'documentaries', 'standup', 'concerts'] as const) {
+          if (requestedTypes.has(scope)) {
+            buckets.push(...(await loadScope(scope)))
+          }
+        }
+        const seenMerged = new Set<string>()
+        const merged = buckets.filter((r) => {
+          const k = titleKey(r.media_type, r.tmdb_id)
+          if (seenMerged.has(k)) return false
+          seenMerged.add(k)
+          return true
+        })
+        merged.sort((a, b) => b.score - a.score)
+        scoredRows = merged.map((r, rank) => ({ ...r, rank }))
       }
 
       const ids = [...new Set(scoredRows.map((r) => r.tmdb_id))]

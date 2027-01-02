@@ -756,14 +756,11 @@ function Filters({
       {/* Primary Filter Toolbar */}
       <View style={tw`flex-row flex-wrap items-center justify-between gap-2.5`}>
         <View style={tw`flex-row flex-wrap items-center gap-2`}>
-          {/* Type dropdown */}
-          <Select
+          {/* Type multi-select dropdown */}
+          <TypeFilter
             value={contentType}
+            defaultValue={defaultContentType}
             onChange={onContentType}
-            label="Type"
-            options={CONTENT_TYPE_OPTIONS}
-            style={filterSelectStyle(contentType !== defaultContentType)}
-            textStyle={filterSelectText(contentType !== defaultContentType)}
           />
 
           {/* More Filters button with active count badge */}
@@ -1065,6 +1062,141 @@ function Filters({
         </View>
       )}
     </View>
+  )
+}
+
+const MULTI_TYPE_ITEMS = CONTENT_TYPE_OPTIONS.filter((o) => o.value !== 'all')
+const TYPE_DOT_COLORS: Record<string, string> = {
+  movies: '#cbd5e1',
+  series: '#a78bfa',
+  documentaries: '#34d399',
+  standup: '#fbbf24',
+  concerts: '#f472b6',
+}
+
+function parseSelectedTypes(value: string): string[] {
+  const parts = value
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+  if (parts.length === 0 || parts.includes('all')) return MULTI_TYPE_ITEMS.map((o) => o.value)
+  const valid = new Set(MULTI_TYPE_ITEMS.map((o) => o.value))
+  const unique = [...new Set(parts.filter((p) => valid.has(p)))]
+  return unique.length > 0 ? unique : ['movies']
+}
+
+function serializeSelectedTypes(selected: readonly string[]): string {
+  const ordered = MULTI_TYPE_ITEMS.map((o) => o.value).filter((v) => selected.includes(v))
+  if (ordered.length === 0) return 'movies'
+  if (ordered.length === MULTI_TYPE_ITEMS.length) return 'all'
+  return ordered.join(',')
+}
+
+function TypeFilter({
+  value,
+  defaultValue,
+  onChange,
+}: {
+  value: string
+  defaultValue: string
+  onChange: (next: string) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const selected = parseSelectedTypes(value)
+  const allSelected = selected.length === MULTI_TYPE_ITEMS.length
+  const labelByValue = new Map(MULTI_TYPE_ITEMS.map((o) => [o.value, o.label]))
+
+  const buttonLabel = allSelected
+    ? 'All types'
+    : selected.length === 1
+      ? (labelByValue.get(selected[0]) ?? selected[0])
+      : selected.length === 2
+        ? `${labelByValue.get(selected[0]) ?? selected[0]} + ${labelByValue.get(selected[1]) ?? selected[1]}`
+        : `${selected.length} types`
+
+  const toggle = (key: string) => {
+    const exists = selected.includes(key)
+    const next = exists ? selected.filter((k) => k !== key) : [...selected, key]
+    if (next.length === 0) return
+    onChange(serializeSelectedTypes(next))
+  }
+
+  const active = value !== defaultValue || open
+
+  return (
+    <>
+      <Tap
+        accessibilityLabel={`Type: ${buttonLabel}`}
+        onPress={() => setOpen(true)}
+        style={[
+          tw`flex-row items-center gap-2 rounded-lg border px-3 py-1.5`,
+          active ? tw`border-accent/60 bg-accent/15` : tw`border-white/10 bg-black/30`,
+        ]}
+      >
+        <T style={[tw`text-sm font-medium`, active ? tw`text-accent-strong` : tw`text-white/80`]}>
+          {buttonLabel}
+        </T>
+        <Icon d="m5 7.5 5 5 5-5" viewBox="0 0 20 20" size={12} color="rgba(255,255,255,0.5)" />
+      </Tap>
+
+      <Dialog visible={open} onClose={() => setOpen(false)} label="Select types" maxWidth={360}>
+        <View style={tw`p-4 gap-2`}>
+          <View style={tw`flex-row items-center justify-between pb-1`}>
+            <T style={tw`text-sm font-semibold text-white`}>Types</T>
+            <CloseButton onPress={() => setOpen(false)} />
+          </View>
+          <Tap
+            accessibilityState={{ checked: allSelected }}
+            onPress={() => onChange(allSelected ? 'movies' : 'all')}
+            style={[
+              tw`flex-row items-center justify-between rounded-lg px-3 py-2.5`,
+              allSelected && tw`bg-accent/15`,
+            ]}
+          >
+            <T style={[tw`text-sm`, allSelected ? tw`text-accent-strong font-medium` : tw`text-white/75`]}>
+              All types
+            </T>
+            {allSelected && <Icon d="M5 12.5l4.5 4.5L19 7.5" size={14} color={colors.accentStrong} />}
+          </Tap>
+          <View style={tw`my-1 h-px bg-white/10`} />
+          {MULTI_TYPE_ITEMS.map((item) => {
+            const checked = selected.includes(item.value)
+            return (
+              <Tap
+                key={item.value}
+                accessibilityState={{ checked }}
+                onPress={() => toggle(item.value)}
+                style={tw`flex-row items-center justify-between rounded-lg px-3 py-2.5`}
+                activeStyle={tw`bg-white/5`}
+              >
+                <View style={tw`flex-row items-center gap-2.5`}>
+                  <View
+                    style={[
+                      tw`size-2 rounded-full`,
+                      { backgroundColor: TYPE_DOT_COLORS[item.value] ?? '#ffffff' },
+                    ]}
+                  />
+                  <T style={[tw`text-sm`, checked ? tw`text-white font-medium` : tw`text-white/60`]}>
+                    {item.label}
+                  </T>
+                </View>
+                <View
+                  style={tw.style(
+                    'size-4 items-center justify-center rounded border',
+                    checked ? 'border-accent bg-accent' : 'border-white/25',
+                  )}
+                >
+                  {checked && <T style={tw`text-[10px] font-bold text-black`}>✓</T>}
+                </View>
+              </Tap>
+            )
+          })}
+          <Button variant="ghost" onPress={() => setOpen(false)} style={tw`mt-2`}>
+            Done
+          </Button>
+        </View>
+      </Dialog>
+    </>
   )
 }
 

@@ -1,6 +1,6 @@
 import type { ChildProfile, FeedItem, FeedPage, FeedSort, InProgressItem, Me, RadarrShortlistStatus, RatingPromptItem, Reaction } from '@iwanttowatch/api-client'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { api, CONTENT_TYPE_OPTIONS, errorMessage, facts, useChildren, useDismissRatingPrompt, useInProgress, useQuickRate, useRadarrBatchSync, useRadarrShortlist, useRatingPrompts, useServerSettings, useShortlist, watchOnQuery, type MediaType, type WatchOn } from './api'
 import { QuickTags, ReactionIcon } from './RateDialog'
@@ -580,13 +580,6 @@ function Filters({
 }) {
   const [expanded, setExpanded] = useState(false)
 
-  const filterSelectClass = (active: boolean) =>
-    `rounded-lg border px-3 py-1.5 text-sm outline-none transition-colors focus:border-accent focus:ring-2 focus:ring-accent/30 cursor-pointer ${
-      active
-        ? 'border-accent/60 bg-accent/15 text-accent-strong font-medium shadow-xs'
-        : 'border-white/10 bg-black/30 text-white/80 hover:border-white/25 hover:text-white'
-    }`
-
   const toggleClass = (active: boolean) =>
     `inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-medium transition-colors cursor-pointer ${
       active
@@ -717,19 +710,12 @@ function Filters({
       {/* Primary Filter Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2">
-          {/* Type: what kind of titles the feed shows */}
-          <select
+          {/* Type: multi-select dropdown for Movies, Web Series, Documentaries, Stand-up, Concerts */}
+          <TypeFilter
             value={contentType}
-            onChange={(e) => onContentType(e.target.value)}
-            aria-label="Type"
-            className={filterSelectClass(contentType !== defaultContentType)}
-          >
-            {CONTENT_TYPE_OPTIONS.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
+            defaultValue={defaultContentType}
+            onChange={onContentType}
+          />
 
           {/* More Filters button with active count badge */}
           <button
@@ -1058,6 +1044,166 @@ function Filters({
           >
             Clear all
           </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+const MULTI_TYPE_ITEMS = CONTENT_TYPE_OPTIONS.filter((o) => o.value !== 'all')
+const TYPE_DOT_CLASSES: Record<string, string> = {
+  movies: 'bg-slate-300',
+  series: 'bg-violet-400',
+  documentaries: 'bg-emerald-400',
+  standup: 'bg-amber-400',
+  concerts: 'bg-pink-400',
+}
+
+function parseSelectedTypes(value: string): string[] {
+  const parts = value
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+  if (parts.length === 0 || parts.includes('all')) return MULTI_TYPE_ITEMS.map((o) => o.value)
+  const valid = new Set(MULTI_TYPE_ITEMS.map((o) => o.value))
+  const unique = [...new Set(parts.filter((p) => valid.has(p)))]
+  return unique.length > 0 ? unique : ['movies']
+}
+
+function serializeSelectedTypes(selected: readonly string[]): string {
+  const ordered = MULTI_TYPE_ITEMS.map((o) => o.value).filter((v) => selected.includes(v))
+  if (ordered.length === 0) return 'movies'
+  if (ordered.length === MULTI_TYPE_ITEMS.length) return 'all'
+  return ordered.join(',')
+}
+
+function TypeFilter({
+  value,
+  defaultValue,
+  onChange,
+}: {
+  value: string
+  defaultValue: string
+  onChange: (next: string) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const menuRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const onPointerDown = (e: PointerEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setOpen(false)
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    window.addEventListener('pointerdown', onPointerDown)
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [open])
+
+  const selected = parseSelectedTypes(value)
+  const allSelected = selected.length === MULTI_TYPE_ITEMS.length
+  const labelByValue = new Map(MULTI_TYPE_ITEMS.map((o) => [o.value, o.label]))
+
+  const buttonLabel = allSelected
+    ? 'All types'
+    : selected.length === 1
+      ? (labelByValue.get(selected[0]) ?? selected[0])
+      : selected.length === 2
+        ? `${labelByValue.get(selected[0]) ?? selected[0]} + ${labelByValue.get(selected[1]) ?? selected[1]}`
+        : `${selected.length} types`
+
+  const toggle = (key: string) => {
+    const exists = selected.includes(key)
+    const next = exists ? selected.filter((k) => k !== key) : [...selected, key]
+    if (next.length === 0) return
+    onChange(serializeSelectedTypes(next))
+  }
+
+  const active = value !== defaultValue
+
+  return (
+    <div ref={menuRef} className="relative">
+      <button
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={`Type: ${buttonLabel}`}
+        onClick={() => setOpen((v) => !v)}
+        className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none ${
+          active || open
+            ? 'border-accent/60 bg-accent/15 text-accent-strong shadow-xs'
+            : 'border-white/10 bg-black/30 text-white/80 hover:border-white/25 hover:text-white'
+        }`}
+      >
+        <span>{buttonLabel}</span>
+        <svg
+          viewBox="0 0 20 20"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          aria-hidden
+          className={`size-3 text-white/50 transition-transform ${open ? 'rotate-180' : ''}`}
+        >
+          <path d="m5 7.5 5 5 5-5" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+      {open && (
+        <div
+          role="menu"
+          aria-label="Content types"
+          className="absolute left-0 z-20 mt-1.5 w-56 rounded-xl border border-white/10 bg-[#151922] p-1.5 shadow-2xl shadow-black/70"
+        >
+          <button
+            type="button"
+            role="menuitemcheckbox"
+            aria-checked={allSelected}
+            onClick={() => onChange(allSelected ? 'movies' : 'all')}
+            className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors cursor-pointer ${
+              allSelected ? 'bg-accent/15 text-accent-strong font-medium' : 'text-white/75 hover:bg-white/5 hover:text-white'
+            }`}
+          >
+            <span>All types</span>
+            {allSelected && <span aria-hidden>✓</span>}
+          </button>
+          <div className="my-1 border-t border-white/10" />
+          {MULTI_TYPE_ITEMS.map((item) => {
+            const checked = selected.includes(item.value)
+            return (
+              <button
+                key={item.value}
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={checked}
+                onClick={() => toggle(item.value)}
+                className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors cursor-pointer ${
+                  checked ? 'text-white hover:bg-white/5' : 'text-white/60 hover:bg-white/5 hover:text-white'
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  <span
+                    aria-hidden
+                    className={`size-2 rounded-full ${TYPE_DOT_CLASSES[item.value] ?? 'bg-white/40'}`}
+                  />
+                  <span>{item.label}</span>
+                </span>
+                <span
+                  aria-hidden
+                  className={`flex size-4 items-center justify-center rounded border text-[10px] font-bold ${
+                    checked
+                      ? 'border-accent bg-accent text-black'
+                      : 'border-white/25 bg-transparent text-transparent'
+                  }`}
+                >
+                  ✓
+                </span>
+              </button>
+            )
+          })}
         </div>
       )}
     </div>

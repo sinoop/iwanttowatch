@@ -442,6 +442,17 @@ describe('Phase 2 Web Series engine routes', () => {
       `movie:${SHARED_ID}`,
       `tv:${SHARED_ID}`,
     ])
+
+    // Multi-select content_type merges selected scopes cleanly
+    const multiRes = await app.request('/api/v1/feed?content_type=series,documentaries&available_only=false')
+    expect(multiRes.status).toBe(200)
+    const multiJson = (await multiRes.json()) as {
+      items: Array<{ tmdb_id: number; item_type: string }>
+    }
+    expect(multiJson.items.map((i) => `${i.item_type}:${i.tmdb_id}`).sort()).toEqual([
+      'docuseries:502',
+      `web_series:${SHARED_ID}`,
+    ])
   })
 
   it('imports IMDb tvSeries and aggregated Netflix series rows as media_type=tv while skipping tvEpisode', async () => {
