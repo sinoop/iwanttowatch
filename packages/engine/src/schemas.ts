@@ -355,6 +355,7 @@ export const ServerSettingsSchema = z
     update_available: z.boolean(),
     update_checked_at: z.string().nullable(),
     tmdb_configured: z.boolean(),
+    watchmode_configured: z.boolean(),
     mcp_enabled: z.boolean(),
     home_assistant_enabled: z.boolean(),
     profiling_enabled: z.boolean(),

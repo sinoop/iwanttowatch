@@ -4,6 +4,7 @@
  */
 
 import {
+  SCOPED_FEED_STALE_MS,
   buildFeed,
   buildScopedFeed,
   feedBuilds,
@@ -12,11 +13,12 @@ import {
   scopedFeedBuilds,
   users,
   type EngineRuntime,
+  type ScopedFeedScope,
 } from '@iwanttowatch/engine'
 import { and, eq, inArray } from 'drizzle-orm'
 import { isImdbEnabled, updateImdbRatings } from './imdb'
 
-export type ScopedFeedScope = 'theatrical' | 'recently_added'
+export type { ScopedFeedScope }
 
 export const DEFAULT_RESCORE_DELAY_MS = 2_000
 export const DEFAULT_REBUILD_CHECK_MS = 3600 * 1000
@@ -183,7 +185,9 @@ export class FeedWorker {
   }
 
   private queueStaleFeeds(): void {
-    const cutoff = Date.now() - FEED_REFRESH_AFTER_MS
+    const now = Date.now()
+    const cutoff = now - FEED_REFRESH_AFTER_MS
+    const scopedCutoff = now - SCOPED_FEED_STALE_MS
     const allUsers = this.runtime.db.select({ id: users.id }).from(users).all()
     const builds = new Map(
       this.runtime.db
@@ -198,6 +202,21 @@ export class FeedWorker {
       const builtMs = Date.parse(b.built_at)
       if (!Number.isNaN(builtMs) && builtMs < cutoff) {
         this.request(u.id, 'main')
+      }
+    }
+
+    const scopedRows = this.runtime.db
+      .select()
+      .from(scopedFeedBuilds)
+      .where(inArray(scopedFeedBuilds.scope, ['recently_added', 'theatrical']))
+      .all()
+    for (const row of scopedRows) {
+      if (!row.built_at) continue
+      const builtMs = Date.parse(row.built_at)
+      if (!Number.isNaN(builtMs) && builtMs < scopedCutoff) {
+        if (row.scope === 'recently_added' || row.scope === 'theatrical') {
+          this.request(row.user_id, row.scope)
+        }
       }
     }
   }

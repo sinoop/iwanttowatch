@@ -310,6 +310,7 @@ export function createServerApp(options: CreateServerAppOptions = {}): ServerApp
   const runtime = createEngineRuntime({
     db,
     tmdbBaseUrl: config.tmdbBaseUrl,
+    watchmodeBaseUrl: config.watchmodeBaseUrl,
     version: config.version,
     fetchFn: options.fetchFn,
     sleepFn: options.sleepFn,
@@ -326,9 +327,9 @@ export function createServerApp(options: CreateServerAppOptions = {}): ServerApp
     },
     getServerSettingsExtras: (isAdmin) =>
       buildServerExtras(db, sqlite, updateChecker, config.version, isAdmin),
-    onFeedRefreshRequested: (userId, mode) => {
+    onFeedRefreshRequested: (userId, mode, scope) => {
       options.onFeedRefreshRequested?.(userId, mode)
-      if (mode === 'build') feedWorker.request(userId)
+      if (mode === 'build') feedWorker.request(userId, scope ?? 'main')
       else feedWorker.rescoreSoon(userId)
     },
     onImportCreated: (jobId) => {

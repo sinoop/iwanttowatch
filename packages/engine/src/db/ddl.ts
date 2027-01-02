@@ -359,6 +359,24 @@ export const SCHEMA_V1_STATEMENTS: readonly string[] = [
   `CREATE UNIQUE INDEX IF NOT EXISTS uq_favorite_people_user_person ON favorite_people(user_id, person_id)`,
   `CREATE INDEX IF NOT EXISTS idx_favorite_people_user_id ON favorite_people(user_id)`,
   `CREATE INDEX IF NOT EXISTS idx_favorite_people_person_id ON favorite_people(person_id)`,
+  `CREATE TABLE IF NOT EXISTS provider_catalog_seen (
+    media_type TEXT NOT NULL DEFAULT 'movie',
+    tmdb_id INTEGER NOT NULL,
+    region TEXT NOT NULL,
+    provider_id INTEGER NOT NULL,
+    first_seen_at TEXT NOT NULL,
+    last_seen_at TEXT NOT NULL,
+    is_baseline INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (media_type, tmdb_id, region, provider_id)
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_provider_catalog_seen_lookup ON provider_catalog_seen(region, provider_id, is_baseline, first_seen_at)`,
+  `CREATE TABLE IF NOT EXISTS provider_catalog_baselines (
+    region TEXT NOT NULL,
+    provider_id INTEGER NOT NULL,
+    seeded_at TEXT NOT NULL,
+    last_swept_at TEXT NOT NULL,
+    PRIMARY KEY (region, provider_id)
+  )`,
 ]
 
 export interface SqlExecutor {

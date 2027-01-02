@@ -28,6 +28,7 @@ export interface ServerConfigOptions {
   staticDir?: string | null
   backupDir?: string | null
   tmdbBaseUrl?: string
+  watchmodeBaseUrl?: string
   updateCheckUrl?: string
   debug?: boolean
   version?: string
@@ -52,6 +53,7 @@ export class ServerConfig {
   readonly staticDir: string | null
   readonly backupDir: string
   readonly tmdbBaseUrl: string
+  readonly watchmodeBaseUrl: string
   readonly updateCheckUrl: string
   readonly debug: boolean
   readonly version: string
@@ -78,6 +80,10 @@ export class ServerConfig {
       options.tmdbBaseUrl ??
       env.IWANTTOWATCH_TMDB_BASE_URL ??
       'https://api.themoviedb.org/3'
+    this.watchmodeBaseUrl =
+      options.watchmodeBaseUrl ??
+      env.IWANTTOWATCH_WATCHMODE_BASE_URL ??
+      'https://api.watchmode.com/v1'
     this.updateCheckUrl =
       options.updateCheckUrl ??
       env.IWANTTOWATCH_UPDATE_CHECK_URL ??

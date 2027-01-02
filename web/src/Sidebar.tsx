@@ -70,6 +70,7 @@ function useSettingsMenu(me: Me): { personal: SettingsNavItem[]; admin: Settings
   const settings = useServerSettings()
 
   const tmdbConfigured = settings.data?.tmdb_configured ?? false
+  const watchmodeConfigured = settings.data?.watchmode_configured ?? false
   const jellyfinConnected = settings.data?.jellyfin.url !== null && settings.data?.jellyfin.url !== undefined
   const radarrConnected =
     Boolean(settings.data?.radarr.configured) &&
@@ -84,6 +85,9 @@ function useSettingsMenu(me: Me): { personal: SettingsNavItem[]; admin: Settings
     if (sectionId === 'integrations') {
       if (subId === 'tmdb') {
         return <StatusBadge status={tmdbConfigured ? 'Connected' : 'Missing'} variant={tmdbConfigured ? 'green' : 'amber'} />
+      }
+      if (subId === 'watchmode') {
+        return <StatusBadge status={watchmodeConfigured ? 'Connected' : 'Optional'} variant={watchmodeConfigured ? 'green' : 'neutral'} />
       }
       if (subId === 'jellyfin') {
         return <StatusBadge status={jellyfinConnected ? 'Connected' : 'Not connected'} variant={jellyfinConnected ? 'green' : 'neutral'} />

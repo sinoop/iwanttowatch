@@ -9,6 +9,9 @@ import {
   TmdbAuthError,
   TmdbClient,
   TmdbError,
+  WatchmodeAuthError,
+  WatchmodeClient,
+  WatchmodeError,
   cleanApiKey,
   cleanOpenAiBaseUrl,
   defaultOpenAiModelFor,
@@ -43,6 +46,8 @@ import {
   type ServerSettingsOut,
 } from '../schemas'
 import { TMDB_API_KEY_SETTING } from '../services/catalog'
+import { clearScopedFeed } from '../services/feed'
+import { WATCHMODE_API_KEY_SETTING } from '../services/recentlyAdded'
 import {
   AI_AUTO_ANALYZE_SETTING,
   CLAUDE_KEY_SETTING,
@@ -128,6 +133,7 @@ export function buildServerSettings(runtime: EngineRuntime, isAdmin: boolean): S
     update_available: extras.update_available ?? false,
     update_checked_at: extras.update_checked_at ?? null,
     tmdb_configured: getSetting(db, TMDB_API_KEY_SETTING) !== null,
+    watchmode_configured: getSetting(db, WATCHMODE_API_KEY_SETTING) !== null,
     mcp_enabled: extras.mcp_enabled ?? false,
     home_assistant_enabled: extras.home_assistant_enabled ?? false,
     profiling_enabled: extras.profiling_enabled ?? false,
@@ -279,7 +285,11 @@ export function createEngineSettingsRouter(runtime: EngineRuntime): OpenAPIHono 
       if (body.show_continue_watching != null) {
         patch.show_continue_watching = body.show_continue_watching
       }
+      let recentlyAddedDaysChanged = false
       if (body.recently_added_days != null) {
+        if (body.recently_added_days !== user.recently_added_days) {
+          recentlyAddedDaysChanged = true
+        }
         patch.recently_added_days = body.recently_added_days
       }
       let languagesChanged = false
@@ -293,6 +303,9 @@ export function createEngineSettingsRouter(runtime: EngineRuntime): OpenAPIHono 
       }
       if (Object.keys(patch).length > 0) {
         runtime.db.update(users).set(patch).where(eq(users.id, user.id)).run()
+      }
+      if (recentlyAddedDaysChanged) {
+        clearScopedFeed(runtime.db, 'recently_added', user.id)
       }
       if (languagesChanged) {
         runtime.db.delete(scopedFeedItems).where(eq(scopedFeedItems.user_id, user.id)).run()
@@ -372,6 +385,77 @@ export function createEngineSettingsRouter(runtime: EngineRuntime): OpenAPIHono 
       }
       setSetting(runtime.db, TMDB_API_KEY_SETTING, runtime.secrets.encrypt(apiKey))
       runtime.onFeedRefreshRequested?.(admin.id, 'build')
+      return c.json(buildServerSettings(runtime, true), 200)
+    },
+  )
+
+  app.openapi(
+    createRoute({
+      method: 'put',
+      path: '/api/v1/settings/watchmode',
+      request: {
+        body: {
+          content: { 'application/json': { schema: z.object({ api_key: z.string().min(8).max(512) }) } },
+        },
+      },
+      responses: {
+        200: {
+          description: 'Saved Watchmode API key',
+          content: { 'application/json': { schema: ServerSettingsSchema } },
+        },
+        400: {
+          description: 'Invalid Watchmode API key',
+          content: { 'application/json': { schema: ErrorSchema } },
+        },
+        502: {
+          description: 'Could not reach Watchmode',
+          content: { 'application/json': { schema: ErrorSchema } },
+        },
+      },
+    }),
+    async (c) => {
+      requireAdmin(runtime, c)
+      const apiKey = cleanApiKey(c.req.valid('json').api_key)
+      const client = new WatchmodeClient({
+        apiKey,
+        baseUrl: runtime.watchmodeBaseUrl,
+        fetchFn: runtime.fetchFn,
+        sleepFn: runtime.sleepFn,
+      })
+      try {
+        await client.getStatus()
+      } catch (err) {
+        if (err instanceof WatchmodeAuthError) {
+          throw new HTTPException(400, { message: 'Watchmode rejected this key' })
+        }
+        if (err instanceof WatchmodeError) {
+          throw new HTTPException(502, {
+            message: "Couldn't reach Watchmode to check the key; try again",
+          })
+        }
+        throw new HTTPException(400, { message: 'Watchmode rejected this key' })
+      }
+      setSetting(runtime.db, WATCHMODE_API_KEY_SETTING, runtime.secrets.encrypt(apiKey))
+      clearScopedFeed(runtime.db, 'recently_added')
+      return c.json(buildServerSettings(runtime, true), 200)
+    },
+  )
+
+  app.openapi(
+    createRoute({
+      method: 'delete',
+      path: '/api/v1/settings/watchmode',
+      responses: {
+        200: {
+          description: 'Removed Watchmode API key',
+          content: { 'application/json': { schema: ServerSettingsSchema } },
+        },
+      },
+    }),
+    (c) => {
+      requireAdmin(runtime, c)
+      setSetting(runtime.db, WATCHMODE_API_KEY_SETTING, null)
+      clearScopedFeed(runtime.db, 'recently_added')
       return c.json(buildServerSettings(runtime, true), 200)
     },
   )

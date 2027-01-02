@@ -1612,6 +1612,9 @@
           "tmdb_configured": {
             "type": "boolean"
           },
+          "watchmode_configured": {
+            "type": "boolean"
+          },
           "mcp_enabled": {
             "type": "boolean"
           },
@@ -2034,6 +2037,7 @@
           "update_available",
           "update_checked_at",
           "tmdb_configured",
+          "watchmode_configured",
           "mcp_enabled",
           "home_assistant_enabled",
           "profiling_enabled",
@@ -14415,6 +14419,91 @@
                   "required": [
                     "detail"
                   ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings/watchmode": {
+      "put": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "api_key": {
+                    "type": "string",
+                    "minLength": 8,
+                    "maxLength": 512
+                  }
+                },
+                "required": [
+                  "api_key"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved Watchmode API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid Watchmode API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Could not reach Watchmode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "responses": {
+          "200": {
+            "description": "Removed Watchmode API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerSettings"
                 }
               }
             }

@@ -80,6 +80,7 @@ import {
   buildScopedFeed,
   getCachedSingleScore,
   invalidateUserScoreCache,
+  isScopedFeedStale,
   scoreCandidateFilms,
 } from '../services/feed'
 import { providerFromSettings } from '../services/llm'
@@ -343,7 +344,10 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
           .where(and(eq(scopedFeedItems.user_id, user.id), eq(scopedFeedItems.scope, scope)))
           .orderBy(asc(scopedFeedItems.rank))
           .all()
-        if (rows.length === 0) {
+        const stale =
+          (scope === 'recently_added' || scope === 'theatrical') &&
+          isScopedFeedStale(db, user.id, scope)
+        if (rows.length === 0 || stale) {
           await buildScopedFeed(runtime, user, scope)
           rows = db
             .select()
@@ -365,6 +369,15 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
       }[]
       if (q.theatrical) {
         scoredRows = await loadScope('theatrical')
+      } else if (q.recently_added) {
+        const recentRows = await loadScope('recently_added')
+        if (contentType === 'series') {
+          scoredRows = recentRows.filter((r) => r.media_type === 'tv')
+        } else if (contentType === 'movies') {
+          scoredRows = recentRows.filter((r) => r.media_type === 'movie')
+        } else {
+          scoredRows = recentRows
+        }
       } else if (
         contentType === 'series' ||
         contentType === 'documentaries' ||
@@ -734,11 +747,21 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
     }),
     async (c) => {
       const user = requireUser(runtime, c)
+      const q = c.req.valid('query')
+      const scope = q.recently_added
+        ? ('recently_added' as const)
+        : q.theatrical
+          ? ('theatrical' as const)
+          : undefined
       if (runtime.onFeedRefreshRequested) {
-        runtime.onFeedRefreshRequested(user.id, 'build')
+        runtime.onFeedRefreshRequested(user.id, 'build', scope)
         return c.json({ status: 'queued' }, 202)
       }
-      await buildFeed(runtime, user.id)
+      if (scope) {
+        await buildScopedFeed(runtime, user, scope)
+      } else {
+        await buildFeed(runtime, user.id)
+      }
       return c.json({ status: 'ready' }, 202)
     },
   )

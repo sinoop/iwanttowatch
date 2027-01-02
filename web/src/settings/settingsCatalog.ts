@@ -138,6 +138,12 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
         keywords: ['jellyfin', 'server', 'webhook', 'library', 'sync', 'api key'],
       },
       {
+        id: 'watchmode',
+        label: 'Watchmode',
+        description: 'Optional API key for exact streaming drop dates in the Recently added filter.',
+        keywords: ['watchmode', 'recently added', 'streaming', 'netflix', 'new releases', 'api key'],
+      },
+      {
         id: 'radarr',
         label: 'Radarr',
         description: 'Connect Radarr, configure language root folders, Acquisition Radar, and background auto-downloads.',

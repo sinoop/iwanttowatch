@@ -96,7 +96,7 @@ cd iwanttowatch
 docker compose up -d
 ```
 
-Open `http://<your-server>:8080` to create your admin account, then add a free [TMDb API key](https://www.themoviedb.org/settings/api) and connect Jellyfin, Radarr, streaming services, or optional AI in Settings.
+Open `http://<your-server>:8080` to create your admin account, then add a free [TMDb API key](https://www.themoviedb.org/settings/api) and connect Jellyfin, Radarr, streaming services, optional [Watchmode](https://api.watchmode.com/requestApiKey) (for exact **Recently added** streaming drop dates), or optional AI in Settings.
 
 ![Setup Wizard](docs/images/setup.webp)
 

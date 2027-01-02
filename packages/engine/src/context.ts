@@ -1,7 +1,13 @@
-import { DEFAULT_TMDB_BASE_URL, type OnDeviceLlmBridge, type TmdbClient } from '@iwanttowatch/core'
+import {
+  DEFAULT_TMDB_BASE_URL,
+  DEFAULT_WATCHMODE_BASE_URL,
+  type OnDeviceLlmBridge,
+  type TmdbClient,
+} from '@iwanttowatch/core'
 import type { Context } from 'hono'
 import { noopSecretCodec, type EngineDb, type SecretCodec, type UserRow } from './db'
 import { tmdbClientFromSettings } from './services/catalog'
+import type { ScopedFeedScope } from './services/feed'
 
 export interface EngineCapabilities {
   multi_user: boolean
@@ -104,6 +110,7 @@ export interface ServerSettingsExtras {
 export interface EngineRuntime {
   db: EngineDb
   tmdbBaseUrl: string
+  watchmodeBaseUrl: string
   version: string
   fetchFn: typeof fetch
   sleepFn?: (ms: number) => Promise<void>
@@ -113,7 +120,11 @@ export interface EngineRuntime {
   resolveUser: (c: Context) => UserRow | null
   /** Resolves the signed-in adult account even when viewing a child profile. Defaults to resolveUser. */
   resolveParentUser?: (c: Context) => UserRow | null
-  onFeedRefreshRequested?: (userId: number, mode: 'build' | 'rescore') => void
+  onFeedRefreshRequested?: (
+    userId: number,
+    mode: 'build' | 'rescore',
+    scope?: ScopedFeedScope,
+  ) => void
   onImportCreated?: (jobId: number) => void
   onChildDeleted?: (childId: number, c: Context) => void
   /** Optional hook providing server-only fields for GET/PUT /api/v1/settings responses. */
@@ -131,13 +142,18 @@ export interface CreateRuntimeOptions {
   resolveUser: (c: Context) => UserRow | null
   resolveParentUser?: (c: Context) => UserRow | null
   tmdbBaseUrl?: string
+  watchmodeBaseUrl?: string
   version?: string
   fetchFn?: typeof fetch
   sleepFn?: (ms: number) => Promise<void>
   rateLimitPerSecond?: number
   secrets?: SecretCodec
   capabilities?: Partial<EngineCapabilities>
-  onFeedRefreshRequested?: (userId: number, mode: 'build' | 'rescore') => void
+  onFeedRefreshRequested?: (
+    userId: number,
+    mode: 'build' | 'rescore',
+    scope?: ScopedFeedScope,
+  ) => void
   onImportCreated?: (jobId: number) => void
   onChildDeleted?: (childId: number, c: Context) => void
   getServerSettingsExtras?: (isAdmin: boolean) => ServerSettingsExtras
@@ -150,6 +166,7 @@ export function createEngineRuntime(options: CreateRuntimeOptions): EngineRuntim
   return {
     db: options.db,
     tmdbBaseUrl: options.tmdbBaseUrl ?? DEFAULT_TMDB_BASE_URL,
+    watchmodeBaseUrl: options.watchmodeBaseUrl ?? DEFAULT_WATCHMODE_BASE_URL,
     version: options.version ?? '0.1.1',
     fetchFn: options.fetchFn ?? fetch,
     sleepFn: options.sleepFn,

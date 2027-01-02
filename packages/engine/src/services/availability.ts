@@ -12,6 +12,7 @@ import {
   type EngineDb,
 } from '../db'
 import { mapWithConcurrency } from './catalog'
+import { recordProviderOffers } from './recentlyAdded'
 
 export const AVAILABILITY_RECHECK_MS = 3 * 24 * 3600 * 1000
 export const CATALOGUE_CACHE_MS = 7 * 24 * 3600 * 1000
@@ -103,6 +104,7 @@ export function upsertAvailability(
       set: { offers: result.offers, link: result.link, checked_at },
     })
     .run()
+  recordProviderOffers(db, mediaType, tmdbId, region, result.offers)
 }
 
 async function fetchOffers(

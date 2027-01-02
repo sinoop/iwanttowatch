@@ -647,6 +647,39 @@ export const favoritePeople = sqliteTable(
   ],
 )
 
+export const providerCatalogSeen = sqliteTable(
+  'provider_catalog_seen',
+  {
+    media_type: text('media_type').$type<MediaType>().notNull().default('movie'),
+    tmdb_id: integer('tmdb_id').notNull(),
+    region: text('region').notNull(),
+    provider_id: integer('provider_id').notNull(),
+    first_seen_at: text('first_seen_at').notNull(),
+    last_seen_at: text('last_seen_at').notNull(),
+    is_baseline: integer('is_baseline', { mode: 'boolean' }).notNull().default(false),
+  },
+  (table) => [
+    primaryKey({ columns: [table.media_type, table.tmdb_id, table.region, table.provider_id] }),
+    index('idx_provider_catalog_seen_lookup').on(
+      table.region,
+      table.provider_id,
+      table.is_baseline,
+      table.first_seen_at,
+    ),
+  ],
+)
+
+export const providerCatalogBaselines = sqliteTable(
+  'provider_catalog_baselines',
+  {
+    region: text('region').notNull(),
+    provider_id: integer('provider_id').notNull(),
+    seeded_at: text('seeded_at').notNull(),
+    last_swept_at: text('last_swept_at').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.region, table.provider_id] })],
+)
+
 export const schema = {
   users,
   invites,
@@ -680,6 +713,8 @@ export const schema = {
   outlierReviews,
   llmCalls,
   favoritePeople,
+  providerCatalogSeen,
+  providerCatalogBaselines,
 }
 
 export type Schema = typeof schema

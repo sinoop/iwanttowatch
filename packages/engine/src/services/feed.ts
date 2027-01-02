@@ -49,6 +49,7 @@ import { getAvailability, watchableOffers } from './availability'
 import { ensureTitles, findByTitle, rowToTitleRecord, tmdbClientFromSettings } from './catalog'
 import { familyTaggedFilms, libraryOwners, refreshChildLimit } from './children'
 import { providerFromSettings } from './llm'
+import { discoverRecentlyAddedCandidates } from './recentlyAdded'
 import { clashModelSignals, getEffectiveRatingEntries, reviewFilms, tasteSummary } from './taste'
 
 export const MAX_CANDIDATES = 800
@@ -811,6 +812,34 @@ async function discoverTvCandidates(
   return collected
 }
 
+export const SCOPED_FEED_STALE_MS = 12 * 3600 * 1000
+
+export function isScopedFeedStale(db: EngineDb, userId: number, scope: ScopedFeedScope): boolean {
+  const build = db
+    .select({ built_at: scopedFeedBuilds.built_at })
+    .from(scopedFeedBuilds)
+    .where(and(eq(scopedFeedBuilds.user_id, userId), eq(scopedFeedBuilds.scope, scope)))
+    .get()
+  if (!build?.built_at) return true
+  const ms = Date.parse(build.built_at)
+  if (Number.isNaN(ms)) return true
+  return Date.now() - ms >= SCOPED_FEED_STALE_MS
+}
+
+export function clearScopedFeed(db: EngineDb, scope: ScopedFeedScope, userId?: number): void {
+  if (userId !== undefined) {
+    db.delete(scopedFeedItems)
+      .where(and(eq(scopedFeedItems.user_id, userId), eq(scopedFeedItems.scope, scope)))
+      .run()
+    db.delete(scopedFeedBuilds)
+      .where(and(eq(scopedFeedBuilds.user_id, userId), eq(scopedFeedBuilds.scope, scope)))
+      .run()
+  } else {
+    db.delete(scopedFeedItems).where(eq(scopedFeedItems.scope, scope)).run()
+    db.delete(scopedFeedBuilds).where(eq(scopedFeedBuilds.scope, scope)).run()
+  }
+}
+
 export async function buildScopedFeed(
   runtime: EngineRuntime,
   user: UserRow,
@@ -857,7 +886,6 @@ export async function buildScopedFeed(
         .all()
         .map((r) => r.tmdb_id),
     )
-    const today = new Date()
     const movieIds = new Set<number>()
     const tvIds = new Set<number>()
 
@@ -872,27 +900,15 @@ export async function buildScopedFeed(
         if (Number.isFinite(id) && !seenMovie.has(id)) movieIds.add(id)
       }
     } else if (scope === 'recently_added') {
-      const from = new Date(today.getTime() - user.recently_added_days * 24 * 3600 * 1000)
-        .toISOString()
-        .slice(0, 10)
-      const to = today.toISOString().slice(0, 10)
-      const params: Record<string, string | number> = {
-        watch_region: user.region,
-        'release_date.gte': from,
-        'release_date.lte': to,
-        with_release_type: '4',
-        sort_by: 'popularity.desc',
-      }
-      if (user.subscriptions.length > 0) params.with_watch_providers = user.subscriptions.join('|')
-      const data = await tmdb.get<{ results?: { id?: number }[] }>(
-        '/discover/movie',
-        params,
-        DISCOVER_CACHE_MS,
+      const discovered = await discoverRecentlyAddedCandidates(
+        runtime,
+        tmdb,
+        user,
+        seenMovie,
+        seenTv,
       )
-      for (const item of data.results ?? []) {
-        const id = Number(item.id)
-        if (Number.isFinite(id) && !seenMovie.has(id)) movieIds.add(id)
-      }
+      for (const id of discovered.movieIds) movieIds.add(id)
+      for (const id of discovered.tvIds) tvIds.add(id)
     } else if (scope === 'series') {
       const langs = user.languages.length > 0 ? user.languages : ['en']
       const providersParam =

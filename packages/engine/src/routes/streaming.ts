@@ -1,7 +1,9 @@
 import { OpenAPIHono, createRoute, z } from '@hono/zod-openapi'
+import { titleKey } from '@iwanttowatch/core'
 import { and, eq, inArray, isNotNull } from 'drizzle-orm'
 import type { EngineRuntime } from '../context'
 import {
+  availability as availabilityTable,
   libraryItems,
   scopedFeedItems,
   shortlist,
@@ -27,7 +29,7 @@ import {
   watchableOffers,
 } from '../services/availability'
 import { libraryOwners } from '../services/children'
-import { buildScopedFeed } from '../services/feed'
+import { buildScopedFeed, clearScopedFeed, isScopedFeedStale } from '../services/feed'
 
 const StreamingRegionSchema = z.object({
   code: z.string(),
@@ -148,6 +150,7 @@ export function createStreamingRouter(runtime: EngineRuntime): OpenAPIHono {
         .set({ region: body.region, subscriptions: subs, show_rent_buy: showRentBuy })
         .where(eq(users.id, user.id))
         .run()
+      clearScopedFeed(runtime.db, 'recently_added', user.id)
       runtime.onFeedRefreshRequested?.(user.id, 'build')
       return c.json({ region: body.region, subscriptions: subs, show_rent_buy: showRentBuy }, 200)
     },
@@ -256,22 +259,29 @@ export function createStreamingRouter(runtime: EngineRuntime): OpenAPIHono {
     }),
     async (c) => {
       const user = requireUser(runtime, c)
-      const { refresh } = c.req.valid('query')
+      const { refresh, limit } = c.req.valid('query')
       let scoped = runtime.db
         .select()
         .from(scopedFeedItems)
         .where(and(eq(scopedFeedItems.user_id, user.id), eq(scopedFeedItems.scope, 'recently_added')))
         .all()
-      if ((scoped.length === 0 || refresh) && runtime.db) {
+      if (
+        scoped.length === 0 ||
+        refresh ||
+        isScopedFeedStale(runtime.db, user.id, 'recently_added')
+      ) {
         await buildScopedFeed(runtime, user, 'recently_added')
         scoped = runtime.db
           .select()
           .from(scopedFeedItems)
-          .where(and(eq(scopedFeedItems.user_id, user.id), eq(scopedFeedItems.scope, 'recently_added')))
+          .where(
+            and(eq(scopedFeedItems.user_id, user.id), eq(scopedFeedItems.scope, 'recently_added')),
+          )
           .all()
       }
       scoped.sort((a, b) => a.rank - b.rank)
-      const ids = scoped.map((s) => s.tmdb_id)
+      const limited = limit ? scoped.slice(0, limit) : scoped
+      const ids = [...new Set(limited.map((s) => s.tmdb_id))]
       const titleMap = new Map(
         ids.length > 0
           ? runtime.db
@@ -279,22 +289,40 @@ export function createStreamingRouter(runtime: EngineRuntime): OpenAPIHono {
               .from(titles)
               .where(inArray(titles.tmdb_id, ids))
               .all()
-              .map((t) => [t.tmdb_id, t])
+              .map((t) => [titleKey(t.media_type, t.tmdb_id), t])
+          : [],
+      )
+      const availMap = new Map(
+        ids.length > 0
+          ? runtime.db
+              .select()
+              .from(availabilityTable)
+              .where(
+                and(
+                  inArray(availabilityTable.tmdb_id, ids),
+                  eq(availabilityTable.region, user.region),
+                ),
+              )
+              .all()
+              .map((a) => [titleKey(a.media_type, a.tmdb_id), a])
           : [],
       )
       const savedSet = new Set(
         runtime.db
-          .select({ tmdb_id: shortlist.tmdb_id })
+          .select({ media_type: shortlist.media_type, tmdb_id: shortlist.tmdb_id })
           .from(shortlist)
           .where(eq(shortlist.user_id, user.id))
           .all()
-          .map((r) => r.tmdb_id),
+          .map((r) => titleKey(r.media_type, r.tmdb_id)),
       )
 
-      const items = scoped
+      const items = limited
         .map((s) => {
-          const t = titleMap.get(s.tmdb_id)
+          const k = titleKey(s.media_type, s.tmdb_id)
+          const t = titleMap.get(k)
           if (!t) return null
+          const av = availMap.get(k)
+          const playable = watchableOffers(av?.offers ?? [], user.subscriptions)
           return {
             tmdb_id: t.tmdb_id,
             title: t.title,
@@ -306,13 +334,13 @@ export function createStreamingRouter(runtime: EngineRuntime): OpenAPIHono {
             genres: t.genres,
             match: Math.round(s.score * 100),
             imdb: imdbScoreOf(t),
-            offers: [] as z.infer<typeof OfferSchema>[],
-            shortlisted: savedSet.has(t.tmdb_id),
+            offers: playable,
+            shortlisted: savedSet.has(k),
           }
         })
         .filter((x): x is NonNullable<typeof x> => x !== null)
 
-      return c.json({ items, days: user.recently_added_days, total: items.length }, 200)
+      return c.json({ items, days: user.recently_added_days, total: scoped.length }, 200)
     },
   )
 
