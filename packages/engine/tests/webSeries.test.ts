@@ -17,6 +17,7 @@ import {
   createEngineRuntime,
   createImportJob,
   explainTitle,
+  libraryItems,
   runImportJob,
   setSetting,
   titles,
@@ -528,5 +529,84 @@ describe('Phase 2 Web Series engine routes', () => {
       explanation: string | null
     }
     expect(detail.explanation).toContain('Great nature docuseries')
+  })
+
+  it('falls back to lower vote thresholds and general discovery for regional web series, includes Jellyfin TV items, and refreshes series scope', async () => {
+    const discoverCalls: URLSearchParams[] = []
+    const fallbackFetch: typeof fetch = async (input) => {
+      const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url)
+      if (url.pathname.endsWith('/discover/tv')) {
+        discoverCalls.push(url.searchParams)
+        const lang = url.searchParams.get('with_original_language')
+        const minVotes = Number(url.searchParams.get('vote_count.gte') ?? '0')
+        const hasProviders = url.searchParams.has('with_watch_providers')
+        // Simulate regional Malayalam web series having <20 TMDb votes and no US provider tag
+        if (lang === 'ml' && minVotes <= 1 && !hasProviders) {
+          return jsonResp({ results: [{ id: SHARED_ID }], total_pages: 1 })
+        }
+        return jsonResp({ results: [], total_pages: 1 })
+      }
+      if (url.pathname.endsWith(`/tv/${SHARED_ID}`)) {
+        return jsonResp(FAKE_TV_SERIES[SHARED_ID])
+      }
+      if (url.pathname.endsWith('/tv/777')) {
+        return jsonResp({
+          ...FAKE_TV_SERIES[SHARED_ID],
+          id: 777,
+          name: 'Poacher',
+          original_name: 'Poacher',
+        })
+      }
+      if (url.pathname.includes('/watch/providers')) {
+        return jsonResp({ results: {} })
+      }
+      return jsonResp({ results: [] })
+    }
+
+    const refreshScopes: Array<string | undefined> = []
+    const customRuntime = createEngineRuntime({
+      db: handle.db,
+      fetchFn: fallbackFetch,
+      capabilities: LOCAL_CAPABILITIES,
+      resolveUser: () => user,
+      onFeedRefreshRequested: (_userId, _mode, scope) => {
+        refreshScopes.push(scope)
+      },
+    })
+    const customApp = createEngineApp(customRuntime)
+
+    // Add an unwatched Jellyfin TV series that TMDb discover doesn't return
+    handle.db
+      .insert(libraryItems)
+      .values({
+        user_id: user.id,
+        item_id: 'jf-tv-777',
+        media_type: 'tv',
+        tmdb_id: 777,
+        name: 'Poacher',
+        year: 2024,
+      })
+      .run()
+
+    await buildScopedFeed(customRuntime, user, 'series')
+
+    const mlFeedRes = await customApp.request('/api/v1/feed?content_type=series&language=ml')
+    expect(mlFeedRes.status).toBe(200)
+    const mlFeed = (await mlFeedRes.json()) as { items: Array<{ tmdb_id: number; title: string }> }
+    expect(mlFeed.items.map((i) => i.tmdb_id).sort((a, b) => a - b)).toEqual([SHARED_ID, 777])
+
+    // Verify relaxed fallback was invoked for Malayalam
+    expect(
+      discoverCalls.some(
+        (p) => p.get('with_original_language') === 'ml' && p.get('vote_count.gte') === '1',
+      ),
+    ).toBe(true)
+
+    // Verify POST /api/v1/feed/refresh?content_type=series targets the 'series' scope
+    const refreshRes = await customApp.request('/api/v1/feed/refresh?content_type=series', {
+      method: 'POST',
+    })
+    expect(refreshRes.status).toBe(202)
+    expect(refreshScopes).toEqual(['series'])
   })
 })

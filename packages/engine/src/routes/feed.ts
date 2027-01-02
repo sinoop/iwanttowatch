@@ -796,11 +796,18 @@ export function createFeedRouter(runtime: EngineRuntime): OpenAPIHono {
     async (c) => {
       const user = requireUser(runtime, c)
       const q = c.req.valid('query')
+      const contentTypeScope =
+        q.content_type === 'series' ||
+        q.content_type === 'documentaries' ||
+        q.content_type === 'standup' ||
+        q.content_type === 'concerts'
+          ? q.content_type
+          : undefined
       const scope = q.recently_added
         ? ('recently_added' as const)
         : q.theatrical
           ? ('theatrical' as const)
-          : undefined
+          : contentTypeScope
       if (runtime.onFeedRefreshRequested) {
         runtime.onFeedRefreshRequested(user.id, 'build', scope)
         return c.json({ status: 'queued' }, 202)

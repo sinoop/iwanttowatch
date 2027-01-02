@@ -910,24 +910,88 @@ export async function buildScopedFeed(
       for (const id of discovered.movieIds) movieIds.add(id)
       for (const id of discovered.tvIds) tvIds.add(id)
     } else if (scope === 'series') {
+      // 1. Shortlisted TV series stay in the series pool
+      for (const row of db
+        .select({ tmdb_id: shortlist.tmdb_id })
+        .from(shortlist)
+        .where(and(eq(shortlist.user_id, user.id), eq(shortlist.media_type, 'tv')))
+        .all()) {
+        if (!seenTv.has(row.tmdb_id)) tvIds.add(row.tmdb_id)
+      }
+
+      // 2. Unwatched Jellyfin library TV series
+      const owners = libraryOwners(db, user)
+      if (owners.length > 0) {
+        const libRows = db
+          .select({ tmdb_id: libraryItems.tmdb_id })
+          .from(libraryItems)
+          .where(
+            and(
+              inArray(libraryItems.user_id, owners),
+              eq(libraryItems.media_type, 'tv'),
+              isNotNull(libraryItems.tmdb_id),
+            ),
+          )
+          .all()
+        for (const r of libRows) {
+          if (r.tmdb_id !== null && !seenTv.has(r.tmdb_id)) tvIds.add(r.tmdb_id)
+        }
+      }
+
+      // 3. Per-language TMDb TV discovery with low-vote & provider fallbacks for regional series
+      const MIN_SERIES_PER_LANGUAGE = 10
       const langs = user.languages.length > 0 ? user.languages : ['en']
       const providersParam =
         user.subscriptions.length > 0 ? user.subscriptions.join('|') : undefined
-      for (const lang of langs.slice(0, 4)) {
-        const params: Record<string, string | number> = {
-          watch_region: user.region,
+      for (const lang of langs) {
+        const langIds = new Set<number>()
+        const baseParams: Record<string, string | number> = {
           with_original_language: lang,
           without_genres: `${EXCLUDED_TV_GENRE_IDS},99`,
           'vote_count.gte': MIN_VOTES_ONE_LANGUAGE,
           sort_by: 'vote_average.desc',
         }
-        if (providersParam) {
-          params.with_watch_providers = providersParam
-          params.with_watch_monetization_types = 'flatrate|free|ads'
+        const providerParams: Record<string, string | number> = providersParam
+          ? {
+              ...baseParams,
+              watch_region: user.region,
+              with_watch_providers: providersParam,
+              with_watch_monetization_types: 'flatrate|free|ads',
+            }
+          : { ...baseParams, watch_region: user.region }
+
+        for (const id of await discoverTvCandidates(tmdb, seenTv, providerParams, 2)) {
+          langIds.add(id)
         }
-        for (const id of await discoverTvCandidates(tmdb, seenTv, params, 2)) {
-          tvIds.add(id)
+
+        // Regional web series (e.g. Malayalam) rarely reach 20 votes on TMDb; relax threshold
+        // and sort by popularity when the high-vote query yields too few series.
+        if (langIds.size < MIN_SERIES_PER_LANGUAGE) {
+          const relaxedParams: Record<string, string | number> = {
+            ...providerParams,
+            'vote_count.gte': 1,
+            sort_by: 'popularity.desc',
+          }
+          for (const id of await discoverTvCandidates(tmdb, seenTv, relaxedParams, 2)) {
+            langIds.add(id)
+          }
         }
+
+        // Also include general popular scripted series in this language when regional
+        // US/local provider metadata on TMDb is sparse (mirrors movie gatherCandidates).
+        if (providersParam && langIds.size < MIN_SERIES_PER_LANGUAGE) {
+          const generalParams: Record<string, string | number> = {
+            with_original_language: lang,
+            without_genres: `${EXCLUDED_TV_GENRE_IDS},99`,
+            'vote_count.gte': 1,
+            sort_by: 'popularity.desc',
+          }
+          for (const id of await discoverTvCandidates(tmdb, seenTv, generalParams, 1)) {
+            langIds.add(id)
+          }
+        }
+
+        for (const id of langIds) tvIds.add(id)
       }
       // Also pull popular scripted series across subscriptions in region
       const popParams: Record<string, string | number> = {
